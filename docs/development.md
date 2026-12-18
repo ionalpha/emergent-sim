@@ -16,7 +16,7 @@ Systems communicate through the world. For example, the character system asks th
 
 ## Compare grid sizes and check costs
 
-Run `build/windows/tests/Release/sim_costs report 7` for the median step and hash time over 7 runs on four workloads: the bare room at 1,920 and 15,360 cells, the shipped room with a walking character, and the water room with a wipe every 30 steps. Timings vary by machine and stay out of replay hashes. `ctest --preset windows -L '^perf$' -V` runs the deterministic guards. [Performance guards](performance.md) gives their budgets and scope.
+Run `build/windows/tests/Release/sim_costs report 7` for the median step and hash time over 7 runs on four workloads: the bare room at 1,920 and 15,360 cells, the shipped room with a walking character, and the water room with a wipe every 30 steps. Timings vary by machine and stay out of replay hashes. `ctest --preset windows -L '^perf$' -V` checks allocation counts, state hashes and the relative cost of heat diffusion. [Performance guards](performance.md) gives their budgets and scope.
 
 ## Find the first step where two runs differ
 

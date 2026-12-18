@@ -7,7 +7,7 @@
 ```
 cmake --build --preset linux --target sim_costs
 ctest --preset linux -L '^perf$' --no-tests=error -V      # perf.work and perf.ratio
-build/linux/tests/sim_costs report 7                      # medians over 7 runs, prints only
+build/linux/tests/Release/sim_costs report 7                      # medians over 7 runs, prints only
 ```
 
 Use `windows` and `build/windows/tests/Release/sim_costs.exe` on Windows. The tests need only the headless configuration, so they register with Godot off. Every mode exits non-zero on failure; no output pattern decides a result.
@@ -27,13 +27,13 @@ The workloads: the bare room at 1,920 cells (`bare_1x`) and 15,360 cells (`bare_
 - Steps: 0 allocations over 240 steps in the bare rooms; at most 4 in the two content rooms (one small one-off is seen). Jolt allocates through its own hooks and is not counted, so the figure covers this library's strings, vectors and streams.
 - Hashes: 0 allocations per `sim_world_state_hash`. The rigid-body hash streams Jolt's `SaveState` bytes straight into the hasher instead of copying them through a stream and a string first. The old path made 3 to 9 allocations per hash and about 10 KB in the room.
 - Pinned hashes: after the scripted steps each workload must hash to the value in `costs.cpp`. A change to step semantics, hashing or content moves them; update them only with a deliberate behaviour change, and say so in the pull request. They hold in Debug and Release.
-- The ratio test reads wall time, so it is not machine independent. It compares two loops in one process, which cancels clock speed. The old per-neighbour vector kernel measured about 9.7; the current one about 3.3. In a Debug build the test returns 77 and CTest reports it skipped.
+- The ratio test reads wall time, so it is not machine independent. Comparing two loops in one process reduces the effect of CPU speed. Compiler choices and competing workloads can still affect the result. The old per-neighbour vector kernel measured about 9.7; the current one about 3.3. In a Debug build the test returns 77 and CTest reports it skipped.
 
 The ratio guards the heat kernel in `sim/systems/heat/kernels/heat_diffuse.slang`, which is also the GPU kernel. Allocation counts catch hash and step regressions; they cannot see a slower kernel, which is why the ratio test exists.
 
 ## Measured effect
 
-AMD Ryzen 7 7800X3D, 63 GB, Windows 11, MSVC 17 (Visual Studio 2022) Release. Median of three `report 7` runs, microseconds per step or per hash. State hashes are identical before and after.
+AMD Ryzen 7 7800X3D, 63 GB, Windows 11, MSVC (Visual Studio 2022) Release. Median of three `report 7` runs, microseconds per step or per hash. State hashes are identical before and after.
 
 | Workload | Step before | Step after | Hash before | Hash after |
 |---|---|---|---|---|
