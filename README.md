@@ -1,8 +1,10 @@
 ![The room as it runs today: a pan steams on the hob, then a shake bounces the crates and swings the ceiling lamp](https://media.githubusercontent.com/media/ionalpha/reality-sim/media/showcase/room.gif)
 
-It begins with one room: four metres by three, with a ceiling 2.5 metres high. Even that much space is full of things to simulate. Heat spreads from the radiator into the air. A pan of water comes to the boil and its steam rises into the room. Water condenses on cold glass and soaks into whatever touches it. Crates topple when the room shakes, and the lamp swings on its chain. Each of these changes the others.
+An interactive simulation that keeps getting deeper, starting with one cosy room. Submit a pull request to expand it.
 
-This is an open-source game experiment that simulates them together, using rules you can read and change. The same inputs always end in the same state on any machine, so several players can share one room and any run can be replayed exactly. The rules are the same in every place, so whatever the room gets right carries over to the next place we build.
+The room is four metres by three, with a ceiling 2.5 metres high, and even that much space is full of things to simulate. Heat spreads from the radiator into the air. A pan of water comes to the boil and its steam rises into the room. Water condenses on cold glass and soaks into whatever touches it. Crates topple when the room shakes, and the lamp swings on its chain. Each of these changes the others.
+
+The simulation runs them together, by rules you can read and change. It is a headless C++ library with [Jolt](https://github.com/jrouwe/JoltPhysics) for rigid bodies, and Godot draws it. The same inputs always end in the same state on any machine, so several players can share one room and any run can be replayed exactly. The rules are the same in every place, so whatever the room gets right carries over to the next place. Each pull request adds a material, an object, a phenomenon or a place, and the room gets a little closer to the real thing.
 
 ## What you can try today
 
