@@ -8,7 +8,13 @@ const FanView = preload("res://look/fan.gd")
 @export var flame_light_flicker := 0.035
 @export var smoke_seconds := 2.6
 @export var rise_speed := 0.26
-@export var smoke_density := 0.52
+@export var smoke_density := 1.15
+@export_range(0.05, 0.5) var smoke_response_seconds := 0.14
+@export_range(0.08, 0.4) var flame_seconds := 0.19
+@export_range(0.0, 1.0) var flame_particle_gain := 0.68
+const FLAME_COUNT := 24
+var _sparks: MultiMesh
+var _offsets := PackedVector3Array()
 @export var wake_seconds := 0.65
 @export_range(0.0, 1.0) var wake_strength := 0.5
 @export_range(0.0, 0.5) var mist_density := 0.12
@@ -140,24 +146,77 @@ func _build_smoke() -> void:
     radial.fill_from = Vector2(0.5, 0.5)
     radial.fill_to = Vector2(1, 0.5)
     radial.gradient = Gradient.new()
-    radial.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+    radial.gradient.offsets = PackedFloat32Array([0.0, 0.33, 0.7, 1.0])
+    radial.gradient.colors = PackedColorArray([
+        Color.WHITE, Color(1, 1, 1, 0.79), Color(1, 1, 1, 0.23), Color(1, 1, 1, 0)])
+    _build_particles(radial)
     var surface := StandardMaterial3D.new()
     surface.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     surface.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
     surface.billboard_keep_scale = true
     surface.albedo_texture = radial
-    surface.albedo_color = Color(0.32, 0.36, 0.42, 0.36)
+    surface.albedo_color = Color(0.26, 0.29, 0.34, 0.34)
     var quad := QuadMesh.new()
     quad.size = Vector2.ONE
     for i in PUFFS:
         var puff := _mesh(quad, _wick, surface)
         puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        puff.set_meta("flow", Vector3.ZERO)
         puff.set_meta("age", smoke_seconds * i / PUFFS)
         puff.position += Vector3.UP * (0.06 + rise_speed * puff.get_meta("age"))
         if _forward:
             var volume := _fog(puff)
-            volume.size = Vector3(1.2, 1.6, 1.2)
+            volume.material.albedo = Color("bfc5ce")
+            volume.material.edge_fade = 0.85
         _puffs.append(puff)
+
+
+func _build_particles(radial: Texture2D) -> void:
+    var glow := StandardMaterial3D.new()
+    glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+    glow.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+    glow.billboard_keep_scale = true
+    glow.vertex_color_use_as_albedo = true
+    glow.albedo_texture = radial
+    var quad := QuadMesh.new()
+    quad.size = Vector2.ONE
+    quad.material = glow
+    _sparks = MultiMesh.new()
+    _sparks.transform_format = MultiMesh.TRANSFORM_3D
+    _sparks.use_colors = true
+    _sparks.mesh = quad
+    _sparks.instance_count = FLAME_COUNT
+    _offsets.resize(FLAME_COUNT)
+    var batch := MultiMeshInstance3D.new()
+    batch.name = "FlameParticles"
+    batch.multimesh = _sparks
+    batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(batch)
+    _draw_particles(Vector3.ZERO, flame_seconds)
+
+
+func _draw_particles(lean: Vector3, delta: float) -> void:
+    # Stagger births along the flame. A gust strips the hottest tips into the draft.
+    var gust := smoothstep(0.005, 0.045, lean.length())
+    for i in FLAME_COUNT:
+        var t := fmod(_clock / flame_seconds + float(i) / FLAME_COUNT, 1.0)
+        var phase := i * 2.4 + t * 3.0
+        var offset := Vector3(cos(phase), 0, sin(phase)) * t * (0.004 + 0.006 * gust)
+        offset.y = t * (0.064 + 0.012 * sin(phase))
+        offset += lean * t * (0.85 + 0.8 * t)
+        # Reset on birth so a fading tip never streaks back to the wick.
+        var age := t * flame_seconds
+        if age <= delta:
+            _offsets[i] = offset
+        else:
+            _offsets[i] = _offsets[i].lerp(offset, 1.0 - exp(-delta / (0.18 * age)))
+        var size := lerpf(0.013, 0.004, t)
+        var tint := Color(1.0, 0.69, 0.21).lerp(Color(1.0, 0.24, 0.04), t)
+        tint.a = flame_particle_gain * sin(PI * t) * lerpf(0.38, 1.0, gust)
+        _sparks.set_instance_color(i, tint)
+        _sparks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), _wick + _offsets[i]))
 
 
 func _process(delta: float) -> void:
@@ -173,23 +232,36 @@ func _process(delta: float) -> void:
     var flicker := sin(12.3 * _clock) + 0.48 * sin(21.7 * _clock) + 0.22 * sin(37.0 * _clock)
     _light.light_energy = flame_energy * (1.0 + flame_light_flicker * flicker)
     _fire.set_shader_parameter("bend", 0.13 * flicker)
+    _draw_particles(lean, delta)
     for puff in _puffs:
+        var flow: Vector3 = puff.get_meta("flow")
         var age: float = puff.get_meta("age") + delta
         if age >= smoke_seconds:
             age = fmod(age, smoke_seconds)
+            flow = wind
             puff.position = _wick + Vector3.UP * 0.052 + lean
         puff.set_meta("age", age)
         var t := age / smoke_seconds
         var phase := _clock * 3.0 - age * 5.0
-        var drift := _room.air_velocity(puff.global_position)
-        var curl := Vector3(sin(phase) * 0.082, rise_speed, cos(phase * 0.7) * 0.044)
-        puff.position += (drift + curl) * minf(delta, age)
-        puff.scale = Vector3.ONE * lerpf(0.033, 0.18, t)
+        var dt := minf(delta, age)
+        var local_air := _room.air_velocity(puff.global_position)
+        flow = flow.lerp(local_air, 1.0 - exp(-dt / smoke_response_seconds))
+        puff.set_meta("flow", flow)
+        # Roll the trail at the jet edge and let it coast as the fan turns away.
+        var shear := smoothstep(0.0, 0.4, flow.distance_to(local_air))
+        var curl := Vector3(sin(phase), 0, cos(phase * 0.7)) * (0.044 + 0.10 * shear)
+        var velocity := flow + curl + Vector3.UP * rise_speed
+        puff.position += velocity * dt
+        puff.scale = Vector3.ONE * lerpf(0.047, 0.17, t)
         var fade := smoothstep(0.0, 0.045, t) * (1.0 - smoothstep(0.18, 1.0, t))
-        puff.transparency = 1.0 - fade
+        var stretch := 1.0 + smoothstep(0.0, 0.65, flow.length())
+        puff.transparency = 1.0 - fade / sqrt(stretch)
         if _forward:
             var volume := puff.get_child(0) as FogVolume
-            volume.material.density = smoke_density * fade
+            if velocity.length_squared() > 0.000001:
+                volume.quaternion = Quaternion(Vector3.UP, velocity.normalized())
+            volume.size = Vector3(1.25, 1.8 * stretch, 1.25)
+            volume.material.density = smoke_density * fade / stretch
     for wake in _wakes:
         if wake.visible:
             var life: float = wake.get_meta("life") - delta
