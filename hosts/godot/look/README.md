@@ -1,5 +1,25 @@
 # Room look
 
+## Planar reflections
+
+Forward+ uses layer 20 for the window and tiled panel. Leave it visible to the player.
+The capture cameras exclude that layer. Each capture looks through its surface from
+the reflected eye, with the near plane on the wall. Only one surface updates per frame.
+A stationary eye still sees moving props. Headless runs, other renderers and the
+`--no-planar` user argument retain the original glass and bare wall.
+
+The Reflections node in main.tscn reads exported settings in reflections.gd.
+counter_back_top is the finite counter-local back edge in metres, slightly clear of
+the plaster. backsplash_size is positive width and height in metres. glass_pixels
+and tile_pixels are capture bounds in pixels (2 to 512 per axis). moving_hz and
+idle_hz are positive finite refresh limits in updates per second per surface.
+Glass exposure multiplies captured colour (0 to 4). Glass reflectance and tile glaze are fractions from 0 to 1. The tile shader's
+count is positive columns and rows. ceramic and mortar are sRGB colours.
+
+Run Godot with `--path hosts/godot --resolution 1280x720 --disable-vsync -s res://tools/reflection_cost.gd`
+and repeat with `-- --no-planar`. Each view warms up for 180 frames and samples 300.
+Frame intervals include subviewports. The main viewport GPU timer alone does not.
+
 ## Candle and moving air
 
 The Air node in main.tscn draws a candle relative to the counter and samples rendered body
