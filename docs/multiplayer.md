@@ -35,7 +35,7 @@ The simulation advances in fixed steps. In a session:
 2. The host forwards each step's inputs to everyone in a fixed order: by seat, then by the order that seat sent them. Arrival order never decides anything.
 3. A machine steps the world to step N only once it holds every seat's inputs for step N. A seat with nothing to do sends an empty input, so silence and a lost packet are never confused.
 
-With an input delay of three or four steps at 60 Hz, a co-op game feels responsive on ordinary connections, and the host draws the player's own character ahead of the simulation so movement feels immediate (see [Hosts](#hosts)). Rollback (simulate ahead on guessed inputs, rewind when the real ones arrive) is the next step if delay is not enough. It needs nothing new from systems: it is the snapshot below, taken and restored every step, so a fast snapshot keeps that option open.
+With an input delay of three or four steps at 60 Hz, a shared session feels responsive on ordinary connections, and the host draws the player's own character ahead of the simulation so movement feels immediate (see [Hosts](#hosts)). Rollback (simulate ahead on guessed inputs, rewind when the real ones arrive) is the next step if delay is not enough. It needs nothing new from systems: it is the snapshot below, taken and restored every step, so a fast snapshot keeps that option open.
 
 ## Snapshots
 
@@ -43,7 +43,7 @@ A snapshot is the whole world as bytes. Loading it gives a world with the same h
 
 - **Join:** a new player loads the host's snapshot, then follows inputs from that step.
 - **Resync:** a machine whose hash disagrees loads the host's snapshot instead of leaving the session.
-- **Save:** a saved game is a snapshot on disk.
+- **Save:** a saved session is a snapshot on disk.
 - **Rollback**, if we add it.
 
 The rule that makes this cheap to keep: **a system snapshots exactly what it hashes.** `hashState` already has to cover every byte that can change a later step; the snapshot writes those same bytes and reads them back. A test per system takes a snapshot, loads it into a fresh world, and checks that both worlds keep the same hash for the next few hundred steps.

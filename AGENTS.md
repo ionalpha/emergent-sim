@@ -82,7 +82,7 @@ The same inputs give the same state hash on every machine and every run. Co-op, 
 
 ## Multiplayer
 
-The game is built for several players from the start, and [docs/multiplayer.md](docs/multiplayer.md) is the model. Machines share inputs, never state: every machine runs the whole simulation, inputs are stamped with the step they apply on and ordered by seat, and a joiner or a machine that falls out of step loads a snapshot. The parts that are not built yet are listed at the end of that page. Until they are, every change keeps them possible:
+The simulation is built for several people at once from the start, and [docs/multiplayer.md](docs/multiplayer.md) is the model. Machines share inputs, never state: every machine runs the whole simulation, inputs are stamped with the step they apply on and ordered by seat, and a joiner or a machine that falls out of step loads a snapshot. The parts that are not built yet are listed at the end of that page. Until they are, every change keeps them possible:
 
 - **Every change from outside is an input.** A new player action is a new input kind with a typed C function that validates it. Never a call that writes state directly, never something a host computes and pushes in.
 - **Snapshot what you hash.** Snapshots will write exactly the bytes `hashState` covers, so state outside the hash is state a joiner never receives.
