@@ -38,6 +38,32 @@ TEST_CASE("aquarium loses head as it drains and keeps water and heat")
     CHECK(m("energy_mj") + m("exported_mj") - m("boundary_mj") == balance);
 }
 
+TEST_CASE("a pan leaves the corners of its bounds clear for a ray and the falling stream")
+{
+    auto bundle = simtest::shippedContent();
+    const std::string original = "[3.15, 0.936, 0.3]";
+    for (auto& json : bundle.texts)
+    {
+        const auto at = json.find(original);
+        if (at != std::string::npos)
+            json.replace(at, original.size(), "[2.26, 0.0255, 0.647]");
+    }
+    simtest::Scene scene(bundle, "room");
+    simtest::World room(sim_scene_world_desc(scene.ptr));
+    auto* w = room.ptr;
+    const float centre[] = {2.26f, 0.1f, 0.647f};
+    const float corner[] = {2.17f, 0.1f, 0.557f};
+    const float down[] = {0, -0.08f, 0};
+    SimRayHit hit{};
+    REQUIRE(sim_world_raycast(w, centre, down, SIM_NO_OBJECT, &hit));
+    CHECK_FALSE(sim_world_raycast(w, corner, down, SIM_NO_OBJECT, &hit));
+    REQUIRE(sim_tank_toggle(w, SIM_NO_OBJECT));
+    sim_world_step(w);
+    CHECK(sim_world_measure(w, "tank_leak_mg") > 0);
+    CHECK(sim_world_measure(w, "tank_hit_mm") == 0);
+    CHECK(sim_world_measure(w, "tank_pool_mg") == sim_world_measure(w, "tank_leak_mg"));
+}
+
 TEST_CASE("a pan under the tap catches only what fits and the floor retains the rest")
 {
     auto bundle = simtest::shippedContent();

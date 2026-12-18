@@ -139,6 +139,7 @@ typedef enum SimObjectKind
 typedef enum SimShape
 {
     SIM_SHAPE_BOX = 0,     /* extents: half extents x, y, z */
+    SIM_SHAPE_CYLINDER = 3, /* local Y axis, extents: radius, half height, radius */
     SIM_SHAPE_SHEET = 2,   /* rest half extents, pose at the rail. See sim_world_curtain. */
     SIM_SHAPE_CAPSULE = 1  /* upright; extents: radius, half height of the cylinder part, 0 */
 } SimShape;

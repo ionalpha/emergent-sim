@@ -4,6 +4,7 @@
 
 #include <godot_cpp/classes/box_mesh.hpp>
 #include <godot_cpp/classes/curve.hpp>
+#include <godot_cpp/classes/cylinder_mesh.hpp>
 #include <godot_cpp/classes/curve_texture.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/gradient.hpp>
@@ -96,7 +97,6 @@ struct Reader
     }
 };
 
-// The first box's half extents in a prop file's aspects.body.collision list (metres); the prop's own default if none.
 // The aspect block `name` of a parsed prop.json (under "aspects"), or an empty dictionary.
 Dictionary aspectOf(const Variant& prop, const char* name)
 {
@@ -109,12 +109,19 @@ Dictionary aspectOf(const Variant& prop, const char* name)
     return block.get_type() == Variant::DICTIONARY ? Dictionary(block) : Dictionary();
 }
 
-Vector3 boxHalf(const Variant& prop)
+Vector3 bodyHalf(const Variant& prop)
 {
     const Array col = aspectOf(prop, "body").get("collision", Array());
     if (col.is_empty() || col[0].get_type() != Variant::DICTIONARY)
         return Vector3(0.1f, 0.0075f, 0.1f);
-    const Dictionary box = Dictionary(col[0]).get("box", Dictionary());
+    const Dictionary shape = col[0];
+    if (shape.has("cylinder"))
+    {
+        const Dictionary cylinder = shape["cylinder"];
+        const float radius = cylinder["radius"];
+        return Vector3(radius, cylinder["half_height"], radius);
+    }
+    const Dictionary box = shape.get("box", Dictionary());
     const Array half = box.get("half", Array());
     if (half.size() != 3)
         return Vector3(0.1f, 0.0075f, 0.1f);
@@ -132,6 +139,26 @@ MeshInstance3D* boxPiece(Node3D* parent, const Vector3& size, const Vector3& at,
     mi->set_position(at);
     parent->add_child(mi);
     return mi;
+}
+
+MeshInstance3D* roundPiece(Node3D* parent, float radius, float height, float y,
+                           const Ref<Material>& finish, bool open = false, bool inward = false)
+{
+    Ref<CylinderMesh> mesh;
+    mesh.instantiate();
+    mesh->set_top_radius(radius);
+    mesh->set_bottom_radius(radius);
+    mesh->set_height(height);
+    mesh->set_rings(0);
+    mesh->set_cap_top(!open);
+    mesh->set_cap_bottom(!open);
+    mesh->set_flip_faces(inward);
+    auto* piece = memnew(MeshInstance3D);
+    piece->set_mesh(mesh);
+    piece->set_material_override(finish);
+    piece->set_position(Vector3(0, y, 0));
+    parent->add_child(piece);
+    return piece;
 }
 
 double smooth01(double v, double lo, double hi)
@@ -342,11 +369,11 @@ bool SteamPlume::configure(SimRoom* room)
     m_openingAt = Vector3(at[0], at[1], at[2]);
     m_openingDir = Vector3(dir[0], dir[1], dir[2]).normalized();
     m_capacityG = static_cast<double>(cont.get("capacity_g", 0.0));
-    m_panHalf = boxHalf(parsed);
+    m_panHalf = bodyHalf(parsed);
     {
         const String hobFile = propFile.get_base_dir().get_base_dir().path_join("hob").path_join("prop.json");
         if (FileAccess::file_exists(hobFile))
-            m_hobHalf = boxHalf(JSON::parse_string(FileAccess::get_file_as_string(hobFile)));
+            m_hobHalf = bodyHalf(JSON::parse_string(FileAccess::get_file_as_string(hobFile)));
     }
     if (m_room->prop_node(String(m_propId.c_str())) == nullptr)
     {
@@ -368,7 +395,6 @@ void SteamPlume::build()
     const Ref<Texture2D> puff = puffTexture();
     const float hx = m_panHalf.x;
     const float hy = m_panHalf.y;
-    const float hz = m_panHalf.z;
     const float wall = static_cast<float>(L.wall);
     const float floorT = static_cast<float>(L.floorThickness);
 
@@ -380,11 +406,8 @@ void SteamPlume::build()
         const Vector3 z = x.cross(y).normalized();
         m_aimLocal = Basis(x, y, z);
     }
-    m_innerAreaM2 = static_cast<double>(2.0f * (hx - wall)) * static_cast<double>(2.0f * (hz - wall));
-
-    // The drawn pan: a metal tray with a floor, four walls, a lip and a handle, sized from the prop's
-    // collision box so it sits exactly where the simulated box is. The room's own box mesh for the
-    // pan is replaced by it. Visual only.
+    const float inner = hx - wall;
+    m_innerAreaM2 = 3.141592653589793 * inner * inner;
     m_panDecor = memnew(Node3D);
     m_panDecor->set_name("PanDecor");
     add_child(m_panDecor);
@@ -405,21 +428,24 @@ void SteamPlume::build()
         grip.instantiate();
         grip->set_albedo(L.handleColour);
         grip->set_roughness(0.6f);
+        roundPiece(m_panDecor, hx, floorT, -hy + floorT * 0.5f, metal);
         const float wallH = 2.0f * hy - floorT;
-        const float wallY = -hy + floorT + wallH * 0.5f;
-        boxPiece(m_panDecor, Vector3(2 * hx, floorT, 2 * hz), Vector3(0, -hy + floorT * 0.5f, 0), metal);
-        boxPiece(m_panDecor, Vector3(wall, wallH, 2 * hz), Vector3(hx - wall * 0.5f, wallY, 0), metal);
-        boxPiece(m_panDecor, Vector3(wall, wallH, 2 * hz), Vector3(-hx + wall * 0.5f, wallY, 0), metal);
-        boxPiece(m_panDecor, Vector3(2 * hx - 2 * wall, wallH, wall), Vector3(0, wallY, hz - wall * 0.5f), metal);
-        boxPiece(m_panDecor, Vector3(2 * hx - 2 * wall, wallH, wall), Vector3(0, wallY, -hz + wall * 0.5f), metal);
-        // The rim: a slightly proud bright strip along the top of each wall.
+        roundPiece(m_panDecor, hx, wallH, floorT * 0.5f, metal, true);
+        roundPiece(m_panDecor, inner, wallH, floorT * 0.5f, metal, true, true);
+
         const float over = static_cast<float>(L.lipOver);
         const float lh = static_cast<float>(L.lipHeight);
-        const float lipY = hy - lh * 0.5f;
-        boxPiece(m_panDecor, Vector3(wall + 2 * over, lh, 2 * hz + 2 * over), Vector3(hx - wall * 0.5f, lipY, 0), lip);
-        boxPiece(m_panDecor, Vector3(wall + 2 * over, lh, 2 * hz + 2 * over), Vector3(-hx + wall * 0.5f, lipY, 0), lip);
-        boxPiece(m_panDecor, Vector3(2 * hx, lh, wall + 2 * over), Vector3(0, lipY, hz - wall * 0.5f), lip);
-        boxPiece(m_panDecor, Vector3(2 * hx, lh, wall + 2 * over), Vector3(0, lipY, -hz + wall * 0.5f), lip);
+        Ref<TorusMesh> roll;
+        roll.instantiate();
+        roll->set_inner_radius(inner - over);
+        roll->set_outer_radius(hx + over);
+        auto* rim = memnew(MeshInstance3D);
+        rim->set_name("Rim");
+        rim->set_mesh(roll);
+        rim->set_material_override(lip);
+        rim->set_scale(Vector3(1, lh / (wall + 2 * over), 1));
+        rim->set_position(Vector3(0, hy - lh * 0.5f, 0));
+        m_panDecor->add_child(rim);
         // The handle: a metal bracket and a dark grip, out along +x.
         const float hl = static_cast<float>(L.handleLength);
         const float hw = static_cast<float>(L.handleWidth);
@@ -525,8 +551,11 @@ void SteamPlume::build()
         m_bubbles->set_draw_pass_mesh(0, bq);
         Ref<ParticleProcessMaterial> bp;
         bp.instantiate();
-        bp->set_emission_shape(ParticleProcessMaterial::EMISSION_SHAPE_BOX);
-        bp->set_emission_box_extents(Vector3(hx - wall - 0.01f, 0.0f, hz - wall - 0.01f));
+        bp->set_emission_shape(ParticleProcessMaterial::EMISSION_SHAPE_RING);
+        bp->set_emission_ring_axis(Vector3(0, 1, 0));
+        bp->set_emission_ring_height(0.0f);
+        bp->set_emission_ring_inner_radius(0.0f);
+        bp->set_emission_ring_radius(std::max(0.0f, inner - 0.01f));
         bp->set_direction(Vector3(0, 1, 0));
         bp->set_spread(25.0f);
         bp->set_param_min(ParticleProcessMaterial::PARAM_INITIAL_LINEAR_VELOCITY, 0.0f);
@@ -565,7 +594,7 @@ void SteamPlume::build()
         wm->set_roughness(static_cast<float>(L.waterRoughness));
         wm->set_metallic(0.0f);
         wm->set_specular(1.0f);
-        m_water = boxPiece(m_panDecor, Vector3(2 * (hx - wall), 0.0008f, 2 * (hz - wall)), Vector3(0, 0, 0), wm);
+        m_water = roundPiece(m_panDecor, inner, 0.0008f, 0, wm);
         m_water->set_name("Water");
         m_water->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
         m_water->set_visible(false);

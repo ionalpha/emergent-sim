@@ -74,7 +74,8 @@ struct Prop
     std::uint32_t material = 0; // index into Scene::materials
     bool isStatic = false;      // body.static
     bool continuous = false;    // body.continuous: dynamic only, sweep the motion so thin objects cannot tunnel
-    Vec3 half;                  // body.collision: box half extents, m
+    SimShape shape = SIM_SHAPE_BOX;
+    Vec3 half;                  // body.collision: local half extents, m
     float convexRadius = 0.0f;  // body.convex_radius: m, rounding of the box edges, <= smallest half extent
     std::vector<AspectBlock> blocks;
     std::vector<std::uint8_t> bytes;

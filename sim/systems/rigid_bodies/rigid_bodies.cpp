@@ -19,6 +19,7 @@
 #include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
@@ -223,7 +224,11 @@ struct RigidBodiesSystem::Impl
     JPH::BodyID createBody(const Object& o, std::size_t objectIndex, JPH::EMotionType motion, const BodyParams* params)
     {
         JPH::Ref<JPH::Shape> shape;
-        if (o.shape == SIM_SHAPE_CAPSULE)
+        if (o.shape == SIM_SHAPE_CYLINDER)
+        {
+            shape = new JPH::CylinderShape(o.extents.y, o.extents.x, params ? params->convexRadius : 0.0f);
+        }
+        else if (o.shape == SIM_SHAPE_CAPSULE)
         {
             shape = new JPH::CapsuleShape(o.extents.y, o.extents.x);
         }
@@ -280,10 +285,10 @@ struct RigidBodiesSystem::Impl
     }
 
     // `placed` marks a scene prop (not the room shell): moisture finds it through placedIds.
-    void addBox(SimObjectKind kind, Vec3 half, Vec3 position, Quat rotation, bool isStatic, std::uint32_t prop,
-                const BodyParams& params, bool placed = false)
+    void addSolid(SimObjectKind kind, Vec3 half, Vec3 position, Quat rotation, bool isStatic, std::uint32_t prop,
+                const BodyParams& params, bool placed = false, SimShape shape = SIM_SHAPE_BOX)
     {
-        world->objects.add(self, kind, SIM_SHAPE_BOX, half, isStatic, position, rotation, prop);
+        world->objects.add(self, kind, shape, half, isStatic, position, rotation, prop);
         const std::size_t index = world->objects.size() - 1;
         if (placed)
         {
@@ -1225,12 +1230,12 @@ struct RigidBodiesSystem::Impl
             const float hh = height * 0.5f;
             const float hd = depth * 0.5f;
             // Floor, ceiling, left, right, back, front.
-            addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, -wall, hd}, identity, true, 0, params);
-            addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, height + wall, hd}, identity, true, 0, params);
-            addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {-wall, hh, hd}, identity, true, 0, params);
-            addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {width + wall, hh, hd}, identity, true, 0, params);
-            addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, -wall}, identity, true, 0, params);
-            addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, depth + wall}, identity, true, 0, params);
+            addSolid(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, -wall, hd}, identity, true, 0, params);
+            addSolid(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, height + wall, hd}, identity, true, 0, params);
+            addSolid(SIM_OBJECT_ROOM, {wall, hh, hd}, {-wall, hh, hd}, identity, true, 0, params);
+            addSolid(SIM_OBJECT_ROOM, {wall, hh, hd}, {width + wall, hh, hd}, identity, true, 0, params);
+            addSolid(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, -wall}, identity, true, 0, params);
+            addSolid(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, depth + wall}, identity, true, 0, params);
         }
         std::vector<JPH::CollisionGroup> groups;
         std::vector<bool> driven;
@@ -1244,7 +1249,7 @@ struct RigidBodiesSystem::Impl
             params.allowSleeping = !driven[p];
             const Quat rotation =
                 fromJolt(JPH::Quat::sRotation(JPH::Vec3(placement.axis.x, placement.axis.y, placement.axis.z), placement.radians));
-            addBox(prop.kind, prop.half, placement.at, rotation, prop.isStatic, placement.prop + 1, params, true);
+            addSolid(prop.kind, prop.half, placement.at, rotation, prop.isStatic, placement.prop + 1, params, true, prop.shape);
             if (!world->fault.empty())
                 return false;
         }

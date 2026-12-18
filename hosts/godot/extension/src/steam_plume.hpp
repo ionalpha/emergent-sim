@@ -31,7 +31,7 @@ public:
     bool configure(SimRoom* room);
 
     // The pan and the hob are drawn here from procedural meshes sized from their prop files (visual
-    // only: the simulation still holds the boxes in content/props). See look/README.md.
+    // only: the simulation uses the collision shapes in content/props). See look/README.md.
 
     void _physics_process(double delta) override;
     void _process(double delta) override;

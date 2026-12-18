@@ -7,7 +7,7 @@
     "body": {
       "static": false,
       "continuous": true,
-      "collision": [{ "box": { "half": [0.1, 0.025, 0.1] } }],
+      "collision": [{ "cylinder": { "radius": 0.112837917, "half_height": 0.025 } }],
       "convex_radius": 0.005
     },
     "container": {

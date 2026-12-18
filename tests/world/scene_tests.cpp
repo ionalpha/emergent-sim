@@ -390,6 +390,9 @@ TEST_CASE("values outside their range are refused with the field named")
                          "\"restitution\": 0.2, \"water\": { \"capacity\": -1.0, \"release_rate\": 0.5 }")),
             "capacity");
     refused(fixture(kMaterial, with(kProp, "[0.1, 0.1, 0.1]", "[0.1, 0.0, 0.1]")), "half");
+    const char* box = R"("box": { "half": [0.1, 0.1, 0.1] })";
+    refused(fixture(kMaterial, with(kProp, box, R"("cylinder": {"radius": 0, "half_height": 0.1})")), "radius");
+    refused(fixture(kMaterial, with(kProp, box, R"("cylinder": {"radius": 0.1})")), "half_height");
     refused(fixture(kMaterial, with(kProp, "\"convex_radius\": 0.01", "\"convex_radius\": 0.5")), "convex_radius");
     refused(fixture(kMaterial, with(with(kProp, "\"static\": false", "\"static\": true"), "\"continuous\": false",
                                     "\"continuous\": true")),

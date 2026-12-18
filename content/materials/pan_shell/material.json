@@ -2,7 +2,7 @@
   "id": "pan_shell",
   "name": "Hollow aluminium pan",
   "tags": ["metal"],
-  "source": "Uses the aluminium material's specific heat, conductivity and contact coefficients. Effective density for a 200 by 200 by 50 mm collision envelope holding a 1.62 kg shell and handle is 1.62 / 0.002 = 810 kg per cubic metre. Air exchange uses the same still-air estimate as aluminium over the prop's exposed area.",
+  "source": "Uses the aluminium material's specific heat, conductivity and contact coefficients. Effective density for a cylinder of radius 112.838 mm and height 50 mm holding a 1.62 kg shell and handle is 1.62 / 0.002 = 810 kg per cubic metre. Air exchange uses the same still-air estimate as aluminium over the prop's exposed area.",
   "licence": "CC0-1.0",
   "physical": {
     "density": 810.0,

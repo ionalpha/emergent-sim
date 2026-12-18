@@ -1136,6 +1136,8 @@ std::uint64_t Scene::hash() const
         h.value(p.material);
         h.value(p.isStatic);
         h.value(p.continuous);
+        if (p.shape != SIM_SHAPE_BOX)
+            h.value(p.shape);
         h.value(p.half);
         h.value(p.convexRadius);
         // Each aspect block the prop carries, by id and as its owner's bytes. A host-only aspect

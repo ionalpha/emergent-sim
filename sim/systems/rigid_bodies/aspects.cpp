@@ -9,8 +9,8 @@ namespace
 using scene::AspectRead;
 using Value = scene::json::Value;
 
-// `body`: the collision box and how the body moves. Every prop carries one.
-//   static (bool), continuous (bool, dynamic only), collision (exactly one box, half extents in
+// `body`: the collision shape and how the body moves. Every prop carries one.
+//   static (bool), continuous (bool, dynamic only), collision (exactly one box or cylinder, half extents in
 //   (0, 100] m), convex_radius (0..100 m, at most the smallest half extent).
 bool readBody(AspectRead& in)
 {
@@ -25,12 +25,24 @@ bool readBody(AspectRead& in)
     {
         if (collision->type != Value::Type::Array || collision->items.size() != 1)
         {
-            r.fail("collision", "must hold exactly one box (compound shapes are not supported yet)");
+            r.fail("collision", "must hold exactly one box or cylinder (compound shapes are not supported yet)");
         }
         else
         {
             scene::Reader shape(collision->items[0], in.where + ".collision[0]", in.error);
-            if (const Value* box = shape.get("box", true))
+            if (const Value* cylinder = shape.get("cylinder", false))
+            {
+                scene::Reader c(*cylinder, in.where + ".collision[0].cylinder", in.error);
+                double radius{}, halfHeight{};
+                if (c.number("radius", 0.0, 100.0, true, radius) &&
+                    c.number("half_height", 0.0, 100.0, true, halfHeight))
+                {
+                    prop.shape = SIM_SHAPE_CYLINDER;
+                    prop.half = {float(radius), float(halfHeight), float(radius)};
+                }
+                c.finish();
+            }
+            else if (const Value* box = shape.get("box", true))
             {
                 scene::Reader b(*box, in.where + ".collision[0].box", in.error);
                 double half[3] = {0.0, 0.0, 0.0};
@@ -48,7 +60,7 @@ bool readBody(AspectRead& in)
         const Vec3& h = prop.half;
         const float smallest = std::fmin(h.x, std::fmin(h.y, h.z));
         if (r.ok() && prop.convexRadius > smallest)
-            r.fail("convex_radius", "is larger than the smallest half extent of the box");
+            r.fail("convex_radius", "is larger than the smallest half extent of the shape");
     }
     return r.finish();
 }
