@@ -27,11 +27,13 @@ void releaseCaches();
 // Applies the material for a simulation object to a mesh. `propId` is the prop the object was
 // placed from (sim_world_object_prop), empty for a character. Dynamic objects are kept out of the
 // static global-illumination voxels so a crate sliding about does not re-voxelise the room.
-void styleMesh(godot::GeometryInstance3D* mesh, const SimObjectInfo& info, const godot::String& propId);
+// centreHeight is the prop centre above the floor in metres, used for pipe runs.
+void styleMesh(godot::GeometryInstance3D* mesh, const SimObjectInfo& info, const godot::String& propId,
+               float centreHeight);
 
 // The node for one piece of the room's shell (floor, ceiling, wall). Walls that hold an opening are
 // built with CSG so the opening is a real hole you can see through. Visual only: collision stays
 // the simulation's solid boxes, so a window or doorway stops a character like any other wall.
-// `position` is the object's centre when created; `roomSize` is the room's inside size in metres.
+// position is the initial centre in metres. roomSize is the heat grid span used to identify wall sides.
 godot::Node3D* shellPiece(const SimObjectInfo& info, const godot::Vector3& position, const godot::Vector3& roomSize);
 } // namespace look

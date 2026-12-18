@@ -4,6 +4,22 @@
 
 The room and net scenes suspend the lamp over the floor centre. The three 100 mm links and collision box still drive the fixture. pendant.gd turns profiles in millimetres for the shade, lining, brass fittings and fluted diffuser. The canopy stays at ceiling height. The prop owns light colour, power, range and offset. The glass follows the source visibility. Record shots/lamp.json to check the finish and swing.
 
+## Room finishes
+
+The four walls each carry one wood mesh and one painted profile. They follow the actual
+wall faces, including the mitres. The heat grid can extend beyond the walls. The
+skirting stops at the door surround and the threshold spans the reveal. The projecting
+window sill has an apron below the existing liner. Profiles scale with the positive
+`frame_width` in metres in `room_shell.json`. At 0.06 m the skirting is 100 mm high
+and the cornice drops 60 mm.
+
+`joinery` uses a content material and a positive texture tile multiplier. `paint`
+sets the cornice and radiator finish. `hardware` colours the door fittings, cabinet
+pulls and radiator valves. Tint channels, roughness and metallic are in [0, 1].
+The static counter fronts and radiator details follow their prop boxes. The host
+builds all these surfaces once. They have no independent collision, heat or input.
+Run `ctest --preset windows -R godot.finishes` to check both room and net geometry.
+
 ## Interior daylight
 
 The HDR sky remains visible outside. Indoors, indirect sun comes from SDFGI.
@@ -20,7 +36,7 @@ keeps the vertical angle at 75 degrees on other displays. Authored movie
 shots keep their own lenses. Tune highlights with `tonemap_agx_white` for AgX.
 
 Screen-space indirect lighting made the plaster change brightness as the camera
-turned. Keep SSAO local to contacts (18 cm radius). Run `ctest --preset windows -R godot.lighting`
+turned. Keep SSAO local to contacts (10 cm radius). Run `ctest --preset windows -R godot.lighting`
 to measure the same wall patches while turning at three heights. The test compares
 display luminance on a 0 to 1 scale, after 150 frames at each angle. Check the
 corner, ceiling, floor, kitchen and window images from `tools/capture.gd` when

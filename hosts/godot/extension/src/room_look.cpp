@@ -1,4 +1,5 @@
 #include "room_look.hpp"
+#include "room_finish.hpp"
 
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/box_mesh.hpp>
@@ -48,6 +49,7 @@ struct Cache
 {
     Dictionary objectLooks;
     Dictionary shellLook;
+    std::map<std::string, Ref<Material>> finishes;
     std::map<std::string, Ref<Material>> materials;
     std::map<std::string, String> propMaterials; // prop id -> material id from its prop.json
 };
@@ -116,12 +118,13 @@ Ref<ImageTexture> loadTexture(const String& path)
     return ImageTexture::create_from_image(image);
 }
 
-Ref<Material> flatMaterial(const Color& tint, float roughness)
+Ref<Material> flatMaterial(const Color& tint, float roughness, float metallic)
 {
     Ref<StandardMaterial3D> mat;
     mat.instantiate();
     mat->set_albedo(tint);
     mat->set_roughness(roughness);
+    mat->set_metallic(metallic);
     return mat;
 }
 
@@ -182,7 +185,7 @@ Ref<Material> materialFor(const Dictionary& entry)
     if (entry.has("material"))
         mat = contentMaterial(String(entry["material"]), static_cast<float>(number(entry, "tile", 1.0)));
     if (mat.is_null())
-        return flatMaterial(tint, roughness);
+        return flatMaterial(tint, roughness, static_cast<float>(number(entry, "metallic", 0.0)));
     if (tint != Color(1, 1, 1))
     {
         // A tint needs its own copy: share the textures, not the colour.
@@ -227,6 +230,65 @@ String propMaterial(const String& propId)
     }
     cached[key] = id;
     return id;
+}
+
+Ref<Material> finishMaterial(const char* name)
+{
+    auto& material = cache().finishes[name];
+    if (material.is_null())
+        material = materialFor(section(shellLook(), name));
+    return material;
+}
+
+// The counter and radiator face local +Z. Fit the fronts to the existing static
+// boxes so the worktop and the simulated heating surface stay in place.
+void dressCounter(Node3D* parent, const Vector3& half)
+{
+    look::FinishBatch panels, pulls;
+    const float unit = half.y / 15; // 30 mm on the kitchen counter
+    const float pitch = half.x * 2 / 3;
+    const float front = half.z;
+    panels.block(0, half.y - unit / 2, front + unit / 2, 2 * half.x, unit, unit);
+    for (int i = -1; i <= 1; ++i)
+    {
+        const float x = pitch * static_cast<float>(i);
+        const float width = pitch - unit * 0.16f;
+        const float height = 2 * half.y - 4 * unit;
+        const float y = unit * 0.8f;
+        panels.block(x, y, front + unit * 0.2f, width, height, unit * 0.4f);
+        for (float side : {-1.0f, 1.0f})
+        {
+            panels.block(x + side * (width - unit) / 2, y, front + unit * 0.5f, unit, height, unit * 0.2f);
+            panels.block(x, y + side * (height - unit) / 2, front + unit * 0.5f,
+                         width - 2 * unit, unit, unit * 0.2f);
+            pulls.block(x + side * 1.6f * unit, half.y - 3 * unit, front + unit * 0.8f,
+                        unit * 0.36f, unit * 0.36f, unit * 0.8f);
+        }
+        pulls.block(x, half.y - 3 * unit, front + unit * 1.3f, 3.8f * unit, unit * 0.36f, unit * 0.36f);
+    }
+    panels.attach(parent, "CabinetFronts", Transform3D(), finishMaterial("joinery"));
+    pulls.attach(parent, "CabinetPulls", Transform3D(), finishMaterial("hardware"));
+}
+
+void dressRadiator(Node3D* parent, const Vector3& half, float floor)
+{
+    look::FinishBatch enamel, valves;
+    const float pitch = half.x / 8;
+    for (int i = 0; i < 16; ++i)
+        enamel.block((static_cast<float>(i) - 7.5f) * pitch, 0, half.z, pitch * 0.82f,
+                     2 * half.y - pitch, pitch * 0.52f);
+    for (float side : {-1.0f, 1.0f})
+    {
+        enamel.block(0, side * (half.y - pitch / 4), half.z, 2 * half.x, pitch / 2, pitch * 0.54f);
+        const float x = side * (half.x + pitch);
+        const float y = -half.y + pitch;
+        valves.block(side * (half.x + pitch / 2), y, 0, pitch, pitch * 0.38f, pitch * 0.38f);
+        valves.pipe(x, floor, y, pitch * 0.15f);
+        valves.pipe(x, y - pitch * 0.36f, y + pitch * 0.36f, pitch * 0.32f);
+        enamel.pipe(x, y + pitch * 0.36f, y + pitch, pitch * 0.42f);
+    }
+    enamel.attach(parent, "RadiatorFins", Transform3D(), finishMaterial("paint"));
+    valves.attach(parent, "RadiatorValves", Transform3D(), finishMaterial("hardware"));
 }
 
 // ---- Shell openings ---------------------------------------------------------------------------
@@ -318,6 +380,16 @@ void addDoor(Node3D* root, const Opening& o, float thickness, float frame, const
     hinge->set_rotation_degrees(Vector3(0.0f, angle, 0.0f));
     hinge->add_child(box(Vector3(o.size.x - 0.02f, o.size.y - 0.02f, leafThickness),
                          Vector3((o.size.x - 0.02f) * 0.5f, 0.0f, 0.0f), materialFor(leafLook)));
+    // Keep the plate, spindle, lever and hinge knuckles on the door leaf.
+    look::FinishBatch fittings;
+    const float latch = o.size.x - 2 * frame;
+    const float front = -leafThickness / 2;
+    fittings.block(latch, 0, front - 0.06f * frame, frame, 2.6f * frame, 0.12f * frame);
+    fittings.block(latch, 0, front - 0.5f * frame, 0.4f * frame, 0.4f * frame, frame);
+    fittings.block(latch - frame, 0, front - frame, 2.4f * frame, 0.32f * frame, 0.4f * frame);
+    for (float offset : {-0.37f, 0.0f, 0.37f})
+        fittings.block(frame, offset * o.size.y, front - 0.12f * frame, 0.32f * frame, 1.6f * frame, 0.3f * frame);
+    fittings.attach(hinge, "FinishHardware", Transform3D(), finishMaterial("hardware"));
     root->add_child(hinge);
 }
 } // namespace
@@ -330,7 +402,7 @@ void releaseCaches()
     g_cache = nullptr;
 }
 
-void styleMesh(GeometryInstance3D* mesh, const SimObjectInfo& info, const String& propId)
+void styleMesh(GeometryInstance3D* mesh, const SimObjectInfo& info, const String& propId, float centreHeight)
 {
     // A prop is looked up by its id; a character has no prop and uses the "character" entry.
     const Dictionary props = section(objectLooks(), "props");
@@ -345,6 +417,14 @@ void styleMesh(GeometryInstance3D* mesh, const SimObjectInfo& info, const String
         mesh->set_visible(false);
     if (!info.is_static)
         mesh->set_gi_mode(GeometryInstance3D::GI_MODE_DISABLED);
+    else if (propId == "counter" || propId == "radiator")
+    {
+        const Vector3 half(info.extents[0], info.extents[1], info.extents[2]);
+        if (propId == "counter")
+            dressCounter(mesh, half);
+        else
+            dressRadiator(mesh, half, -centreHeight);
+    }
 }
 
 Node3D* shellPiece(const SimObjectInfo& info, const Vector3& position, const Vector3& roomSize)
@@ -390,6 +470,15 @@ Node3D* shellPiece(const SimObjectInfo& info, const Vector3& position, const Vec
     wall->set_material(materialFor(section(shell, "wall")));
     root->add_child(wall);
 
+    // Start each wall at its inside face, centred along the floor.
+    const Vector3 inward = (thinX ? Vector3(1, 0, 0) : Vector3(0, 0, 1)) * (plusSide ? -1.0f : 1.0f);
+    const Vector3 up(0, 1, 0);
+    const Vector3 alongWall = up.cross(inward);
+    // The heat grid rounds up to whole cells. Use the actual wall for flush joins.
+    const float halfSpan = thinX ? ext.z : ext.x;
+    const Vector3 origin = inward * (thickness / 2) - up * ext.y;
+    const Transform3D wallFrame(Basis(alongWall, up, inward), origin);
+    WallFinish finish;
     const Array openings = shell.has("openings") ? Array(shell["openings"]) : Array();
     for (int64_t i = 0; i < openings.size(); ++i)
     {
@@ -424,11 +513,17 @@ Node3D* shellPiece(const SimObjectInfo& info, const Vector3& position, const Vec
         subtract->set_position(o.centre);
         wall->add_child(subtract);
 
-        if (String(d.get("type", "")) == "door")
+        const bool door = String(d.get("type", "")) == "door";
+        const float centre = alongWall.dot(o.centre);
+        finish.casing(centre, door ? 0.0f : sill, width, sill + height, frame, thickness, door);
+        if (door)
             addDoor(root, o, thickness, frame, trim);
         else
             addWindow(root, o, thickness, frame, trim, section(shell, "glass"));
     }
+    finish.perimeter(halfSpan, 2 * ext.y, frame);
+    finish.wood.attach(root, "FinishWood", wallFrame, finishMaterial("joinery"));
+    finish.paint.attach(root, "FinishCornice", wallFrame, finishMaterial("paint"));
     return root;
 }
 } // namespace look

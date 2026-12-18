@@ -15,6 +15,20 @@
     "material": "oak_floorboards",
     "tile": 3.0
   },
+  "joinery": {
+    "material": "pine",
+    "tile": 1.0,
+    "tint": [0.95, 0.82, 0.67]
+  },
+  "paint": {
+    "tint": [0.84, 0.77, 0.68],
+    "roughness": 0.78
+  },
+  "hardware": {
+    "tint": [0.84, 0.63, 0.36],
+    "roughness": 0.32,
+    "metallic": 0.55
+  },
   "ground": {
     "material": "grass",
     "tile": 1.0,
