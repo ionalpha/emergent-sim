@@ -202,6 +202,7 @@ SimWorld* sim_world_clone(const SimWorld* source)
             return nullptr;
         copy->state.steps = source->state.steps;
         copy->state.objects = source->state.objects;
+        copy->state.air = source->state.air;
         copy->state.inputs = source->state.inputs;
         copy->state.pushes = source->state.pushes;
         copy->state.fault = source->state.fault;

@@ -42,6 +42,7 @@ heat          100  OWNS heat_field SNAPSHOTS heat_field READS heater_switch
 characters    150  READS heat_field EMITS pushes
 rigid_bodies  200  CONSUMES pushes
 heater        240  OWNS heater_switch SNAPSHOTS heater_switch EMITS contact_heat AFTER rigid_bodies
+air           260  OWNS air_field AFTER rigid_bodies
 moisture      250  OWNS moisture READS heat_field CONSUMES contact_heat AFTER rigid_bodies heat
 ```
 

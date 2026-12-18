@@ -1,4 +1,5 @@
 #include "sim_room.hpp"
+#include "sim/air.h"
 
 #include "room_look.hpp"
 #include "steam_plume.hpp"
@@ -318,6 +319,9 @@ void SimRoom::_bind_methods()
     ClassDB::bind_method(D_METHOD("fault_text"), &SimRoom::fault_text);
     ClassDB::bind_method(D_METHOD("scene_error"), &SimRoom::scene_error);
     ClassDB::bind_method(D_METHOD("state_hash"), &SimRoom::state_hash);
+    ClassDB::bind_method(D_METHOD("air_velocity", "point"), &SimRoom::air_velocity);
+    ClassDB::bind_method(D_METHOD("fan_pose", "index"), &SimRoom::fan_pose);
+    ClassDB::bind_method(D_METHOD("air_wake", "index"), &SimRoom::air_wake);
     ClassDB::bind_method(D_METHOD("step_count"), &SimRoom::step_count);
 
     ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "status_label", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "Label"),
@@ -545,6 +549,40 @@ int SimRoom::hob_state() const
 int64_t SimRoom::measure(const String& key) const
 {
     return m_world ? sim_world_measure(m_world, key.utf8().get_data()) : kUnknown;
+}
+
+Vector3 SimRoom::air_velocity(Vector3 point) const
+{
+    const float at[3]{float(point.x), float(point.y), float(point.z)};
+    float v[3]{};
+    sim_air_sample(m_world, at, v);
+    return Vector3(v[0], v[1], v[2]);
+}
+
+Dictionary SimRoom::fan_pose(int index) const
+{
+    SimFan fan{};
+    Dictionary result;
+    if (sim_air_fan(m_world, index, &fan))
+    {
+        result["hub"] = Vector3(fan.hub[0], fan.hub[1], fan.hub[2]);
+        result["axis"] = Vector3(fan.direction[0], fan.direction[1], fan.direction[2]);
+        result["turns"] = fan.turns;
+    }
+    return result;
+}
+
+Dictionary SimRoom::air_wake(int index) const
+{
+    SimWake wake{};
+    Dictionary result;
+    if (sim_air_wake(m_world, index, &wake))
+    {
+        result["start"] = Vector3(wake.start[0], wake.start[1], wake.start[2]);
+        result["motion"] = Vector3(wake.motion[0], wake.motion[1], wake.motion[2]);
+        result["half_size"] = Vector3(wake.half_size[0], wake.half_size[1], wake.half_size[2]);
+    }
+    return result;
 }
 
 Dictionary SimRoom::prop_transform(const String& prop) const

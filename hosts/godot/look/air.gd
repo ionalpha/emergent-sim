@@ -1,6 +1,6 @@
 extends Node3D
 
-# Only the rendered transforms cross this boundary. Never feed a wake back to SimRoom.
+const FanView = preload("res://look/fan.gd")
 @export var counter_offset := Vector3(-0.41, 0.45, 0.14)
 @export var flame_energy := 1.25
 @export var smoke_seconds := 2.6
@@ -16,7 +16,8 @@ var _clock := 0.0
 var _forward := false
 var _light: OmniLight3D
 var _fire: ShaderMaterial
-var _previous := {}
+var _fans: Array[FanView] = []
+var _room: SimRoom
 var _puffs: Array[MeshInstance3D] = []
 var _wakes: Array[Node3D] = []
 var _next := 0
@@ -26,6 +27,8 @@ var _wick := Vector3(0, 0.173, 0)
 
 func _ready() -> void:
     var room := get_node("../Room") as SimRoom
+    _room = room
+    _sync_fans()
     var counter := room.prop_transform("counter")
     if counter.is_empty():
         set_process(false)
@@ -121,7 +124,7 @@ func _build_smoke() -> void:
     surface.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
     surface.billboard_keep_scale = true
     surface.albedo_texture = radial
-    surface.albedo_color = Color(0.46, 0.50, 0.56, 0.23)
+    surface.albedo_color = Color(0.32, 0.36, 0.42, 0.36)
     var quad := QuadMesh.new()
     quad.size = Vector2.ONE
     for i in PUFFS:
@@ -136,7 +139,12 @@ func _build_smoke() -> void:
 
 
 func _process(delta: float) -> void:
+    _sync_fans()
     _clock += delta
+    var wind := _room.air_velocity(to_global(_wick))
+    var lean := wind.limit_length(0.55) * 0.088
+    _fire.set_shader_parameter("lean", lean)
+    _light.position = _wick + Vector3.UP * 0.04 + wind.limit_length(0.55) * 0.042
     var flicker := sin(12.3 * _clock) + 0.48 * sin(21.7 * _clock) + 0.22 * sin(37.0 * _clock)
     _light.light_energy = flame_energy * (1.0 + 0.09 * flicker)
     _fire.set_shader_parameter("bend", 0.13 * flicker)
@@ -144,13 +152,15 @@ func _process(delta: float) -> void:
         var age: float = puff.get_meta("age") + delta
         if age >= smoke_seconds:
             age = fmod(age, smoke_seconds)
-            puff.position = _wick + Vector3.UP * 0.06
+            puff.position = _wick + Vector3.UP * 0.052 + lean
         puff.set_meta("age", age)
         var t := age / smoke_seconds
         var phase := _clock * 3.0 - age * 5.0
-        puff.position += Vector3(sin(phase) * 0.082, rise_speed, cos(phase * 0.7) * 0.044) * minf(delta, age)
+        var drift := _room.air_velocity(puff.global_position)
+        var curl := Vector3(sin(phase) * 0.082, rise_speed, cos(phase * 0.7) * 0.044)
+        puff.position += (drift + curl) * minf(delta, age)
         puff.scale = Vector3.ONE * lerpf(0.033, 0.18, t)
-        var fade := smoothstep(0.0, 0.09, t) * (1.0 - smoothstep(0.18, 1.0, t))
+        var fade := smoothstep(0.0, 0.045, t) * (1.0 - smoothstep(0.18, 1.0, t))
         puff.transparency = 1.0 - fade
         if _forward:
             var volume := puff.get_child(0) as FogVolume
@@ -163,39 +173,41 @@ func _process(delta: float) -> void:
             var strength: float = wake.get_meta("strength") * smoothstep(0, wake_seconds, life)
             wake.get_child(0).material.density = -strength
             wake.get_child(1).material.density = strength * 1.5
+    if not _forward:
+        return
     _stamp_time += delta
     if _stamp_time >= 0.05:
-        for body in get_node("../Room").get_children():
-            if body.has_meta("air_half_size"):
-                var point: Vector3 = body.global_position
-                var start: Vector3 = _previous.get(body, point)
-                _previous[body] = point
-                disturb(start, point, body.get_meta("air_half_size"), _stamp_time)
+        for index in WAKES:
+            var source := _room.air_wake(index)
+            if source.is_empty():
+                break
+            _stamp(source.start, source.motion, source.half_size)
         _stamp_time = 0.0
 
 
-func disturb(start: Vector3, end: Vector3, half_size: Vector3, seconds: float) -> void:
-    if seconds <= 0.0:
-        return
-    var motion := end - start
-    var distance := motion.length()
-    if distance < 0.002 or distance > 1.5 or half_size.length() < 0.075:
-        return
-    # Use the swept path so fast props still catch a narrow smoke column.
-    var radius := maxf(half_size.x, half_size.z)
-    for puff in _puffs:
-        var nearest := Geometry3D.get_closest_point_to_segment(puff.global_position, start, end)
-        var gap := (puff.global_position - nearest).abs() - Vector3(radius, half_size.y, radius)
-        var weight := 1.0 - smoothstep(0.0, reach, gap.max(Vector3.ZERO).length())
-        puff.global_position += motion * weight
-    if not _forward:
-        return
+func _sync_fans() -> void:
+    var index := 0
+    while true:
+        var state := _room.fan_pose(index)
+        if state.is_empty():
+            break
+        if index == _fans.size():
+            var fan := FanView.new()
+            add_child(fan)
+            fan.top_level = true
+            _fans.append(fan)
+        _fans[index].pose(state)
+        index += 1
+
+
+func _stamp(start: Vector3, motion: Vector3, half_size: Vector3) -> void:
+    var radius := half_size.x
     # Leave a thinning pocket behind the body and gather haze at its leading face.
     var wake := _wakes[_next]
     _next = (_next + 1) % WAKES
     wake.global_position = start
     wake.set_meta("life", wake_seconds)
-    var strength := wake_strength * minf(1.0, distance / seconds)
+    var strength := wake_strength * minf(1.0, motion.length() * 60.0)
     wake.set_meta("strength", strength)
     wake.get_child(0).material.density = -strength
     wake.get_child(1).material.density = strength * 1.5

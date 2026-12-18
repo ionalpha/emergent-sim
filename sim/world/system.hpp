@@ -4,6 +4,7 @@
 #include "scene/bundle.hpp"
 #include "scene/scene.hpp"
 #include "sim/sim.h"
+#include "world/air.hpp"
 #include "world/contact_heat.hpp"
 #include "world/inputs.hpp"
 #include "world/objects.hpp"
@@ -26,6 +27,7 @@ struct WorldState
     std::int32_t airTemperatureFixed = 0; // Heat publishes the current grid mean in 16.16 Celsius.
     std::uint64_t steps = 0;
     ObjectTable objects;
+    AirField air;
     InputQueue inputs;
     PushQueue pushes; // made and applied within one step
     ContactHeatQueue contactHeat; // likewise: a heater's heat into what rests on it

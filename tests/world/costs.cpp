@@ -234,6 +234,8 @@ struct Budget
     const char* systems;      // every system's own hash at the same point, in step order
 };
 
+// Room now includes the counter fan's behavior bytes. Air derives its sources from
+// scene data, step count and poses, so its private hash is the empty digest.
 // The hashes pin the outputs: an optimisation that changes one has changed behaviour.
 //
 // The room and water_room world hashes moved when props became aspects: the radiator, towel,
@@ -249,16 +251,16 @@ struct Budget
 const Budget kBudgets[] = {
     {0, 0, "9cd6623dd2fae0dd",
      "heat=eb1f2f356f461827 characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd heater=cbf29ce484222325 "
-     "moisture=977185c9e2b09500"},
+     "moisture=977185c9e2b09500 air=cbf29ce484222325"},
     {0, 0, "03a70e7d53693bd6",
      "heat=5f15609a802159cc characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd heater=cbf29ce484222325 "
-     "moisture=6913d5d4c7876efc"},
-    {4, 0, "69ca5ec21c3f7bf4",
+     "moisture=6913d5d4c7876efc air=cbf29ce484222325"},
+    {4, 0, "1d2da54323b0b504",
      "heat=eb1f2f356f461827 characters=5fc16d9304e9508b rigid_bodies=78e00a2cf08d042d heater=082f2207b4e88cc4 "
-     "moisture=ae0082412aaeddf0"},
+     "moisture=ae0082412aaeddf0 air=cbf29ce484222325"},
     {4, 0, "1d6d882942b3eb16",
      "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 heater=cbf29ce484222325 "
-     "moisture=2effe1226d883979"},
+     "moisture=2effe1226d883979 air=cbf29ce484222325"},
 };
 
 static_assert(sizeof kBudgets / sizeof kBudgets[0] == kSpecCount, "every workload needs a budget row");
