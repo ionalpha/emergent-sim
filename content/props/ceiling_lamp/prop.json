@@ -1,0 +1,11 @@
+{
+  "id": "ceiling_lamp",
+  "name": "Ceiling lamp",
+  "tags": ["light"],
+  "kind": "lamp",
+  "material": "lamp_shade",
+  "static": false,
+  "continuous": false,
+  "collision": [{ "box": { "half": [0.12, 0.08, 0.12] } }],
+  "convex_radius": 0.01
+}

@@ -21,6 +21,8 @@ namespace
 using json::Value;
 
 constexpr std::size_t kMaxPlacements = 4096;
+constexpr std::size_t kMaxChains = 16;
+constexpr std::int64_t kMaxChainLinks = 64;
 constexpr std::int32_t kMaxHeatDivisor = 1 << 20;
 constexpr double kMaxLength = 1000.0;     // metres: any position or size
 constexpr double kMaxWaterGrams = 1.0e6;  // one tonne of water: far above any single container
@@ -285,6 +287,8 @@ SimObjectKind kindFromName(const std::string& name, bool& ok)
         return SIM_OBJECT_CRATE;
     if (name == "prop")
         return SIM_OBJECT_PROP;
+    if (name == "lamp")
+        return SIM_OBJECT_LAMP;
     ok = false;
     return SIM_OBJECT_PROP;
 }
@@ -363,7 +367,7 @@ bool readProp(const Entry& entry, RawProp& out, std::string& error)
         bool known = false;
         out.prop.kind = kindFromName(kind, known);
         if (!known)
-            r.fail("kind", "must be radiator, towel, photograph, crate or prop");
+            r.fail("kind", "must be radiator, towel, photograph, crate, lamp or prop");
     }
     r.text("material", out.material);
     r.boolean("static", out.prop.isStatic);
@@ -459,6 +463,97 @@ std::uint32_t useMaterial(const Library& lib, Scene& scene, int libraryIndex)
             return static_cast<std::uint32_t>(i);
     scene.materials.push_back(m);
     return static_cast<std::uint32_t>(scene.materials.size() - 1);
+}
+
+// One "chains" entry: a lamp hung from a point on a chain of links.
+bool readChain(const Value& value, const std::string& where, const Library& lib, Scene& scene, std::string& error)
+{
+    Reader c(value, where, error);
+    Chain chain;
+    double d = 0.0;
+    std::int64_t n = 0;
+    double anchor[3] = {0.0, 0.0, 0.0};
+    if (c.vec3("anchor", 0.0, kMaxLength, false, anchor))
+    {
+        const double extent[3] = {scene.cellsX * static_cast<double>(scene.cellSize),
+                                  scene.cellsY * static_cast<double>(scene.cellSize),
+                                  scene.cellsZ * static_cast<double>(scene.cellSize)};
+        for (int i = 0; i < 3; ++i)
+            if (anchor[i] > extent[i])
+                c.fail("anchor", "lies outside the room's grid");
+        chain.anchor = {static_cast<float>(anchor[0]), static_cast<float>(anchor[1]), static_cast<float>(anchor[2])};
+    }
+    if (c.integer("links", 1, kMaxChainLinks, n))
+        chain.links = static_cast<std::uint32_t>(n);
+    if (c.number("link_length", 0.0, 10.0, true, d))
+        chain.linkLength = static_cast<float>(d);
+    if (c.number("link_half_width", 0.0, 1.0, true, d))
+    {
+        if (c.ok() && d > chain.linkLength * 0.5)
+            c.fail("link_half_width", "is more than half of link_length");
+        chain.linkHalfWidth = static_cast<float>(d);
+    }
+    if (c.number("link_mass", 0.0, 100.0, true, d))
+        chain.linkMass = static_cast<float>(d);
+    std::string materialId;
+    std::string lampId;
+    std::string joint;
+    c.text("link_material", materialId);
+    c.text("lamp", lampId);
+    c.text("joint", joint);
+    if (c.ok() && joint != "point" && joint != "swing_twist")
+        c.fail("joint", "must be point or swing_twist");
+    chain.swingTwist = joint == "swing_twist";
+    if (c.number("swing_limit", 0.0, 1.5, false, d, chain.swingTwist))
+        chain.swingLimit = static_cast<float>(d);
+    if (c.ok() && chain.swingTwist && !(chain.swingLimit > 0.0f))
+        c.fail("swing_limit", "must be above 0 for a swing_twist joint");
+    if (c.ok() && !chain.swingTwist && c.get("swing_limit", false))
+        c.fail("swing_limit", "applies to swing_twist joints only");
+    if (c.number("damping", 0.0, 10.0, false, d))
+        chain.damping = static_cast<float>(d);
+    c.finish();
+    if (!c.ok())
+        return false;
+
+    const int mi = indexOfId(lib.materials, materialId);
+    if (mi < 0)
+        return c.fail("link_material", "names no material: '" + materialId + "'");
+    chain.linkMaterial = useMaterial(lib, scene, mi);
+    const int pi = indexOfId(lib.props, lampId);
+    if (pi < 0)
+        return c.fail("lamp", "names no prop: '" + lampId + "'");
+    const RawProp& raw = lib.props[static_cast<std::size_t>(pi)];
+    if (raw.prop.isStatic)
+        return c.fail("lamp", "names a static prop; a hanging lamp must move");
+    std::uint32_t propIndex = 0;
+    bool found = false;
+    for (std::size_t k = 0; k < scene.props.size(); ++k)
+    {
+        if (scene.props[k].id == raw.prop.id)
+        {
+            propIndex = static_cast<std::uint32_t>(k);
+            found = true;
+        }
+    }
+    if (!found)
+    {
+        const int pm = indexOfId(lib.materials, raw.material);
+        if (pm < 0)
+            return c.fail("lamp", "prop '" + raw.prop.id + "' names no material: '" + raw.material + "'");
+        Prop prop = raw.prop;
+        prop.material = useMaterial(lib, scene, pm);
+        scene.props.push_back(prop);
+        propIndex = static_cast<std::uint32_t>(scene.props.size() - 1);
+    }
+    chain.lamp = propIndex;
+    // The lamp hangs with its top at the last joint; it must clear the floor.
+    const double lampBottom = anchor[1] - static_cast<double>(chain.links) * static_cast<double>(chain.linkLength) -
+                              2.0 * static_cast<double>(scene.props[propIndex].half.y);
+    if (!(lampBottom > 0.0))
+        return c.fail("links", "chain and lamp hang below the floor");
+    scene.chains.push_back(chain);
+    return true;
 }
 
 bool resolveScene(const Entry& entry, const Library& lib, Scene& scene, std::string& error)
@@ -652,6 +747,16 @@ bool resolveScene(const Entry& entry, const Library& lib, Scene& scene, std::str
         }
         scene.placements.push_back(placement);
     }
+    if (const Value* chains = r.get("chains", false))
+    {
+        if (chains->type != Value::Type::Array)
+            return r.fail("chains", "must be an array");
+        if (chains->items.size() > kMaxChains)
+            return r.fail("chains", "holds more than 16 entries");
+        for (std::size_t i = 0; i < chains->items.size(); ++i)
+            if (!readChain(chains->items[i], where + ".chains[" + std::to_string(i) + "]", lib, scene, error))
+                return false;
+    }
     return r.finish();
 }
 
@@ -747,6 +852,23 @@ std::uint64_t Scene::hash() const
         h.value(p.at);
         h.value(p.axis);
         h.value(p.radians);
+    }
+    // Only a scene with chains hashes them, so a scene without any keeps the hash it had before
+    // chains existed.
+    if (!chains.empty())
+        h.value(static_cast<std::uint64_t>(chains.size()));
+    for (const Chain& c : chains)
+    {
+        h.value(c.anchor);
+        h.value(c.links);
+        h.value(c.linkLength);
+        h.value(c.linkHalfWidth);
+        h.value(c.linkMass);
+        h.value(c.linkMaterial);
+        h.value(c.lamp);
+        h.value(c.swingTwist);
+        h.value(c.swingLimit);
+        h.value(c.damping);
     }
     h.value(sourceX);
     h.value(sourceY);

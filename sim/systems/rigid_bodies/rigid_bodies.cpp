@@ -14,12 +14,15 @@
 #include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/GroupFilterTable.h>
 #include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/StateRecorderImpl.h>
 #include <Jolt/RegisterTypes.h>
@@ -104,7 +107,16 @@ struct BodyParams
     float restitution;
     float convexRadius; // m
     bool continuous;    // sweep the motion so thin objects cannot tunnel
+    float mass = 0.0f;  // kg; above 0 replaces the mass the density and box volume give
+    float damping = -1.0f; // 1/s, linear and angular; below 0 keeps the collision engine's default
+    JPH::CollisionGroup group; // bodies of one chain share a group so they do not collide with each other
 };
+
+// Every constraint runs this many solver iterations whatever the world's own setting, so the
+// result never depends on what else is in the island. The chain is a long, light-to-heavy stack of
+// bodies and needs more than the engine's default of 10 and 2 to stay at its length.
+constexpr JPH::uint kJointVelocitySteps = 40;
+constexpr JPH::uint kJointPositionSteps = 10;
 
 // A Jolt body and the object it stands for.
 struct BodyRecord
@@ -174,6 +186,18 @@ struct RigidBodiesSystem::Impl
             if (motion == JPH::EMotionType::Dynamic && params->continuous)
                 settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
         }
+        if (params && params->mass > 0.0f)
+        {
+            settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+            settings.mMassPropertiesOverride.mMass = params->mass;
+        }
+        if (params && params->damping >= 0.0f)
+        {
+            settings.mLinearDamping = params->damping;
+            settings.mAngularDamping = params->damping;
+        }
+        if (params)
+            settings.mCollisionGroup = params->group;
         settings.mUserData = o.id;
         const JPH::BodyID id = system.GetBodyInterface().CreateAndAddBody(
             settings, isStatic ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
@@ -203,6 +227,98 @@ struct RigidBodiesSystem::Impl
         }
         createBody(world->objects[index], index, isStatic ? JPH::EMotionType::Static : JPH::EMotionType::Dynamic,
                    &params);
+    }
+
+    // Joins `a` and `b` at `point` (m, world space, as the bodies stand now) so the point stays
+    // fixed in both: a ball joint. An invalid `a` means the world. Constraints are added in call
+    // order, which is the order they are saved and hashed in.
+    void addPointJoint(const JPH::BodyID& a, const JPH::BodyID& b, const Vec3& point)
+    {
+        JPH::PointConstraintSettings s;
+        s.mSpace = JPH::EConstraintSpace::WorldSpace;
+        s.mPoint1 = s.mPoint2 = JPH::RVec3(toJolt(point));
+        s.mNumVelocityStepsOverride = kJointVelocitySteps;
+        s.mNumPositionStepsOverride = kJointPositionSteps;
+        system.AddConstraint(s.Create(bodyForJoint(a), bodyForJoint(b)));
+    }
+
+    // As addPointJoint, but the angle between the bodies is limited: the twist axis may swing up to
+    // `swing` radians from where it started in any direction and twist by +-`swing` about itself.
+    // `twistAxis` and `planeAxis` are perpendicular unit vectors in world space at creation.
+    void addSwingTwistJoint(const JPH::BodyID& a, const JPH::BodyID& b, const Vec3& point, const Vec3& twistAxis,
+                            const Vec3& planeAxis, float swing)
+    {
+        JPH::SwingTwistConstraintSettings s;
+        s.mSpace = JPH::EConstraintSpace::WorldSpace;
+        s.mPosition1 = s.mPosition2 = JPH::RVec3(toJolt(point));
+        s.mTwistAxis1 = s.mTwistAxis2 = toJolt(twistAxis);
+        s.mPlaneAxis1 = s.mPlaneAxis2 = toJolt(planeAxis);
+        s.mNormalHalfConeAngle = s.mPlaneHalfConeAngle = swing;
+        s.mTwistMinAngle = -swing;
+        s.mTwistMaxAngle = swing;
+        s.mNumVelocityStepsOverride = kJointVelocitySteps;
+        s.mNumPositionStepsOverride = kJointPositionSteps;
+        system.AddConstraint(s.Create(bodyForJoint(a), bodyForJoint(b)));
+    }
+
+    JPH::Body& bodyForJoint(const JPH::BodyID& id)
+    {
+        if (id.IsInvalid())
+            return JPH::Body::sFixedToWorld;
+        return *system.GetBodyLockInterfaceNoLock().TryGetBody(id);
+    }
+
+    // One hanging chain: links top to bottom, each joined to the one above (the first to the
+    // world at the anchor), then the lamp joined to the last. All of them share one collision
+    // group in which nothing collides, so a joint's two bodies do not fight their own constraint.
+    void buildChain(const scene::Chain& chain, const scene::Scene& scene)
+    {
+        const std::uint32_t count = chain.links + 1;
+        JPH::Ref<JPH::GroupFilterTable> filter = new JPH::GroupFilterTable(count);
+        for (std::uint32_t i = 0; i < count; ++i)
+            for (std::uint32_t j = i + 1; j < count; ++j)
+                filter->DisableCollision(i, j);
+        const scene::Material& linkMaterial = scene.materials[chain.linkMaterial];
+        const Quat identity;
+        const Vec3 half{chain.linkHalfWidth, chain.linkLength * 0.5f, chain.linkHalfWidth};
+        JPH::BodyID above; // invalid: the world
+        for (std::uint32_t i = 0; i < chain.links; ++i)
+        {
+            BodyParams params = paramsFor(linkMaterial, 0.0f, false);
+            params.mass = chain.linkMass;
+            params.damping = chain.damping;
+            params.group = JPH::CollisionGroup(filter, 0, i);
+            const float jointY = chain.anchor.y - chain.linkLength * static_cast<float>(i);
+            const Vec3 centre{chain.anchor.x, jointY - chain.linkLength * 0.5f, chain.anchor.z};
+            world->objects.add(self, SIM_OBJECT_CHAIN_LINK, SIM_SHAPE_BOX, half, false, centre, identity, 0);
+            const std::size_t index = world->objects.size() - 1;
+            const JPH::BodyID body = createBody(world->objects[index], index, JPH::EMotionType::Dynamic, &params);
+            if (body.IsInvalid())
+                return;
+            joinChain(chain, above, body, {chain.anchor.x, jointY, chain.anchor.z});
+            above = body;
+        }
+        const scene::Prop& lamp = scene.props[chain.lamp];
+        BodyParams params = paramsFor(scene.materials[lamp.material], lamp.convexRadius, false);
+        params.damping = chain.damping;
+        params.group = JPH::CollisionGroup(filter, 0, chain.links);
+        const float jointY = chain.anchor.y - chain.linkLength * static_cast<float>(chain.links);
+        const Vec3 centre{chain.anchor.x, jointY - lamp.half.y, chain.anchor.z};
+        world->objects.add(self, lamp.kind == SIM_OBJECT_PROP ? SIM_OBJECT_LAMP : lamp.kind, SIM_SHAPE_BOX, lamp.half,
+                           false, centre, identity, chain.lamp + 1);
+        const std::size_t index = world->objects.size() - 1;
+        const JPH::BodyID body = createBody(world->objects[index], index, JPH::EMotionType::Dynamic, &params);
+        if (body.IsInvalid())
+            return;
+        joinChain(chain, above, body, {chain.anchor.x, jointY, chain.anchor.z});
+    }
+
+    void joinChain(const scene::Chain& chain, const JPH::BodyID& above, const JPH::BodyID& below, const Vec3& point)
+    {
+        if (chain.swingTwist)
+            addSwingTwistJoint(above, below, point, {0.0f, -1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, chain.swingLimit);
+        else
+            addPointJoint(above, below, point);
     }
 
     JPH::BodyID bodyOf(SimObjectId object) const
@@ -306,7 +422,8 @@ struct RigidBodiesSystem::Impl
 
     static BodyParams paramsFor(const scene::Material& m, float convexRadius, bool continuous)
     {
-        return {m.density, m.friction, m.restitution, convexRadius, continuous};
+        BodyParams p{m.density, m.friction, m.restitution, convexRadius, continuous, 0.0f, -1.0f, JPH::CollisionGroup()};
+        return p;
     }
 
     // Creates the scene's objects: the shell, then each placement in order. Every number comes
@@ -341,6 +458,12 @@ struct RigidBodiesSystem::Impl
             const Quat rotation =
                 fromJolt(JPH::Quat::sRotation(JPH::Vec3(placement.axis.x, placement.axis.y, placement.axis.z), placement.radians));
             addBox(prop.kind, prop.half, placement.at, rotation, prop.isStatic, placement.prop + 1, params, true);
+            if (!world->fault.empty())
+                return false;
+        }
+        for (const scene::Chain& chain : scene.chains)
+        {
+            buildChain(chain, scene);
             if (!world->fault.empty())
                 return false;
         }
@@ -393,6 +516,15 @@ RigidBodiesSystem::~RigidBodiesSystem()
 {
     if (m->world && m->world->collision == this)
         m->world->collision = nullptr;
+    JPH::Constraints constraints = m->system.GetConstraints();
+    if (!constraints.empty())
+    {
+        std::vector<JPH::Constraint*> raw;
+        raw.reserve(constraints.size());
+        for (const JPH::Ref<JPH::Constraint>& c : constraints)
+            raw.push_back(c.GetPtr());
+        m->system.RemoveConstraints(raw.data(), static_cast<int>(raw.size()));
+    }
     JPH::BodyInterface& bi = m->system.GetBodyInterface();
     for (const BodyRecord& b : m->bodies)
     {

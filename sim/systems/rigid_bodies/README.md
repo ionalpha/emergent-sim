@@ -10,6 +10,15 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   pose; `Shake` inputs. Every one of these numbers comes from `content/`, none is a constant here.
   Still constants in this file: the solver capacities, the temporary allocator size, the
   broad-phase layers, and the foreign body's convex radius and density.
+- **Chains:** a scene's `chains` become Jolt constraints between the bodies above: ball (`point`) or
+  swing-twist joints, the first link to the world at the anchor, each next one to the link above, the
+  lamp to the last. A chain's bodies share a collision group that switches off collisions among
+  themselves, so only the lamp and links touch the room. Constraints are created in scene order after
+  every body, and each carries its own solver iteration overrides (`kJointVelocitySteps` 40,
+  `kJointPositionSteps` 10), so a chain is solved the same way on every machine and worlds without a
+  chain keep Jolt's defaults. `SaveState` writes constraint state, so the hash and the snapshot
+  cover chains with no extra code. A towel hung by a corner can reuse `addPointJoint` and
+  `addSwingTwistJoint`, which join any two bodies (or one body and the world) at a world point.
 - **Writes to the world:** the room shell and the placed props in the object table (in scene
   order, after the shell), and their poses after every step. Sets `WorldState::collision`: this
   system answers the world's raycast and capsule-sweep queries.

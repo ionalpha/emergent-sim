@@ -1,0 +1,12 @@
+{
+  "id": "lamp_shade",
+  "name": "Lamp shade",
+  "tags": ["placeholder"],
+  "source": "Effective density of a thin sheet-metal shade around a bulb and its fitting, so that the shade's collision box weighs about 1 kg. Friction and restitution are placeholders copied from default_solid, not measurements.",
+  "licence": "CC0-1.0",
+  "physical": {
+    "density": 110.0,
+    "friction": 0.6,
+    "restitution": 0.1
+  }
+}

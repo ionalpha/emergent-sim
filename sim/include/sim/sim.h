@@ -134,7 +134,9 @@ typedef enum SimObjectKind
     SIM_OBJECT_PHOTOGRAPH = 3,
     SIM_OBJECT_CRATE = 4,
     SIM_OBJECT_CHARACTER = 5,
-    SIM_OBJECT_PROP = 6 /* any prop whose prop.json names no more specific kind */
+    SIM_OBJECT_PROP = 6, /* any prop whose prop.json names no more specific kind */
+    SIM_OBJECT_LAMP = 7, /* a lamp hanging on a chain */
+    SIM_OBJECT_CHAIN_LINK = 8 /* one link of a hanging chain */
 } SimObjectKind;
 
 typedef enum SimShape

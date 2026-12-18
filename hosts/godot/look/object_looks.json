@@ -25,6 +25,14 @@
     "crate": {
       "tile": 3.0
     },
+    "ceiling_lamp": {
+      "tint": [
+        0.9,
+        0.86,
+        0.75
+      ],
+      "roughness": 0.5
+    },
     "character": {
       "tint": [
         0.85,

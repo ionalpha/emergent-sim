@@ -149,7 +149,7 @@ TEST_CASE("the shipped room has the objects, poses and heat source the old hard-
     CHECK(heat.source_index == 3 + 1 * 16 + 0 * 16 * 10); // the cell holding the radiator's centre
     CHECK(heat.source_amount == SIM_FIXED_ONE / 2);
 
-    REQUIRE(sim_world_object_count(w.ptr) == 18);
+    REQUIRE(sim_world_object_count(w.ptr) == 27);
     struct Expect
     {
         const char* prop;
@@ -408,4 +408,82 @@ TEST_CASE("the C API refuses bad arguments")
     // A zeroed description is refused: a grid of no cells is not a room.
     SimWorldDesc none{};
     CHECK(World(none).ptr == nullptr);
+}
+
+namespace
+{
+const char* const kChain = R"("chains": [{
+    "anchor": [1.0, 1.9, 1.0], "links": 3, "link_length": 0.1, "link_half_width": 0.01,
+    "link_mass": 0.1, "link_material": "m", "lamp": "box", "joint": "point", "damping": 0.1
+  }])";
+
+std::string sceneWithChain(const std::string& chain = kChain)
+{
+    return with(kScene, "\"place\"", chain + ", \"place\"");
+}
+} // namespace
+
+TEST_CASE("a chain is data: its links and lamp become objects and change the world hash")
+{
+    Bundle b = fixture(kMaterial, kProp, sceneWithChain());
+    simtest::Scene s(b, "s");
+    REQUIRE_MESSAGE(s.ptr != nullptr, s.error);
+    CHECK(sim_scene_object_count(s.ptr) == 7 + 3 + 1);
+    World w(sim_scene_world_desc(s.ptr));
+    REQUIRE(w.ptr != nullptr);
+    REQUIRE(sim_world_object_count(w.ptr) == 11);
+    SimObjectInfo link{}, lamp{};
+    REQUIRE(sim_world_object_info(w.ptr, 7, &link) == 1);
+    REQUIRE(sim_world_object_info(w.ptr, 10, &lamp) == 1);
+    CHECK(link.kind == SIM_OBJECT_CHAIN_LINK);
+    CHECK(lamp.kind == SIM_OBJECT_LAMP);
+    CHECK(worldHash(b) != worldHash(fixture()));
+    const struct
+    {
+        const char* what;
+        std::string from, to;
+    } variants[] = {
+        {"links", "\"links\": 3", "\"links\": 4"},
+        {"link length", "\"link_length\": 0.1", "\"link_length\": 0.11"},
+        {"link mass", "\"link_mass\": 0.1", "\"link_mass\": 0.2"},
+        {"damping", "\"damping\": 0.1", "\"damping\": 0.2"},
+        {"anchor", "[1.0, 1.9, 1.0]", "[1.1, 1.9, 1.0]"},
+        {"joint", "\"joint\": \"point\", \"damping\": 0.1", "\"joint\": \"swing_twist\", \"swing_limit\": 0.5, \"damping\": 0.1"},
+    };
+    for (const auto& v : variants)
+    {
+        INFO("changing ", v.what);
+        CHECK(worldHash(fixture(kMaterial, kProp, sceneWithChain(with(kChain, v.from, v.to)))) != worldHash(b));
+    }
+}
+
+TEST_CASE("a chain with bad numbers is refused with the field named")
+{
+    const struct
+    {
+        const char* field;
+        std::string from, to;
+    } bad[] = {
+        {"links", "\"links\": 3", "\"links\": 0"},
+        {"links", "\"links\": 3", "\"links\": 65"},
+        {"link_length", "\"link_length\": 0.1", "\"link_length\": 0"},
+        {"link_length", "\"link_length\": 0.1", "\"link_length\": 11"},
+        {"link_half_width", "\"link_half_width\": 0.01", "\"link_half_width\": 0.06"},
+        {"link_mass", "\"link_mass\": 0.1", "\"link_mass\": -1"},
+        {"link_mass", "\"link_mass\": 0.1", "\"link_mass\": 101"},
+        {"damping", "\"damping\": 0.1", "\"damping\": 11"},
+        {"joint", "\"point\"", "\"hinge\""},
+        {"swing_limit", "\"joint\": \"point\"", "\"joint\": \"swing_twist\""},
+        {"swing_limit", "\"damping\": 0.1", "\"damping\": 0.1, \"swing_limit\": 0.5"},
+        {"lamp", "\"lamp\": \"box\"", "\"lamp\": \"nothing\""},
+        {"anchor", "[1.0, 1.9, 1.0]", "[1.0, 2.5, 1.0]"},
+        {"below the floor", "[1.0, 1.9, 1.0]", "[1.0, 0.4, 1.0]"},
+    };
+    for (const auto& v : bad)
+    {
+        INFO("changing ", v.field, " from ", v.from, " to ", v.to);
+        refused(fixture(kMaterial, kProp, sceneWithChain(with(kChain, v.from, v.to))), v.field);
+    }
+    refused(fixture(kMaterial, kProp, sceneWithChain(with(kChain, "\"damping\": 0.1", "\"damping\": 0.1, \"colour\": 1"))),
+            "colour");
 }

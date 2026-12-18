@@ -45,6 +45,9 @@ public:
 
     void set_status_label(const godot::NodePath& path) { m_statusLabel = path; }
     godot::NodePath get_status_label() const { return m_statusLabel; }
+    // The light that follows the scene's hanging lamp. Empty: no light is moved.
+    void set_lamp_light(const godot::NodePath& path) { m_lampLight = path; }
+    godot::NodePath get_lamp_light() const { return m_lampLight; }
     void set_gpu_check(bool on) { m_gpuCheck = on; }
     bool get_gpu_check() const { return m_gpuCheck; }
     void set_test_steps(int steps) { m_testSteps = steps; }
@@ -106,6 +109,7 @@ private:
     void shutdown();
 
     godot::NodePath m_statusLabel;
+    godot::NodePath m_lampLight;
     bool m_gpuCheck = true;
     int m_testSteps = 0;
 

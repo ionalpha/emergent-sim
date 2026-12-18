@@ -45,6 +45,24 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | `place[].rotation.axis` | direction, normalised when read | three numbers from -1000 to 1000, not all zero | yes, if `rotation` is given |
 | `place[].rotation.radians` | radians about `axis` | -64 to 64 | yes, if `rotation` is given |
 
+`chains` is optional: lamps hung from a fixed point on a chain of rigid links. Each entry makes `links` link bodies and one lamp body, created after every `place` entry, links top to bottom and then the lamp. They appear in the object table with kinds `SIM_OBJECT_CHAIN_LINK` and `SIM_OBJECT_LAMP`.
+
+| Field | Unit | Valid | Required |
+|---|---|---|---|
+| `chains` | | at most 16 entries | no |
+| `chains[].anchor` | m, world point the top of the chain is fixed to | inside the grid | yes |
+| `chains[].links` | count | 1 to 64 | yes |
+| `chains[].link_length` | m, joint to joint | above 0, at most 10 | yes |
+| `chains[].link_half_width` | m, half the side of a square link | above 0, at most 1 and at most half `link_length` | yes |
+| `chains[].link_mass` | kg per link | above 0, at most 100 | yes |
+| `chains[].link_material` | id of a material (friction, restitution of a link) | | yes |
+| `chains[].lamp` | id of a non-static prop hung from the last link | | yes |
+| `chains[].joint` | `point` (ball joints) or `swing_twist` | | yes |
+| `chains[].swing_limit` | radians, cone half angle and twist limit | 0 to 1.5; required for `swing_twist`, refused for `point` | see left |
+| `chains[].damping` | 1/s, linear and angular damping of every body in the chain | 0 to 10 | yes |
+
+A chain whose lamp would hang at or below the floor is refused. A scene without `chains` hashes as it did before the field existed.
+
 `shell` is optional: the room's six walls, floor and ceiling as boxes around the grid. Objects appear in the world's object table in this order: the shell boxes, then the entries of `place` in file order, then characters as they are added.
 
 ## Not supported yet

@@ -1,3 +1,4 @@
+#include "sim/characters.h"
 #include "sim/rigid_bodies.h"
 #include "sim/sim.h"
 
@@ -6,7 +7,10 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <limits>
+#include <memory>
+#include <vector>
 
 using simtest::World;
 
@@ -49,7 +53,7 @@ TEST_CASE("loose bodies settle inside the room")
         CHECK(pos[2] > 0.0f);
         CHECK(pos[2] < depth);
     }
-    CHECK(dynamicBodies == 9); // towel, photograph, six crates, pan
+    CHECK(dynamicBodies == 18); // towel, photograph, six crates, pan, eight chain links and the lamp
 }
 
 TEST_CASE("the radiator sits on the heat source cell")
@@ -111,4 +115,214 @@ TEST_CASE("a queued shake is part of the state hash before it is applied")
     REQUIRE(b.ptr != nullptr);
     sim_world_input_shake(a.ptr, SIM_NO_OBJECT, 2.0f);
     CHECK(sim_world_state_hash(a.ptr) != sim_world_state_hash(b.ptr));
+}
+
+namespace
+{
+// The shipped room's chain, read through the object table: the links top to bottom, then the lamp.
+// The numbers repeat room/scene.json on purpose: a change to the chain's data should make this
+// test say so.
+constexpr float kAnchor[3] = {3.2f, 2.5f, 1.5f};
+constexpr float kLinkHalf = 0.05f; // half of link_length 0.1
+constexpr float kLampHalf = 0.08f;
+
+struct Chain
+{
+    std::vector<int32_t> links;
+    int32_t lamp = -1;
+};
+
+Chain findChain(const World& w)
+{
+    Chain c;
+    for (int32_t i = 0; i < sim_world_object_count(w.ptr); ++i)
+    {
+        const SimObjectInfo info = infoAt(w, i);
+        if (info.kind == SIM_OBJECT_CHAIN_LINK)
+            c.links.push_back(i);
+        else if (info.kind == SIM_OBJECT_LAMP)
+            c.lamp = i;
+    }
+    return c;
+}
+
+struct Pose
+{
+    float p[3];
+    float q[4];
+};
+
+Pose poseOf(const World& w, int32_t index)
+{
+    Pose r{};
+    REQUIRE(sim_world_object_pose(w.ptr, index, r.p, r.q) == 1);
+    return r;
+}
+
+// The point at `local` (m, in the object's own frame) in world space.
+void worldPoint(const Pose& pose, const float local[3], float out[3])
+{
+    const float x = pose.q[0], y = pose.q[1], z = pose.q[2], w = pose.q[3];
+    // v + 2w(u x v) + 2u x (u x v), with u the vector part.
+    const float cx = y * local[2] - z * local[1];
+    const float cy = z * local[0] - x * local[2];
+    const float cz = x * local[1] - y * local[0];
+    out[0] = pose.p[0] + local[0] + 2.0f * (w * cx + y * cz - z * cy);
+    out[1] = pose.p[1] + local[1] + 2.0f * (w * cy + z * cx - x * cz);
+    out[2] = pose.p[2] + local[2] + 2.0f * (w * cz + x * cy - y * cx);
+}
+
+float distance(const float a[3], const float b[3])
+{
+    return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
+}
+
+// The largest gap between the two ends of any joint: the anchor and the first link, each link and
+// the next, the last link and the lamp. A joint that holds has a gap of zero; a stretched chain
+// shows here. This is the chain's length drift.
+float largestJointGap(const World& w, const Chain& c)
+{
+    float worst = 0.0f;
+    const float anchor[3] = {kAnchor[0], kAnchor[1], kAnchor[2]};
+    float above[3] = {anchor[0], anchor[1], anchor[2]};
+    for (std::size_t i = 0; i <= c.links.size(); ++i)
+    {
+        const bool lamp = i == c.links.size();
+        const float topLocal[3] = {0.0f, lamp ? kLampHalf : kLinkHalf, 0.0f};
+        float top[3];
+        worldPoint(poseOf(w, lamp ? c.lamp : c.links[i]), topLocal, top);
+        worst = std::fmax(worst, distance(above, top));
+        if (!lamp)
+        {
+            const float bottomLocal[3] = {0.0f, -kLinkHalf, 0.0f};
+            worldPoint(poseOf(w, c.links[i]), bottomLocal, above);
+        }
+    }
+    return worst;
+}
+
+float lampSpeed(const World& w, const Chain& c, const float previous[3])
+{
+    const Pose now = poseOf(w, c.lamp);
+    return distance(now.p, previous) / SIM_STEP_SECONDS;
+}
+} // namespace
+
+TEST_CASE("the room's lamp hangs at rest from its chain")
+{
+    World w(simtest::roomDesc());
+    REQUIRE(w.ptr != nullptr);
+    const Chain c = findChain(w);
+    REQUIRE(c.links.size() == 8);
+    REQUIRE(c.lamp >= 0);
+    for (int i = 0; i < 300; ++i)
+        sim_world_step(w.ptr);
+    const Pose lamp = poseOf(w, c.lamp);
+    CHECK(lamp.p[0] == doctest::Approx(kAnchor[0]).epsilon(0.001));
+    CHECK(lamp.p[2] == doctest::Approx(kAnchor[2]).epsilon(0.001));
+    // Eight links of 0.1 m plus the lamp's own half height below the anchor, less the stretch of
+    // the joints under its weight.
+    CHECK(lamp.p[1] == doctest::Approx(kAnchor[1] - 0.8f - kLampHalf).epsilon(0.005));
+    CHECK(largestJointGap(w, c) < 0.002f);
+}
+
+TEST_CASE("a shaken room swings the lamp, the chain keeps its length, and the lamp settles")
+{
+    World w(simtest::roomDesc());
+    REQUIRE(w.ptr != nullptr);
+    const Chain c = findChain(w);
+    REQUIRE(c.lamp >= 0);
+    for (int i = 0; i < 120; ++i)
+        sim_world_step(w.ptr);
+    const Pose before = poseOf(w, c.lamp);
+
+    REQUIRE(sim_world_input_shake(w.ptr, SIM_NO_OBJECT, 3.0f) == 1);
+    float widest = 0.0f;
+    float worstGap = 0.0f;
+    for (int i = 0; i < 600; ++i)
+    {
+        sim_world_step(w.ptr);
+        const Pose now = poseOf(w, c.lamp);
+        widest = std::fmax(widest, std::fabs(now.p[0] - before.p[0]));
+        worstGap = std::fmax(worstGap, largestJointGap(w, c));
+    }
+    INFO("widest swing ", widest, " m, worst joint gap ", worstGap, " m");
+    CHECK(widest > 0.05f);
+    CHECK(worstGap < 0.02f);
+
+    // The swing dies away: within a minute the lamp is back under the anchor and not moving.
+    float previous[3] = {};
+    for (int i = 0; i < 3600; ++i)
+    {
+        const Pose now = poseOf(w, c.lamp);
+        previous[0] = now.p[0];
+        previous[1] = now.p[1];
+        previous[2] = now.p[2];
+        sim_world_step(w.ptr);
+    }
+    CHECK(lampSpeed(w, c, previous) < 0.01f);
+    const Pose after = poseOf(w, c.lamp);
+    CHECK(std::fabs(after.p[0] - before.p[0]) < 0.02f);
+    CHECK(std::fabs(after.p[2] - before.p[2]) < 0.02f);
+    CHECK(largestJointGap(w, c) < 0.002f);
+}
+
+TEST_CASE("a character walking into the lamp pushes it aside")
+{
+    World w(simtest::roomDesc());
+    REQUIRE(w.ptr != nullptr);
+    const Chain c = findChain(w);
+    REQUIRE(c.lamp >= 0);
+    const float feet[3] = {kAnchor[0] - 1.5f, 0.05f, kAnchor[2]};
+    const SimObjectId who = sim_world_add_character(w.ptr, feet);
+    REQUIRE(who != SIM_NO_OBJECT);
+    for (int i = 0; i < 60; ++i)
+        sim_world_step(w.ptr);
+    const Pose before = poseOf(w, c.lamp);
+    float widest = 0.0f;
+    for (int i = 0; i < 300; ++i)
+    {
+        const SimCharacterInput walk{1.0f, 0.0f, 0.0f, 0u};
+        REQUIRE(sim_world_input_character(w.ptr, who, &walk) == 1);
+        sim_world_step(w.ptr);
+        widest = std::fmax(widest, std::fabs(poseOf(w, c.lamp).p[0] - before.p[0]));
+    }
+    CHECK(widest > 0.05f);
+    CHECK(largestJointGap(w, c) < 0.01f);
+}
+
+TEST_CASE("a clone taken while the lamp swings stays in step with the original")
+{
+    World w(simtest::roomDesc());
+    REQUIRE(w.ptr != nullptr);
+    for (int i = 0; i < 60; ++i)
+        sim_world_step(w.ptr);
+    REQUIRE(sim_world_input_shake(w.ptr, SIM_NO_OBJECT, 3.0f) == 1);
+    for (int i = 0; i < 45; ++i)
+        sim_world_step(w.ptr);
+    std::unique_ptr<SimWorld, decltype(&sim_world_destroy)> copy(sim_world_clone(w.ptr), sim_world_destroy);
+    REQUIRE(copy != nullptr);
+    REQUIRE(sim_world_state_hash(copy.get()) == sim_world_state_hash(w.ptr));
+    for (int i = 0; i < 600; ++i)
+    {
+        sim_world_step(w.ptr);
+        sim_world_step(copy.get());
+        REQUIRE(sim_world_state_hash(copy.get()) == sim_world_state_hash(w.ptr));
+    }
+}
+
+TEST_CASE("the chain's state is part of the hash: a swinging lamp and a still one differ")
+{
+    World a(simtest::roomDesc());
+    World b(simtest::roomDesc());
+    for (int i = 0; i < 60; ++i)
+    {
+        sim_world_step(a.ptr);
+        sim_world_step(b.ptr);
+    }
+    REQUIRE(sim_world_state_hash(a.ptr) == sim_world_state_hash(b.ptr));
+    sim_world_input_shake(a.ptr, SIM_NO_OBJECT, 3.0f);
+    sim_world_step(a.ptr);
+    sim_world_step(b.ptr);
+    CHECK(sim_world_system_hash(a.ptr, "rigid_bodies") != sim_world_system_hash(b.ptr, "rigid_bodies"));
 }

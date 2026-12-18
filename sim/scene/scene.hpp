@@ -93,6 +93,23 @@ struct Shell
     float convexRadius = 0.0f; // m, as for Prop
 };
 
+// A lamp hanging from a point on a chain of rigid links (a "chains" entry of a scene). Each link
+// is joined to the one above by a constraint, the first to a fixed point in the world, and the lamp
+// to the last. Links are created top to bottom, then the lamp, after the scene's placements.
+struct Chain
+{
+    Vec3 anchor;                  // m, world point the top of the chain is fixed to
+    std::uint32_t links = 0;      // number of links, 1..64
+    float linkLength = 0.0f;      // m, joint to joint
+    float linkHalfWidth = 0.0f;   // m, half the side of a link's square cross section
+    float linkMass = 0.0f;        // kg per link
+    std::uint32_t linkMaterial = 0; // index into Scene::materials: friction and restitution of a link
+    std::uint32_t lamp = 0;       // index into Scene::props: the body hung from the last link
+    bool swingTwist = false;      // false: ball joints. true: swing-twist joints limited to `swingLimit`
+    float swingLimit = 0.0f;      // radians, half cone angle and twist limit of a swing-twist joint
+    float damping = 0.0f;         // 1/s, linear and angular damping of every body in the chain
+};
+
 struct Scene
 {
     std::string id;
@@ -115,6 +132,7 @@ struct Scene
     std::vector<Material> materials;
     std::vector<Prop> props;
     std::vector<Placement> placements; // in the order the objects are created, after the shell
+    std::vector<Chain> chains;         // hanging lamps, created after the placements
 
     // The one heat source: the cell holding the centre of the placed prop with a heat source.
     std::int32_t sourceX = -1;
@@ -122,8 +140,15 @@ struct Scene
     std::int32_t sourceZ = -1;
     std::int32_t sourceAmount = 0; // 16.16 degrees Celsius per step
 
-    // Number of objects a world gets from this scene: the shell (6) plus the placements.
-    std::size_t objectCount() const { return (shell ? 6u : 0u) + placements.size(); }
+    // Number of objects a world gets from this scene: the shell (6), the placements, and for each
+    // chain its links and its lamp.
+    std::size_t objectCount() const
+    {
+        std::size_t n = (shell ? 6u : 0u) + placements.size();
+        for (const Chain& c : chains)
+            n += c.links + 1u;
+        return n;
+    }
     std::uint64_t hash() const;
     // The numeric world description for this scene, with `scene` left null for the caller to set.
     SimWorldDesc worldDesc() const;

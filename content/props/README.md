@@ -31,7 +31,7 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | Field | Unit | Valid range | Required |
 |---|---|---|---|
 | `id` | | lowercase letters, digits, underscores; starts with a letter; unique | yes |
-| `kind` | | `radiator`, `towel`, `photograph`, `crate` or `prop`. Hosts use it to pick a look until they load the mesh; new props use `prop`. | yes |
+| `kind` | | `radiator`, `towel`, `photograph`, `crate`, `lamp` or `prop`. A `lamp` is the prop a scene hangs from a chain (see `chains` in the scene format); it must not be static. Hosts use it to pick a look until they load the mesh; new props use `prop`. | yes |
 | `material` | | the id of a material | yes |
 | `static` | | `true` (never moves) or `false` | yes |
 | `continuous` | | `true` asks for continuous collision detection (fast, small bodies). Only for `static: false`. | yes |

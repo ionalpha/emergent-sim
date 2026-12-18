@@ -156,6 +156,9 @@ Node3D* makeObjectNode(const SimObjectInfo& info, const String& propId, const Ve
         body->set_mesh(mesh);
     }
     look::styleMesh(body, info, propId);
+    // The lamp's light sits inside its shade; a shadow caster there would put the whole room in shadow.
+    if (info.kind == SIM_OBJECT_LAMP)
+        body->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
     root->add_child(body);
     return root;
 }
@@ -170,6 +173,8 @@ void SimRoom::_bind_methods()
 {
     ClassDB::bind_method(D_METHOD("set_status_label", "path"), &SimRoom::set_status_label);
     ClassDB::bind_method(D_METHOD("get_status_label"), &SimRoom::get_status_label);
+    ClassDB::bind_method(D_METHOD("set_lamp_light", "path"), &SimRoom::set_lamp_light);
+    ClassDB::bind_method(D_METHOD("get_lamp_light"), &SimRoom::get_lamp_light);
     ClassDB::bind_method(D_METHOD("set_gpu_check", "on"), &SimRoom::set_gpu_check);
     ClassDB::bind_method(D_METHOD("get_gpu_check"), &SimRoom::get_gpu_check);
     ClassDB::bind_method(D_METHOD("set_test_steps", "steps"), &SimRoom::set_test_steps);
@@ -199,6 +204,8 @@ void SimRoom::_bind_methods()
 
     ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "status_label", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "Label"),
                  "set_status_label", "get_status_label");
+    ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "lamp_light", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "Node3D"),
+                 "set_lamp_light", "get_lamp_light");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "gpu_check"), "set_gpu_check", "get_gpu_check");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "test_steps"), "set_test_steps", "get_test_steps");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "scene_path", PROPERTY_HINT_FILE, "*.json"), "set_scene_path",
@@ -706,6 +713,11 @@ void SimRoom::syncObjects()
         if (sim_world_character_state(m_world, m_objectIds[static_cast<size_t>(i)], &cs) == 1)
             basis = Basis(Vector3(0, 1, 0), cs.yaw);
         m_objects[static_cast<size_t>(i)]->set_transform(Transform3D(basis, Vector3(p[0], p[1], p[2])));
+        // The room's light hangs in the lamp: it follows the simulated body every frame.
+        SimObjectInfo info{};
+        if (!m_lampLight.is_empty() && sim_world_object_info(m_world, i, &info) == 1 && info.kind == SIM_OBJECT_LAMP)
+            if (auto* light = Object::cast_to<Node3D>(get_node_or_null(m_lampLight)))
+                light->set_global_position(m_objects[static_cast<size_t>(i)]->get_global_position());
     }
 }
 
