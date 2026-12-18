@@ -63,6 +63,9 @@ assert.h ctype.h errno.h float.h inttypes.h limits.h math.h stdbool.h stddef.h s
 string.h
 """.split())
 
+# Standard headers only a host may use: reading files is the host's job, never the simulation's.
+HOST_ONLY_STD_HEADERS = {"filesystem", "fstream"}
+
 # Patterns that make results depend on the machine, the clock or the run.
 DETERMINISM_BANS = [
     (re.compile(r"\b(?:std::)?s?rand\s*\("), "rand(): use a seeded generator that is part of the state"),
@@ -160,9 +163,9 @@ class Checker:
         public = self.root / "sim" / "include" / "sim"
         if public.is_dir():
             for h in sorted(public.glob("*.h")):
-                if h.stem not in {"sim", "compute"} and h.stem not in self.systems:
+                if h.stem not in {"sim", "compute", "scene"} and h.stem not in self.systems:
                     self.report(h, 0, "system-layout",
-                                f"public header {h.name} names no system (expected sim.h, compute.h or <system>.h)")
+                                f"public header {h.name} names no system (expected sim.h, compute.h, scene.h or <system>.h)")
 
     def check_include(self, path: Path, rel: tuple[str, ...], lineno: int, line: str, kind: str, target: str) -> None:
         top = rel[0]
@@ -177,7 +180,7 @@ class Checker:
                     and not self.allowed(line, "hosts-public"):
                 self.report(path, lineno, "hosts-public",
                             f'"{target}": hosts and tests use only the public API (sim/*.h)')
-        elif rel[:2] == ("hosts", "headless") and target not in STD_HEADERS \
+        elif rel[:2] == ("hosts", "headless") and target not in STD_HEADERS | HOST_ONLY_STD_HEADERS \
                 and not self.allowed(line, "engine-free"):
             self.report(path, lineno, "engine-free", f"<{target}>: the headless host links only the simulation")
 

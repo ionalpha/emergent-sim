@@ -1,0 +1,11 @@
+{
+  "id": "photograph",
+  "name": "Photograph",
+  "tags": ["paper"],
+  "kind": "photograph",
+  "material": "default_solid",
+  "static": false,
+  "continuous": true,
+  "collision": [{ "box": { "half": [0.1, 0.01, 0.075] } }],
+  "convex_radius": 0.005
+}

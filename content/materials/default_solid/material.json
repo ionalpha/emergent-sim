@@ -1,0 +1,12 @@
+{
+  "id": "default_solid",
+  "name": "Default solid",
+  "tags": ["placeholder"],
+  "source": "Tuning values carried over from the original hard-coded room. Placeholders for the room's collision, not measurements of any real material.",
+  "licence": "CC0-1.0",
+  "physical": {
+    "density": 1000.0,
+    "friction": 0.6,
+    "restitution": 0.1
+  }
+}

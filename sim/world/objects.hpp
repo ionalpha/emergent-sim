@@ -23,6 +23,7 @@ struct Object
     SimShape shape = SIM_SHAPE_BOX;
     Vec3 extents;     // box: half extents. capsule: radius, half height of the cylinder part, 0
     bool isStatic = false;
+    std::uint32_t prop = 0; // 1 + index into WorldState::propIds of the prop it was placed from; 0 for none
     Vec3 position;    // centre, metres
     Quat rotation;
     // Pose at the start of the last step, for hosts that draw between steps. Derived from the
@@ -37,7 +38,7 @@ class ObjectTable
 {
 public:
     SimObjectId add(SystemId owner, SimObjectKind kind, SimShape shape, Vec3 extents, bool isStatic, Vec3 position,
-                    Quat rotation)
+                    Quat rotation, std::uint32_t prop = 0)
     {
         Object o;
         o.id = m_nextId++;
@@ -46,6 +47,7 @@ public:
         o.shape = shape;
         o.extents = extents;
         o.isStatic = isStatic;
+        o.prop = prop;
         o.position = position;
         o.rotation = rotation;
         o.previousPosition = position;
@@ -104,6 +106,7 @@ public:
             h.value(o.shape);
             h.value(o.extents);
             h.value(o.isStatic);
+            h.value(o.prop);
             h.value(o.position);
             h.value(o.rotation);
         }

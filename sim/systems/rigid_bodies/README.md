@@ -3,11 +3,16 @@
 Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Physics.
 
 - **State:** a Jolt `PhysicsSystem` built with `CROSS_PLATFORM_DETERMINISTIC`, one body per object.
-- **Reads from the world:** the room description; every object another system owns (characters),
-  which it mirrors as a kinematic body following that object's pose; `Shake` inputs.
-- **Writes to the world:** the room shell, radiator, towel, photograph and crates in the object
-  table, and their poses after every step. Sets `WorldState::collision`: this system answers the
-  world's raycast and capsule-sweep queries.
+- **Reads from the world:** the scene the world was created from: gravity (m/s^2), the room shell
+  (thickness, convex radius, material) and every placed prop, with its box, convex radius,
+  static/continuous flags and material (density kg/m^3, friction, restitution); every object
+  another system owns (characters), which it mirrors as a kinematic body following that object's
+  pose; `Shake` inputs. Every one of these numbers comes from `content/`, none is a constant here.
+  Still constants in this file: the solver capacities, the temporary allocator size, the
+  broad-phase layers, and the foreign body's convex radius and density.
+- **Writes to the world:** the room shell and the placed props in the object table (in scene
+  order, after the shell), and their poses after every step. Sets `WorldState::collision`: this
+  system answers the world's raycast and capsule-sweep queries.
 - **Step order:** phase 200, after characters, so a character's move this step is what the
   physics sees.
 - **Determinism:** fixed step, one thread, bodies visited by our own index, query results picked

@@ -4,6 +4,7 @@
 #include "sim/rigid_bodies.h"
 #include "sim/characters.h"
 #include "sim/heat.h"
+#include "sim/scene.h"
 #include "sim/sim.h"
 
 #include <godot_cpp/classes/image.hpp>
@@ -124,5 +125,6 @@ private:
     godot::Ref<godot::Image> m_heatImage;
     godot::Ref<godot::ImageTexture> m_heatTexture;
     int m_sliceY = 0;
+    SimWorldDesc m_desc{}; // the description the world was created from; its scene pointer is null
     godot::Label* m_label = nullptr;
 };

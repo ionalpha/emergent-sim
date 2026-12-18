@@ -1,6 +1,7 @@
 #include "sim/characters.h"
 #include "sim/sim.h"
 
+#include "support/content.hpp"
 #include "support/world.hpp"
 
 #include <doctest/doctest.h>
@@ -36,7 +37,7 @@ const float kSpawn[3] = {1.0f, 0.05f, 2.4f}; // open floor, clear of the falling
 
 TEST_CASE("a character lands on the floor and stands there")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     const SimObjectId id = sim_world_add_character(w.ptr, kSpawn);
     REQUIRE(id != SIM_NO_OBJECT);
@@ -50,7 +51,7 @@ TEST_CASE("a character lands on the floor and stands there")
 
 TEST_CASE("the character is an object with a capsule shape")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     const SimObjectId id = sim_world_add_character(w.ptr, kSpawn);
     const int32_t index = sim_world_object_index(w.ptr, id);
     REQUIRE(index >= 0);
@@ -64,7 +65,7 @@ TEST_CASE("the character is an object with a capsule shape")
 
 TEST_CASE("walking moves the character and the wall stops it")
 {
-    const SimWorldDesc desc = sim_default_room_desc();
+    const SimWorldDesc desc = simtest::roomDesc();
     World w(desc);
     const SimObjectId id = sim_world_add_character(w.ptr, kSpawn);
     walk(w, id, 0.0f, 0.0f, 30); // land first
@@ -83,7 +84,7 @@ TEST_CASE("walking moves the character and the wall stops it")
 
 TEST_CASE("a character with no input stops")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     const SimObjectId id = sim_world_add_character(w.ptr, kSpawn);
     walk(w, id, 0.0f, -1.0f, 30);
     for (int i = 0; i < 30; ++i)
@@ -95,7 +96,7 @@ TEST_CASE("a character with no input stops")
 
 TEST_CASE("jumping leaves the floor and lands again")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     const SimObjectId id = sim_world_add_character(w.ptr, kSpawn);
     walk(w, id, 0.0f, 0.0f, 30);
     REQUIRE(stateOf(w, id).grounded == 1);
@@ -114,7 +115,7 @@ TEST_CASE("jumping leaves the floor and lands again")
 
 TEST_CASE("walking into a crate pushes it")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     for (int i = 0; i < 180; ++i) // let the crates fall and settle
         sim_world_step(w.ptr);
 
@@ -150,7 +151,7 @@ TEST_CASE("walking into a crate pushes it")
 
 TEST_CASE("character inputs are validated")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     const SimObjectId id = sim_world_add_character(w.ptr, kSpawn);
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const float inf = std::numeric_limits<float>::infinity();
@@ -182,8 +183,8 @@ TEST_CASE("character inputs are validated")
 
 TEST_CASE("a move longer than 1 is walked at normal speed")
 {
-    World a(sim_default_room_desc());
-    World b(sim_default_room_desc());
+    World a(simtest::roomDesc());
+    World b(simtest::roomDesc());
     const SimObjectId ia = sim_world_add_character(a.ptr, kSpawn);
     const SimObjectId ib = sim_world_add_character(b.ptr, kSpawn);
     walk(a, ia, 10.0f, 0.0f, 20);

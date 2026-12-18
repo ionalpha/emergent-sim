@@ -11,6 +11,7 @@
 struct SimWorld
 {
     sim::WorldState state;
+    std::uint64_t sceneHash = 0; // hash of the scene the world was created from; 0 for a bare grid
     std::vector<std::unique_ptr<sim::System>> systems;
 };
 

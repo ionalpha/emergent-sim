@@ -1,6 +1,7 @@
 #include "sim/heat.h"
 #include "sim/sim.h"
 
+#include "support/content.hpp"
 #include "support/world.hpp"
 
 #include <doctest/doctest.h>
@@ -106,7 +107,7 @@ struct FakeGpu
 // must not create or destroy any. Checked as an exact integer sum.
 TEST_CASE("conservation: total grows by exactly the source amount per step")
 {
-    const SimWorldDesc desc = sim_default_room_desc();
+    const SimWorldDesc desc = simtest::roomDesc();
     World w(desc);
     REQUIRE(w.ptr != nullptr);
     const std::int64_t start = sim_world_heat_total(w.ptr);
@@ -119,7 +120,7 @@ TEST_CASE("conservation: total grows by exactly the source amount per step")
 
 TEST_CASE("conservation: with no source the total never changes")
 {
-    SimWorldDesc desc = sim_default_room_desc();
+    SimWorldDesc desc = simtest::roomDesc();
     desc.source_x = desc.source_y = desc.source_z = -1;
     World w(desc);
     REQUIRE(w.ptr != nullptr);
@@ -133,7 +134,7 @@ TEST_CASE("conservation: with no source the total never changes")
 // the same rule, written independently, step by step.
 TEST_CASE("cpu kernel matches an independent reference")
 {
-    const SimWorldDesc desc = sim_default_room_desc();
+    const SimWorldDesc desc = simtest::roomDesc();
     World w(desc);
     REQUIRE(w.ptr != nullptr);
     const SimHeatParams p = sim_world_heat_params(w.ptr);
@@ -156,7 +157,7 @@ TEST_CASE("cpu kernel matches an independent reference")
 
 TEST_CASE("descriptions the heat kernel cannot run are rejected")
 {
-    const SimWorldDesc base = sim_default_room_desc();
+    const SimWorldDesc base = simtest::roomDesc();
 
     SUBCASE("divisor too small for stability")
     {
@@ -213,7 +214,7 @@ TEST_CASE("the heat kernel is embedded as SPIR-V")
 
 TEST_CASE("gpu mirror: a host that runs the rule stays equal to the cpu field")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     FakeGpu fake;
     const SimComputeHost host = fake.host();
@@ -242,7 +243,7 @@ TEST_CASE("gpu mirror: a host that runs the rule stays equal to the cpu field")
 
 TEST_CASE("gpu mirror: a field that drifts is reported")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     FakeGpu fake;
     const SimComputeHost host = fake.host();
@@ -257,7 +258,7 @@ TEST_CASE("gpu mirror: a field that drifts is reported")
 
 TEST_CASE("gpu mirror: incomplete hosts and null worlds are refused")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     FakeGpu fake;
     SimComputeHost host = fake.host();

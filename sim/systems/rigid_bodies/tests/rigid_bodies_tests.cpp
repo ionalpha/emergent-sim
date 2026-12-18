@@ -1,6 +1,7 @@
 #include "sim/rigid_bodies.h"
 #include "sim/sim.h"
 
+#include "support/content.hpp"
 #include "support/world.hpp"
 
 #include <doctest/doctest.h>
@@ -21,7 +22,7 @@ SimObjectInfo infoAt(const World& w, int32_t i)
 
 TEST_CASE("loose bodies settle inside the room")
 {
-    const SimWorldDesc desc = sim_default_room_desc();
+    const SimWorldDesc desc = simtest::roomDesc();
     World w(desc);
     REQUIRE(w.ptr != nullptr);
     for (int i = 0; i < 600; ++i)
@@ -53,7 +54,7 @@ TEST_CASE("loose bodies settle inside the room")
 
 TEST_CASE("the radiator sits on the heat source cell")
 {
-    const SimWorldDesc desc = sim_default_room_desc();
+    const SimWorldDesc desc = simtest::roomDesc();
     World w(desc);
     REQUIRE(w.ptr != nullptr);
     int radiators = 0;
@@ -74,7 +75,7 @@ TEST_CASE("the radiator sits on the heat source cell")
 
 TEST_CASE("a ray down from the ceiling hits the floor")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     const float origin[3] = {0.5f, 2.3f, 2.5f};
     const float down[3] = {0.0f, -3.0f, 0.0f};
     SimRayHit hit{};
@@ -91,7 +92,7 @@ TEST_CASE("a ray down from the ceiling hits the floor")
 
 TEST_CASE("shake inputs are validated")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     CHECK(sim_world_input_shake(w.ptr, SIM_NO_OBJECT, 2.0f) == 1);
     CHECK(sim_world_input_shake(w.ptr, 1, 2.0f) == 1); // any existing object may act
@@ -104,8 +105,8 @@ TEST_CASE("shake inputs are validated")
 
 TEST_CASE("a queued shake is part of the state hash before it is applied")
 {
-    World a(sim_default_room_desc());
-    World b(sim_default_room_desc());
+    World a(simtest::roomDesc());
+    World b(simtest::roomDesc());
     REQUIRE(a.ptr != nullptr);
     REQUIRE(b.ptr != nullptr);
     sim_world_input_shake(a.ptr, SIM_NO_OBJECT, 2.0f);

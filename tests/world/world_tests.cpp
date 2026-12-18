@@ -4,6 +4,7 @@
 #include "sim/characters.h"
 #include "sim/sim.h"
 
+#include "support/content.hpp"
 #include "support/world.hpp"
 
 #include <doctest/doctest.h>
@@ -40,7 +41,7 @@ void scriptedStep(World& w, SimObjectId player, int step)
 
 TEST_CASE("same inputs give the same state at every step")
 {
-    const SimWorldDesc desc = sim_default_room_desc();
+    const SimWorldDesc desc = simtest::roomDesc();
     World a(desc);
     World b(desc);
     REQUIRE(a.ptr != nullptr);
@@ -62,7 +63,7 @@ TEST_CASE("same inputs give the same state at every step")
 
 TEST_CASE("different inputs give different states")
 {
-    const SimWorldDesc desc = sim_default_room_desc();
+    const SimWorldDesc desc = simtest::roomDesc();
     World a(desc);
     World b(desc);
     const float spawn[3] = {1.0f, 0.05f, 2.4f};
@@ -80,7 +81,7 @@ TEST_CASE("different inputs give different states")
 
 TEST_CASE("object ids are unique, start at 1, and resolve to their index")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     const float spawn[3] = {1.0f, 0.05f, 2.4f};
     sim_world_add_character(w.ptr, spawn);
@@ -99,7 +100,7 @@ TEST_CASE("object ids are unique, start at 1, and resolve to their index")
 
 TEST_CASE("object reads refuse bad arguments and write nothing")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     const int32_t n = sim_world_object_count(w.ptr);
     SimObjectInfo info{};
@@ -119,13 +120,13 @@ TEST_CASE("object reads refuse bad arguments and write nothing")
 
 TEST_CASE("invalid room descriptions are rejected")
 {
-    SimWorldDesc d = sim_default_room_desc();
+    SimWorldDesc d = simtest::roomDesc();
     d.cells_x = 0;
     CHECK(World(d).ptr == nullptr);
-    d = sim_default_room_desc();
+    d = simtest::roomDesc();
     d.cells_y = 513;
     CHECK(World(d).ptr == nullptr);
-    d = sim_default_room_desc();
+    d = simtest::roomDesc();
     d.cell_size = 0.0f;
     CHECK(World(d).ptr == nullptr);
     CHECK(sim_world_create(nullptr) == nullptr);
@@ -135,7 +136,7 @@ TEST_CASE("invalid room descriptions are rejected")
 // pose must be exactly the pose the step started from, for every object.
 TEST_CASE("previous pose is the pose before the last step")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     REQUIRE(sim_world_input_shake(w.ptr, SIM_NO_OBJECT, 5.0f) == 1);
     const int count = sim_world_object_count(w.ptr);
