@@ -33,6 +33,12 @@ One step later there’s already water on the glass again.
 
 The room is closed, so the total should stay the same. We check that, then replay the experiment to make sure we get the same result.
 
+## Change the rules
+
+The laws are code: heat spreads to neighbouring air, water moves between air, cloth and glass, bodies collide. The numbers those laws use are data in [`content/`](content/README.md): gravity, the starting temperature, how fast heat spreads, what each material weighs and how much water it holds. A few numbers are still in code, and we're moving them out.
+
+So a new place is a folder of data. A log cabin on a winter night, a lab, a cave where crystals give off heat: each is a scene file, its props and their materials. The rules stay the same everywhere, so what you learn about heat and water in one place still works in the next. The default room aims to match the real world. A scene that changes a value says so in its own file, and that value is checked when the scene loads.
+
 ## Build and run
 
 You’ll need Git, CMake 3.28+ and Python 3.8+. On Windows use Visual Studio 2022. On Linux use Ninja and a C++20 compiler.
