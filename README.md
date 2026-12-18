@@ -62,7 +62,7 @@ The room is the scene `room` (`content/scenes/room/scene.json`). To start any ot
 
 The same choice is the `scene_id` property of the `SimRoom` node (default `room`); `-- --scene` overrides it. The headless host takes the same id: `sim_headless --steps 600 --scene <id>`, with `--content DIR` to read another content folder.
 
-Click to capture the mouse and press Esc to release it. Use WASD to move, the mouse to look, Space to jump and Shift to sprint. Press V to switch between first and third person, G to leave your body and return, or F to shake the room. H shows or hides the heat overlay (hidden at start).
+Click to capture the mouse and press Esc to release it. Use WASD to move, the mouse to look, Space to jump and Shift to sprint. Press V to switch between first and third person, G to leave your body and return, or F to shake the room. H shows or hides the heat overlay (hidden at start), and F2 hides the HUD for a clean picture.
 
 ### Run the wipe experiment without graphics
 

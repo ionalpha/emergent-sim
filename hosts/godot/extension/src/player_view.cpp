@@ -3,6 +3,7 @@
 #include "host_window.hpp"
 #include "sim_room.hpp"
 
+#include <godot_cpp/classes/canvas_layer.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_event_key.hpp>
@@ -129,6 +130,18 @@ void PlayerView::toggle_ghost()
     setMode(m_mode == Mode::Ghost ? m_bodyMode : Mode::Ghost);
 }
 
+// Hides the layer that holds the help label (the HUD in main.tscn: status, help and crosshair),
+// so the room can be filmed without text over it. View only: nothing is sent to the world.
+void PlayerView::toggle_hud()
+{
+    if (!m_help)
+        return;
+    if (auto* layer = Object::cast_to<CanvasLayer>(m_help->get_parent()))
+        layer->set_visible(!layer->is_visible());
+    else
+        m_help->set_visible(!m_help->is_visible());
+}
+
 void PlayerView::toggle_person()
 {
     if (m_mode == Mode::Ghost)
@@ -188,6 +201,7 @@ void PlayerView::_unhandled_input(const Ref<InputEvent>& event)
         m_plugQueued = true;
         break;
     case KEY_F1: m_room->toggle_inspector(); break;
+    case KEY_F2: toggle_hud(); break;
     default: return;
     }
     get_viewport()->set_input_as_handled();
@@ -315,7 +329,7 @@ void PlayerView::updateHelp()
     if (m_mode == Mode::Ghost)
         text += "WASD fly, Space/E up, Ctrl/Q down, Shift fast\nG back to your body";
     else
-        text += "WASD move, Space jump, Shift sprint, F shake the room, X wipe\nV first/third person, G ghost, F1 inspector";
+        text += "WASD move, Space jump, Shift sprint, F shake the room, X wipe\nV first/third person, G ghost, F1 inspector, F2 hide HUD";
     text += String("\nH heat overlay (") + (m_room && m_room->get_heat_overlay() ? "on" : "off") + ")";
     text += ", click to capture the mouse, Esc to release";
     m_help->set_text(text);
