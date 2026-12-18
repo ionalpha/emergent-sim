@@ -20,13 +20,13 @@ GOOD = {
     "sim/include/sim/compute.h": "#include <stddef.h>\n",
     "sim/core/vec3.hpp": "#include <cmath>\nfloat len(float x) { return std::sqrt(x); }\n",
     "sim/world/world.hpp": '#include "core/vec3.hpp"\n#include "sim/sim.h"\n',
-    "sim/systems/heat/system.cmake": "sim_system(NAME heat PHASE 100 SOURCES heat.cpp TESTS tests/t.cpp)\n",
+    "sim/systems/heat/system.cmake": "sim_system(NAME heat PHASE 100 SOURCES heat.cpp TESTS tests/t.cpp OWNS heat_field)\n",
     "sim/systems/heat/README.md": "# heat\n",
     "sim/systems/heat/heat.hpp": '#include "world/world.hpp"\n',
     "sim/systems/heat/heat.cpp": '#include "heat.hpp"\n#include <vector>\n',
     "sim/systems/heat/tests/t.cpp": '#include "sim/heat.h"\n#include "support/world.hpp"\n#include <doctest/doctest.h>\n',
     "sim/systems/rigid_bodies/system.cmake":
-        "sim_system(NAME rigid_bodies PHASE 200 SOURCES a.cpp LINK Jolt TESTS tests/t.cpp)\n",
+        "sim_system(NAME rigid_bodies PHASE 200 SOURCES a.cpp LINK Jolt TESTS tests/t.cpp OWNS rigid_poses)\n",
     "sim/systems/rigid_bodies/README.md": "# rigid_bodies\n",
     "sim/systems/rigid_bodies/a.cpp": "#include <Jolt/Jolt.h>\n",
     "sim/systems/rigid_bodies/tests/t.cpp": '#include "sim/sim.h"\n',
@@ -173,6 +173,125 @@ class GuardTests(unittest.TestCase):
         self.assertRule(no_lfs, "content-files", "mesh.glb")
         no_source = self.run_tree({"content/props/doors/door_wood/SOURCE.md": None})
         self.assertRule(no_source, "content-files", "albedo.png")
+
+    # ---- system contracts ---------------------------------------------------------------------
+
+    @staticmethod
+    def system(name: str, phase: int, extra: str = "") -> dict[str, str]:
+        d = f"sim/systems/{name}"
+        return {
+            f"{d}/system.cmake": f"sim_system(NAME {name} PHASE {phase} SOURCES a.cpp TESTS tests/t.cpp {extra})\n",
+            f"{d}/README.md": f"# {name}\n",
+            f"{d}/a.cpp": "int x;\n",
+            f"{d}/tests/t.cpp": '#include "sim/sim.h"\n',
+        }
+
+    def contract_tree(self, heat: str = "OWNS heat_field", chars: str = "EMITS pushes",
+                      rigid: str = "CONSUMES pushes", extra: dict[str, str] | None = None) -> list[str]:
+        files: dict[str, str | None] = {}
+        files.update(self.system("heat", 100, heat))
+        files.update(self.system("characters", 150, chars))
+        files.update(self.system("rigid_bodies", 200, rigid))
+        files["sim/systems/rigid_bodies/a.cpp"] = "#include <Jolt/Jolt.h>\n"
+        files["sim/systems/rigid_bodies/system.cmake"] = (
+            f"sim_system(NAME rigid_bodies PHASE 200 SOURCES a.cpp LINK Jolt TESTS tests/t.cpp {rigid})\n")
+        files.update(extra or {})
+        return self.run_tree(files)
+
+    def test_contracts_good_tree(self):
+        self.assertEqual(self.contract_tree(), [])
+
+    def test_contracts_link_not_swallowing_keywords(self):
+        # Jolt stays rigid_bodies' only library even with contract keywords after LINK, and
+        # LINK followed by contract keywords is still read as a library list.
+        files = {"sim/systems/rigid_bodies/system.cmake":
+                 "sim_system(NAME rigid_bodies PHASE 200 SOURCES a.cpp LINK Jolt CONSUMES pushes TESTS tests/t.cpp)\n"}
+        self.assertEqual(self.contract_tree(rigid="", extra=files), [])
+        files["sim/systems/rigid_bodies/a.cpp"] = "#include <Other/x.h>\n"
+        self.assertRule(self.contract_tree(extra=files), "engine-free", "rigid_bodies/a.cpp:1")
+
+    def test_contracts_unique_writer(self):
+        problems = self.contract_tree(chars="EMITS pushes OWNS heat_field")
+        self.assertRule(problems, "contracts", "sim/systems/characters/system.cmake")
+        self.assertTrue(any("heat_field" in p and "heat" in p for p in problems), problems)
+
+    def test_contracts_push_after_consumer(self):
+        # A system after phase 200 emitting pushes: the world clears them unread.
+        problems = self.contract_tree(extra=self.system("moisture", 250, "EMITS pushes"))
+        self.assertRule(problems, "contracts", "sim/systems/moisture/system.cmake")
+        self.assertTrue(any("pushes" in p and "200" in p for p in problems), problems)
+
+    def test_contracts_push_same_phase(self):
+        problems = self.contract_tree(extra=self.system("moisture", 200, "EMITS pushes"))
+        self.assertRule(problems, "contracts", "moisture/system.cmake")
+
+    def test_contracts_push_before_consumer_is_fine(self):
+        self.assertEqual(self.contract_tree(extra=self.system("moisture", 120, "EMITS pushes")), [])
+
+    def test_contracts_missing_provider(self):
+        problems = self.contract_tree(extra=self.system("moisture", 120, "READS heat_field_typo"))
+        self.assertRule(problems, "contracts", "moisture/system.cmake")
+        self.assertRule(self.contract_tree(rigid="CONSUMES nothing_emits_this"), "contracts",
+                        "rigid_bodies/system.cmake")
+
+    def test_contracts_emission_nobody_consumes(self):
+        self.assertRule(self.contract_tree(rigid=""), "contracts", "characters/system.cmake")
+
+    def test_contracts_live_read_needs_earlier_owner(self):
+        problems = self.contract_tree(extra=self.system("moisture", 50, "READS heat_field"))
+        self.assertRule(problems, "contracts", "moisture/system.cmake")
+        self.assertTrue(any("SNAPSHOTS" in p for p in problems), problems)
+        self.assertEqual(self.contract_tree(extra=self.system("moisture", 120, "READS heat_field")), [])
+
+    def test_contracts_snapshot_read_any_phase(self):
+        extra = self.system("moisture", 50, "READS heat_field")
+        self.assertEqual(self.contract_tree(heat="OWNS heat_field SNAPSHOTS heat_field", extra=extra), [])
+
+    def test_contracts_snapshot_needs_ownership(self):
+        self.assertRule(self.contract_tree(heat="SNAPSHOTS heat_field"), "contracts", "heat/system.cmake")
+
+    def test_contracts_cannot_read_own(self):
+        self.assertRule(self.contract_tree(heat="OWNS heat_field READS heat_field"), "contracts", "heat/system.cmake")
+
+    def test_contracts_after(self):
+        missing = self.contract_tree(extra=self.system("moisture", 120, "AFTER no_such_system"))
+        self.assertRule(missing, "contracts", "moisture/system.cmake")
+        early = self.contract_tree(extra=self.system("moisture", 90, "AFTER heat"))
+        self.assertRule(early, "contracts", "moisture/system.cmake")
+        self.assertEqual(self.contract_tree(extra=self.system("moisture", 120, "AFTER heat")), [])
+
+    def test_contracts_cycle(self):
+        files = {}
+        files.update(self.system("alpha", 300, "AFTER beta"))
+        files.update(self.system("beta", 300, "AFTER alpha"))
+        cyc = [p for p in self.contract_tree(extra=files) if "cycle" in p]
+        self.assertTrue(cyc and "alpha" in cyc[0] and "beta" in cyc[0], cyc)
+
+    def test_contracts_cycle_through_resources(self):
+        files = {}
+        files.update(self.system("alpha", 300, "OWNS ra READS rb"))
+        files.update(self.system("beta", 400, "OWNS rb READS ra"))
+        self.assertTrue(any("cycle" in p for p in self.contract_tree(extra=files)))
+        snap = {}
+        snap.update(self.system("alpha", 300, "OWNS ra READS rb"))
+        snap.update(self.system("beta", 400, "OWNS rb SNAPSHOTS rb READS ra"))
+        self.assertEqual(self.contract_tree(extra=snap), [])
+
+    def test_contracts_syntax(self):
+        for bad in ("OWNS Heat-Field", "OWNS heat_field BOGUS x", "OWNS heat_field OWNS heat_field", "OWNS"):
+            self.assertRule(self.contract_tree(heat=bad), "contracts", "heat/system.cmake")
+
+    def test_contracts_every_system_declares_something(self):
+        # A system with no contract keyword is invisible to the graph; say so rather than pass it.
+        problems = self.contract_tree(extra=self.system("moisture", 120))
+        self.assertRule(problems, "contracts", "moisture/system.cmake")
+        self.assertTrue(any("declares no contract" in p for p in problems), problems)
+
+    def test_contracts_comments_ignored(self):
+        files = self.system("moisture", 120)
+        files["sim/systems/moisture/system.cmake"] = (
+            "sim_system(NAME moisture PHASE 120 SOURCES a.cpp # OWNS heat_field\n OWNS moisture_field TESTS tests/t.cpp)\n")
+        self.assertEqual(self.contract_tree(extra=files), [])
 
     def test_build_output_is_skipped(self):
         problems = self.run_tree({"build/gen/x.cpp": "#include <godot_cpp/godot.hpp>\n// TODO\n"})

@@ -20,6 +20,9 @@ Rules (AGENTS.md explains why each exists):
                   id, never the path, so content folders can be reorganised freely
   content-files   a binary file under content/ is stored with Git LFS (.gitattributes) and has a
                   SOURCE.md beside it saying where it came from and under what license
+  contracts       the OWNS/READS/SNAPSHOTS/EMITS/CONSUMES/AFTER each system.cmake declares form one
+                  consistent graph: unique writers, providers, phase-safe emission, no cycles
+                  (tools/guards/contracts.py, docs/contracts.md)
   determinism     sim/ code avoids sources of run-to-run or machine-to-machine difference
   system-layout   every system has system.cmake, README.md and tests/, and no include/ dir;
                   every generator has README.md and tests/
@@ -38,6 +41,9 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import contracts  # noqa: E402
 
 CODE_EXTS = {".c", ".cc", ".cpp", ".h", ".hpp", ".slang"}
 TEXT_EXTS = CODE_EXTS | {".cmake", ".txt", ".py", ".md", ".json", ".yml", ".yaml", ".gd", ".tscn", ".godot",
@@ -99,9 +105,9 @@ class Checker:
             links: set[str] = set()
             cm = d / "system.cmake"
             if cm.is_file():
-                m = re.search(r"\bLINK\b([^)]*?)(?:\bTESTS\b|\bKERNELS\b|\bSOURCES\b|\))", cm.read_text("utf-8"), re.S)
-                if m:
-                    links = {w.split("::")[0] for w in m.group(1).split()}
+                decl = contracts.parse_declaration(d.name, cm)
+                if decl:
+                    links = {w.split("::")[0] for w in decl.get("LINK")}
             out[d.name] = links
         return out
 
@@ -300,8 +306,14 @@ class Checker:
                 self.report(p, 0, "content-files",
                             "no SOURCE.md beside it saying where it came from and under what license")
 
+    def check_contracts(self) -> None:
+        for decl, message in contracts.check(contracts.load(self.root)):
+            path = decl.path if decl else self.root / "sim" / "systems"
+            self.report(path, 0, "contracts", message)
+
     def run(self) -> list[str]:
         self.check_layout()
+        self.check_contracts()
         self.check_content()
         for p in self.files():
             self.check_file(p)

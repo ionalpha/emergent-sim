@@ -6,7 +6,16 @@
 #       SOURCES  heat.cpp ...              # relative to the system directory
 #       KERNELS  heat_diffuse=heatDiffuse  # <kernel file stem>=<entry point>; stem starts with <name>_
 #       LINK     Jolt                      # third-party targets only this system may use
-#       TESTS    tests/heat_tests.cpp)     # doctest sources; CTest names them <name>.<test case>
+#       TESTS    tests/heat_tests.cpp      # doctest sources; CTest names them <name>.<test case>
+#       OWNS     heat_field                # resources only this system writes (one writer each)
+#       READS    ...                       # resources another system owns; see docs/contracts.md
+#       SNAPSHOTS heat_field               # the owner publishes the start-of-step value to readers
+#       EMITS    pushes                    # per-step queues this system fills (the world clears them)
+#       CONSUMES pushes                    # queues this system drains
+#       AFTER    heat)                     # systems that must have a lower PHASE
+#
+# The contract keywords are optional and checked as one graph by tools/guards/contracts.py: at
+# configure time (sim_generate_registries) and in the guards. See docs/contracts.md.
 #
 # Nothing else in the repository lists systems or kernels. sim/CMakeLists.txt finds every
 # system.cmake, and sim_generate_registries() writes the system and kernel tables from what
@@ -70,7 +79,7 @@ function(sim_add_kernel system kernel entry out_sources)
 endfunction()
 
 function(sim_system)
-    cmake_parse_arguments(S "" "NAME;PHASE" "SOURCES;KERNELS;LINK;TESTS" ${ARGN})
+    cmake_parse_arguments(S "" "NAME;PHASE" "SOURCES;KERNELS;LINK;TESTS;OWNS;READS;SNAPSHOTS;EMITS;CONSUMES;AFTER" ${ARGN})
     get_filename_component(dir_name "${CMAKE_CURRENT_LIST_DIR}" NAME)
     if(NOT S_NAME STREQUAL dir_name)
         message(FATAL_ERROR "sim_system NAME '${S_NAME}' must equal its directory name '${dir_name}'")
@@ -89,6 +98,17 @@ function(sim_system)
     endif()
     if(NOT S_TESTS)
         message(FATAL_ERROR "system ${S_NAME}: declares no TESTS; every system ships tests")
+    endif()
+
+    foreach(key OWNS READS SNAPSHOTS EMITS CONSUMES AFTER)
+        foreach(item IN LISTS S_${key})
+            if(NOT item MATCHES "^[a-z][a-z0-9_]*$")
+                message(FATAL_ERROR "system ${S_NAME}: ${key} '${item}' must be lower_snake_case")
+            endif()
+        endforeach()
+    endforeach()
+    if(S_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "system ${S_NAME}: unknown arguments: ${S_UNPARSED_ARGUMENTS}")
     endif()
 
     set(sources)
@@ -164,8 +184,27 @@ function(sim_add_system_tests)
     endforeach()
 endfunction()
 
+# Checks the contracts the systems declared (OWNS, READS, EMITS, ...) as one graph. The checking
+# code is tools/guards/contracts.py, the same code the guards run, so the rules live in one place.
+function(sim_check_contracts)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(NOT Python3_Interpreter_FOUND)
+        message(WARNING "Python 3 not found: system contracts were not checked (the guards check them in CI)")
+        return()
+    endif()
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tools/guards/contracts.py" --root "${PROJECT_SOURCE_DIR}"
+        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "system contracts are inconsistent:
+${out}${err}")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tools/guards/contracts.py")
+endfunction()
+
 # Writes the system and kernel tables. Called once, after every system.cmake has run.
 function(sim_generate_registries out_sources)
+    sim_check_contracts()
     get_property(systems GLOBAL PROPERTY SIM_SYSTEMS)
     get_property(kernels GLOBAL PROPERTY SIM_KERNEL_NAMES)
     list(SORT systems)
