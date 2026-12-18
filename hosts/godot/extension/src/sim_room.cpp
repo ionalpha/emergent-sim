@@ -241,7 +241,7 @@ Node3D* makeObjectNode(const SimObjectInfo& info, const String& propId, const Ve
         mesh->set_size(Vector3(info.extents[0], info.extents[1], info.extents[2]) * 2.0f);
         body->set_mesh(mesh);
     }
-    look::styleMesh(body, info, propId);
+    look::styleMesh(body, info, propId, position.y);
     root->add_child(body);
     if (lightSpec)
     {

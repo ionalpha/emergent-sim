@@ -16,6 +16,7 @@ add_library(simgame SHARED
     src/host_window.hpp
     src/room_look.cpp
     src/room_look.hpp
+    src/room_finish.hpp
     src/sim_room.cpp
     src/sim_room.hpp
     src/steam_plume.cpp
