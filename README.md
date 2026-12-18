@@ -1,8 +1,10 @@
-How much of reality can we simulate in one room? This is an open-source experiment to find out. The room is 4 m by 3 m with a 2.5 m ceiling, and we simulate what happens in it as deeply as we can, down to the scale a person standing in it could see, feel or measure.
+How much of reality can we simulate in one room? This is an open-source experiment to find out. We simulate what happens in the room as deeply as we can, down to the scale a person standing in it could see, feel or measure.
 
 There's a wet towel, a radiator and a cold window. Hang the towel over the radiator and it dries faster. A little later, the window fogs up. Wipe it with the towel and some of the water is back where it started. We want to follow that water all the way around the room.
 
-**Status:** building the first room. You can walk around it, push the crates and watch heat spread from the radiator. Water, the towel and the window come next.
+That chain is the standard every object in the room is held to. Which objects the room holds, and how big it is, are still open.
+
+**Status:** early. Today's room is 4 m by 3 m with a 2.5 m ceiling, with crates and a radiator. You can walk around it, push the crates and watch heat spread from the radiator. Water comes next.
 
 ## One room, simulated as deeply as we can
 
@@ -24,13 +26,11 @@ Reality goes all the way down, so we draw a line. We simulate what a person in t
 
 A rule belongs in the simulation if changing it would change something a person in the room could notice. Anything finer is a number in a material file.
 
-## The first room
+## See something we don't simulate? Add it
 
-A photograph is drying on the windowsill. Keep it dry while you dry the towel.
+If something in the room would behave differently in a real one, the simulation is missing a piece. A mug that never cools, a curtain the draught never moves, a floor that stays dry under a dripping towel: each one is a pull request waiting to be written.
 
-You can move things, turn the radiator up or down, open the window and wipe the glass. Opening the window lets damp air out, and heat with it. Moving the photograph might be the easiest solution. That counts.
-
-Try the same room again with a warm pane of glass. If the towel dries and the window stays clear, where did the water go?
+The pull request adds what is missing (a material value, a rule, an object) with a test that shows it behaving as it would in a real room. The line in the section above decides whether it belongs: if a person in the room could notice the difference, it does.
 
 ## Principles
 
@@ -40,6 +40,7 @@ Try the same room again with a warm pane of glass. If the towel dries and the wi
 - **Same input, same result.** The simulation is exactly repeatable on any machine. Record a session and anyone can replay it to the same outcome, so every surprise can be studied.
 - **Shared rooms.** Several people can be in the room at once, each on their own machine. Every machine runs the whole simulation and they exchange only what each person does, so the network carries the same few bytes however deep the room gets. [docs/multiplayer.md](docs/multiplayer.md) has the model.
 - **Built to grow.** The world will be a grid of chunks: one room is one chunk, more rooms are more chunks, and chunks where nothing is happening sleep. Going deeper in one room should never force a rewrite later.
+- **Anyone can add what's missing.** The room grows by people spotting what it gets wrong and fixing it, one object or rule at a time.
 - **One room before two.** Before we add a second room, we want to see what people do with this one.
 
 ## How it's built
@@ -103,7 +104,7 @@ ctest --preset windows              # simulation tests, guards, GPU parity, scri
 3. **Standards.** [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md): the rules every contribution meets.
 4. **Tests.** Conservation checks, GPU and CPU parity, and recorded sessions replayed in CI.
 5. **Tooling.** A headless runner, hot reload, and an inspector for following quantities between objects.
-6. **The room.** Towel, radiator, window and photograph, with every interaction above.
+6. **The room.** What it holds is still open. The first objects are the ones that move heat and water around it, each with every interaction it has with the rest.
 7. **Heat and moisture.** Diffusion, evaporation, condensation and absorption.
 8. **Make it visible.** Wet cloth darkens, glass fogs, beads run, paper stains.
 9. **Two people, one room.** A multiplayer proof of concept: inputs stamped by step and seat, snapshots for joining, hash checks between machines, then two people in the room over a real network.
@@ -120,7 +121,7 @@ New materials, objects and effects, added one at a time once the room has shown 
 
 People and AI agents are both welcome. Every contribution, from either, meets the standards in [AGENTS.md](AGENTS.md) and comes with a test. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The most useful thing you can send us right now is an experiment. Tell us what you'd change in the room, what you'd expect to happen, and what would convince you the model got it wrong.
+The most useful thing you can send us is something the room gets wrong. Fix it in a pull request, or describe it as an experiment: what you'd change in the room, what you'd expect to happen, and what would convince you the model got it wrong.
 
 For example: wipe two identical panes with two identical towels, one dry and one already soaked. How much water should each towel pick up?
 
