@@ -12,7 +12,8 @@ namespace sim
 struct Jet
 {
     Vec3 hub, axis;
-    float speed, turns;
+    float speed; // m/s at the outlet
+    float rotor; // rad/s, the rotor's measured speed
 };
 
 struct Wake

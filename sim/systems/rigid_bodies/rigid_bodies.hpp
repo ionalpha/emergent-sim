@@ -34,6 +34,10 @@ public:
     // refuses to create the system.
     bool ready() const;
 
+    // m: how near a character must be to switch the motor in row `row` of the world's drives; 0 if
+    // only a world event may switch it or the row does not exist.
+    float switchReach(int row) const;
+
     bool raycast(const Vec3& origin, const Vec3& displacement, SimObjectId ignore, QueryHit& out) const override;
     bool castCapsule(const Vec3& centre, float radius, float halfHeight, const Vec3& displacement,
                      SimObjectId ignore, QueryHit& out) const override;

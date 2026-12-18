@@ -16,14 +16,15 @@ func _check() -> void:
         if child.has_meta("air_half_size"):
             bodies += 1
     assert(bodies >= 6)
-    assert(air._fans.size() == 1)
-    var fan = air._fans[0]
-    var initial: Basis = fan._rotor.basis
+    assert(air._fan != null)
+    var fan = air._fan
+    var initial: Basis = fan._rotor.global_basis
     var saw_wake := false
     var swept := false
     var recovered := false
     var smoke_moved := false
-    while room.step_count() < 200:
+    var spun := false
+    while room.step_count() < 480:
         await physics_frame
         var original = room.state_hash()
         var source := room.air_wake(0)
@@ -40,23 +41,31 @@ func _check() -> void:
                 assert(not wake.visible)
             saw_wake = true
         var step := room.step_count()
-        if step == 90 or step == 180:
-            air._process(0.0)
-            var pose := room.fan_pose(0)
-            var axis: Vector3 = -fan._head.global_basis.z
-            assert(axis.is_equal_approx(pose.axis))
-            assert(not fan._rotor.basis.is_equal_approx(initial))
-            var lean: Vector3 = air._fire.get_shader_parameter("lean")
-            if step == 90:
-                swept = lean.x < -0.025
-            else:
-                recovered = lean.is_zero_approx()
+        # The fan's parts ride on the simulated bodies: the drawn outlet is the jet's direction, and
+        # the blades turn because the rotor body turns.
+        var pose := room.fan_pose(0)
+        assert(fan.outlet().dot(pose.axis) > 0.99)
+        if not fan._rotor.global_basis.is_equal_approx(initial):
+            spun = true
+        # The head starts aimed at the candle with the rotor at rest; the flame leans once the rotor
+        # is up to speed and the jet is on it, and stands up again when the sweep carries the jet off.
+        air._process(0.0)
+        # Slow blades are drawn solid; at full speed they read as their swept disc.
+        if step < 10:
+            assert(fan._disc_finish.albedo_color.a == 0.0)
+        if step > 300:
+            assert(fan._disc_finish.albedo_color.a > 0.3 and fan._blade_finish.albedo_color.a < 0.5)
+        var lean: Vector3 = air._fire.get_shader_parameter("lean")
+        if lean.x < -0.025:
+            swept = true
+        elif swept and lean.is_zero_approx():
+            recovered = true
         if step > 90:
             for puff in air._puffs:
                 if puff.position.x < -0.095:
                     smoke_moved = true
         assert(air._light.light_energy > 0)
         assert(room.state_hash() == original)
-    assert(saw_wake and swept and recovered and smoke_moved)
+    assert(saw_wake and spun and swept and recovered and smoke_moved)
     print("air response passed, volumetrics ", air._forward)
     quit()

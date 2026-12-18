@@ -312,6 +312,7 @@ void SimRoom::_bind_methods()
     ClassDB::bind_method(D_METHOD("hob_state"), &SimRoom::hob_state);
     ClassDB::bind_method(D_METHOD("measure", "key"), &SimRoom::measure);
     ClassDB::bind_method(D_METHOD("prop_transform", "prop"), &SimRoom::prop_transform);
+    ClassDB::bind_method(D_METHOD("prop_node", "prop"), &SimRoom::prop_node);
     ClassDB::bind_method(D_METHOD("measurements"), &SimRoom::measurements);
     ClassDB::bind_method(D_METHOD("inspector_text"), &SimRoom::inspector_text);
     ClassDB::bind_method(D_METHOD("toggle_inspector"), &SimRoom::toggle_inspector);
@@ -567,7 +568,8 @@ Dictionary SimRoom::fan_pose(int index) const
     {
         result["hub"] = Vector3(fan.hub[0], fan.hub[1], fan.hub[2]);
         result["axis"] = Vector3(fan.direction[0], fan.direction[1], fan.direction[2]);
-        result["turns"] = fan.turns;
+        result["outlet_m_s"] = fan.outlet_m_s;
+        result["rotor_rad_s"] = fan.rotor_rad_s;
     }
     return result;
 }

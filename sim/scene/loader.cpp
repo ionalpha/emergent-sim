@@ -28,6 +28,11 @@ constexpr std::size_t kMaxChains = 16;
 constexpr std::int64_t kMaxChainLinks = 64;
 constexpr std::size_t kMaxBlinds = 16;
 constexpr std::int64_t kMaxBlindSlats = 64;
+constexpr std::size_t kMaxJoints = 256;
+// rad/s. The physics engine holds every body below this angular speed (its default of a quarter
+// turn per step at 60 steps per second), so a motor target above it could never be reached.
+constexpr double kMaxMotorSpeed = 47.0;
+constexpr double kPi = 3.14159265358979323846;
 constexpr std::int32_t kMaxHeatDivisor = 1 << 20;
 
 std::int32_t toFixed(double degrees)
@@ -329,6 +334,173 @@ void readJoint(Reader& c, const std::string& joint, bool& swingTwist, float& swi
         c.fail("swing_limit", "applies to swing_twist joints only");
 }
 
+// The placement a joint names, or Joint::kWorld for "world". False, with the field failed, when no
+// placement has that name.
+bool placementNamed(Reader& c, const std::string& key, const std::string& name, const Scene& scene,
+                    std::uint32_t& out)
+{
+    if (name == "world")
+    {
+        out = Joint::kWorld;
+        return true;
+    }
+    for (std::size_t i = 0; i < scene.placements.size(); ++i)
+    {
+        if (scene.placements[i].name == name)
+        {
+            out = static_cast<std::uint32_t>(i);
+            return true;
+        }
+    }
+    return c.fail(key, "names no placement: '" + name + "'");
+}
+
+// Two numbers in [-pi, pi], the first below the second.
+bool readRange(Reader& c, const std::string& key, float& lo, float& hi)
+{
+    const Value* v = c.get(key, true);
+    if (!v)
+        return false;
+    if (v->type != Value::Type::Array || v->items.size() != 2)
+        return c.fail(key, "must be an array of two numbers");
+    double ends[2] = {0.0, 0.0};
+    for (std::size_t i = 0; i < 2; ++i)
+        if (!c.numberFrom(key + "[" + std::to_string(i) + "]", v->items[i], -kPi, kPi, false, ends[i]))
+            return false;
+    if (!(ends[0] < ends[1]))
+        return c.fail(key, "must go from a smaller angle to a larger one");
+    lo = static_cast<float>(ends[0]);
+    hi = static_cast<float>(ends[1]);
+    return true;
+}
+
+// One "joints" entry. A sweep motor's `geared_to` is a placement name kept in `gearName` until
+// every joint is read.
+bool readHinge(const Value& value, const std::string& where, Scene& scene, std::string& gearName, std::string& error)
+{
+    Reader c(value, where, error);
+    Joint joint;
+    std::string type;
+    std::string aName;
+    std::string bName;
+    if (c.text("type", type) && type != "hinge")
+        c.fail("type", "must be hinge");
+    c.text("a", aName);
+    c.text("b", bName);
+    double at[3] = {0.0, 0.0, 0.0};
+    if (c.vec3("at", -kMaxLength, kMaxLength, false, at))
+        joint.at = {static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])};
+    double axis[3] = {0.0, 0.0, 0.0};
+    if (c.vec3("axis", -1000.0, 1000.0, false, axis))
+    {
+        const double len = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+        if (!(len > 0.0))
+            c.fail("axis", "must not be the zero vector");
+        else
+            joint.axis = {static_cast<float>(axis[0] / len), static_cast<float>(axis[1] / len),
+                          static_cast<float>(axis[2] / len)};
+    }
+    if (c.ok() && c.get("limits_rad", false))
+    {
+        joint.limited = true;
+        readRange(c, "limits_rad", joint.limitMin, joint.limitMax);
+    }
+    double d = 0.0;
+    if (c.number("friction_n_m", 0.0, 1000.0, false, d))
+        joint.friction = static_cast<float>(d);
+    if (const Value* m = c.get("motor", false))
+    {
+        Reader mr(*m, where + ".motor", error);
+        Motor motor;
+        std::string mode;
+        if (mr.text("mode", mode) && mode != "speed" && mode != "sweep")
+            mr.fail("mode", "must be speed or sweep");
+        motor.mode = mode == "sweep" ? Motor::Mode::Sweep : Motor::Mode::Speed;
+        if (mr.ok() && motor.mode == Motor::Mode::Speed)
+        {
+            if (mr.number("speed_rad_s", -kMaxMotorSpeed, kMaxMotorSpeed, false, d))
+                motor.speed = static_cast<float>(d);
+        }
+        else if (mr.ok())
+        {
+            if (mr.number("rate_rad_s", 0.0, kMaxMotorSpeed, true, d))
+                motor.speed = static_cast<float>(d);
+            readRange(mr, "range_rad", motor.sweepMin, motor.sweepMax);
+            mr.text("geared_to", gearName, false);
+        }
+        if (mr.number("max_torque_n_m", 0.0, 1000.0, true, d))
+            motor.maxTorque = static_cast<float>(d);
+        mr.boolean("on", motor.on);
+        if (const Value* s = mr.get("switch", false))
+        {
+            Reader sr(*s, where + ".motor.switch", error);
+            if (sr.number("reach_m", 0.0, 100.0, true, d))
+                motor.switchReach = static_cast<float>(d);
+            sr.finish();
+        }
+        mr.finish();
+        joint.motor = motor;
+    }
+    c.finish();
+    if (!c.ok())
+        return false;
+
+    if (!placementNamed(c, "a", aName, scene, joint.a))
+        return false;
+    if (bName == "world")
+        return c.fail("b", "must be a placement; only a may be the world");
+    if (!placementNamed(c, "b", bName, scene, joint.b))
+        return false;
+    if (joint.a == joint.b)
+        return c.fail("b", "is the same placement as a");
+    if (scene.props[scene.placements[joint.b].prop].isStatic)
+        return c.fail("b", "names a static prop; a hinged body must move");
+    if (joint.motor && joint.motor->mode == Motor::Mode::Sweep)
+    {
+        if (!joint.limited)
+            return c.fail("motor", "a sweep needs the joint's limits_rad");
+        if (joint.motor->sweepMin < joint.limitMin || joint.motor->sweepMax > joint.limitMax)
+            return c.fail("motor.range_rad", "reaches past the joint's limits_rad");
+    }
+    for (const Joint& other : scene.joints)
+        if (joint.motor && other.motor && other.b == joint.b)
+            return c.fail("b", "already has a motor on another joint; a body takes one motor");
+    scene.joints.push_back(joint);
+    return true;
+}
+
+// Turns each sweep's `geared_to` placement name into the index of the speed motor that drives that
+// placement.
+bool resolveGears(Scene& scene, const std::vector<std::string>& names, const std::string& where, std::string& error)
+{
+    for (std::size_t i = 0; i < scene.joints.size(); ++i)
+    {
+        if (names[i].empty())
+            continue;
+        const std::string field = where + ".joints[" + std::to_string(i) + "].motor.geared_to";
+        std::int32_t found = -1;
+        for (std::size_t j = 0; j < scene.joints.size(); ++j)
+        {
+            const Joint& other = scene.joints[j];
+            if (other.motor && other.b != Joint::kWorld && scene.placements[other.b].name == names[i])
+                found = static_cast<std::int32_t>(j);
+        }
+        if (found < 0)
+        {
+            error = field + ": names no placement driven by a motor: '" + names[i] + "'";
+            return false;
+        }
+        const Motor& gear = *scene.joints[static_cast<std::size_t>(found)].motor;
+        if (gear.mode != Motor::Mode::Speed || gear.speed == 0.0f)
+        {
+            error = field + ": must name a placement turned by a speed motor with a speed_rad_s other than 0";
+            return false;
+        }
+        scene.joints[i].motor->gearedTo = found;
+    }
+    return true;
+}
+
 // One "chains" entry: a lamp hung from a point on a chain of links.
 bool readChain(const Value& value, const std::string& where, const Library& lib, Scene& scene, std::string& error)
 {
@@ -624,6 +796,14 @@ bool resolveScene(const Entry& entry, const Library& lib, const AspectRegistry& 
             if (p.numberFrom("contents_g", *v, 0.0, 1.0e6, false, grams))
                 placement.contentsG = static_cast<float>(grams);
         }
+        if (p.text("name", placement.name, false) && !placement.name.empty())
+        {
+            if (!validId(placement.name))
+                p.fail("name", "must be lowercase letters, digits and underscores, starting with a letter");
+            for (const Placement& earlier : scene.placements)
+                if (p.ok() && earlier.name == placement.name)
+                    p.fail("name", "is already the name of another placement: '" + placement.name + "'");
+        }
         p.finish();
         if (!r.ok())
             return false;
@@ -708,6 +888,19 @@ bool resolveScene(const Entry& entry, const Library& lib, const AspectRegistry& 
         for (std::size_t i = 0; i < blinds->items.size(); ++i)
             if (!readBlind(blinds->items[i], where + ".blinds[" + std::to_string(i) + "]", lib, scene, error))
                 return false;
+    }
+    if (const Value* joints = r.get("joints", false))
+    {
+        if (joints->type != Value::Type::Array)
+            return r.fail("joints", "must be an array");
+        if (joints->items.size() > kMaxJoints)
+            return r.fail("joints", "holds more than 256 entries");
+        std::vector<std::string> gearNames(joints->items.size());
+        for (std::size_t i = 0; i < joints->items.size(); ++i)
+            if (!readHinge(joints->items[i], where + ".joints[" + std::to_string(i) + "]", scene, gearNames[i], error))
+                return false;
+        if (!resolveGears(scene, gearNames, where, error))
+            return false;
     }
     return r.finish();
 }
@@ -836,6 +1029,34 @@ std::uint64_t Scene::hash() const
         h.value(b.swingTwist);
         h.value(b.swingLimit);
         h.value(b.damping);
+    }
+    // A scene without joints keeps the hash it had before joints existed.
+    if (!joints.empty())
+    {
+        h.value(std::uint8_t{0xC1});
+        h.value(static_cast<std::uint64_t>(joints.size()));
+    }
+    for (const Joint& j : joints)
+    {
+        h.value(j.a);
+        h.value(j.b);
+        h.value(j.at);
+        h.value(j.axis);
+        h.value(j.limited);
+        h.value(j.limitMin);
+        h.value(j.limitMax);
+        h.value(j.friction);
+        h.value(static_cast<std::uint8_t>(j.motor ? 1 : 0));
+        if (!j.motor)
+            continue;
+        h.value(static_cast<std::uint8_t>(j.motor->mode));
+        h.value(j.motor->speed);
+        h.value(j.motor->maxTorque);
+        h.value(j.motor->sweepMin);
+        h.value(j.motor->sweepMax);
+        h.value(j.motor->on);
+        h.value(j.motor->gearedTo);
+        h.value(j.motor->switchReach);
     }
     h.value(sourceX);
     h.value(sourceY);

@@ -38,14 +38,17 @@ Frame intervals include subviewports. The main viewport GPU timer alone does not
 
 ## Candle and moving air
 
-The Air node in main.tscn draws a candle and a counter-mounted fan. The fan's
-shaft direction and rotor phase come from sim_air_fan. Flame lean, light offset
+The Air node in main.tscn draws a candle and a desk fan. The fan is three
+simulated bodies (fan_base, fan_head, fan_rotor) joined by motorised hinges in
+the room's scene.json; look/fan.gd hides their boxes and hangs the stand, motor
+housing, guard and blades on them, so every turn of the head and the blades is
+the simulated pose. sim_air_fan gives the jet and the measured rotor speed. Flame lean, light offset
 and smoke drift use sim_air_sample at the wick and at each puff. In Forward+
 the sim_air_wake list also leaves fading fog volumes. The candle has no fuel
 or extinction model. Steam still follows simulated evaporation. The fan and
 candle are original procedural meshes under the repository licence.
 
-Record one sweep with the fan.json shot in look/shots using record_shot.py.
+Record the fan spinning up and sweeping with the fan.json shot in look/shots using record_shot.py.
 
 Air's exported defaults live in air.gd. counter_offset is a local displacement in metres.
 smoke_seconds and wake_seconds are positive lifetimes in seconds. rise_speed is positive in m/s

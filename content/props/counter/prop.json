@@ -4,14 +4,6 @@
   "tags": ["kitchen"],
   "material": "pine",
   "aspects": {
-    "behavior": {
-      "kind": "oscillating_fan",
-      "hub_m": [0.45, 0.64, 0.14],
-      "speed_m_s": 1.2,
-      "sweep_slope": 0.72,
-      "period_steps": 360,
-      "rotor_steps": 17
-    },
     "body": {
       "static": true,
       "continuous": false,

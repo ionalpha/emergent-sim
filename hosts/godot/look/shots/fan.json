@@ -1,9 +1,9 @@
 {
   "name": "fan",
   "fps": 30,
-  "warmup_steps": 60,
-  "end_step": 420,
-  "report_from": 60,
+  "warmup_steps": 0,
+  "end_step": 600,
+  "report_from": 0,
   "spawn": [
     1,
     0.05,
@@ -17,18 +17,18 @@
   ],
   "gif_windows": [
     {
-      "from": 60,
-      "to": 420
+      "from": 0,
+      "to": 600
     }
   ],
   "stills": [
     {
-      "name": "crossing",
-      "step": 90
+      "name": "spinning_up",
+      "step": 40
     },
     {
-      "name": "away",
-      "step": 180
+      "name": "running",
+      "step": 360
     }
   ],
   "camera": [
@@ -47,7 +47,7 @@
       "fov": 39
     },
     {
-      "step": 420,
+      "step": 600,
       "eye": [
         2.88,
         1.28,

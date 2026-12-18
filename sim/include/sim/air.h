@@ -7,9 +7,10 @@ extern "C" {
 
 typedef struct SimFan
 {
-    float hub[3]; /* world metres */
-    float direction[3]; /* unit vector along the shaft */
-    float turns; /* rotor phase in [0,1) */
+    float hub[3]; /* world metres: the centre of the rotor */
+    float direction[3]; /* unit vector: the way the air leaves the rotor */
+    float outlet_m_s; /* air speed at the rotor, from its measured speed */
+    float rotor_rad_s; /* the rotor's measured speed about its hinge */
 } SimFan;
 
 typedef struct SimWake

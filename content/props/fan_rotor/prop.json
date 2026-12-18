@@ -1,0 +1,15 @@
+{
+  "id": "fan_rotor",
+  "name": "Desk fan rotor",
+  "tags": ["kitchen", "appliance"],
+  "material": "painted_steel",
+  "aspects": {
+    "body": {
+      "static": false,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.008, 0.085, 0.085] } }],
+      "convex_radius": 0.004
+    },
+    "fan": { "outlet": [-1, 0, 0], "speed_m_s": 1.2, "rated_rad_s": 40 }
+  }
+}

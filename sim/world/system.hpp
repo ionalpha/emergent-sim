@@ -6,6 +6,7 @@
 #include "sim/sim.h"
 #include "world/air.hpp"
 #include "world/contact_heat.hpp"
+#include "world/drives.hpp"
 #include "world/inputs.hpp"
 #include "world/objects.hpp"
 #include "world/pushes.hpp"
@@ -35,6 +36,9 @@ struct WorldState
     // system that applies heater switches; the heat system reads it for the heater that warms the
     // air. Part of the state hash and of a clone.
     std::vector<std::uint8_t> heaterOn;
+    // Motors on hinges and what they measured after the last step. Written only by the rigid body
+    // system; see drives.hpp. Hashed by that system and part of a clone.
+    DriveTable drives;
     // Set by the one system that answers collision queries; null if no such system is built.
     const CollisionQueries* collision = nullptr;
     // Ids of the props the world was created from, indexed by Object::prop - 1. Hosts use them to

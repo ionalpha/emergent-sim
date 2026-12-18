@@ -16,7 +16,7 @@ var _clock := 0.0
 var _forward := false
 var _light: OmniLight3D
 var _fire: ShaderMaterial
-var _fans: Array[FanView] = []
+var _fan: FanView
 var _room: SimRoom
 var _puffs: Array[MeshInstance3D] = []
 var _wakes: Array[Node3D] = []
@@ -28,7 +28,9 @@ var _wick := Vector3(0, 0.173, 0)
 func _ready() -> void:
     var room := get_node("../Room") as SimRoom
     _room = room
-    _sync_fans()
+    var fan := FanView.new()
+    if fan.attach(room):
+        _fan = fan
     var counter := room.prop_transform("counter")
     if counter.is_empty():
         set_process(false)
@@ -139,7 +141,8 @@ func _build_smoke() -> void:
 
 
 func _process(delta: float) -> void:
-    _sync_fans()
+    if _fan:
+        _fan.update()
     _clock += delta
     var wind := _room.air_velocity(to_global(_wick))
     var lean := wind.limit_length(0.55) * 0.088
@@ -184,20 +187,6 @@ func _process(delta: float) -> void:
             _stamp(source.start, source.motion, source.half_size)
         _stamp_time = 0.0
 
-
-func _sync_fans() -> void:
-    var index := 0
-    while true:
-        var state := _room.fan_pose(index)
-        if state.is_empty():
-            break
-        if index == _fans.size():
-            var fan := FanView.new()
-            add_child(fan)
-            fan.top_level = true
-            _fans.append(fan)
-        _fans[index].pose(state)
-        index += 1
 
 
 func _stamp(start: Vector3, motion: Vector3, half_size: Vector3) -> void:

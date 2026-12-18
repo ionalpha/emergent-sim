@@ -24,6 +24,20 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
 - **Blinds:** a scene's `blinds` use the same joints: for each slat, two cord links joined at the
   top to the world (first slat) or the slat above, then the slat joined to the bottom of both. Built
   after the chains, in scene order, with the same solver overrides and one collision group per blind.
+- **Joints and drives:** a scene's `joints` are Jolt hinges between two named placements, or one
+  placement and the world, built after the blinds in scene order with the same solver overrides.
+  Each set of joined bodies shares one collision group with collisions among its members switched
+  off. A hinge with a motor adds a row to `WorldState::drives` (the table this system owns):
+  `speed` motors run Jolt's velocity motor at the target with a torque limit that falls linearly
+  from `max_torque_n_m` at rest to zero at the target (an electric motor's curve), so a rotor
+  eases up to speed, coasts against `friction_n_m` when switched off and stalls against an obstacle; `sweep`
+  motors run the position motor and move its target back and forth across the range, scaled by the
+  geared rotor's measured speed over its target. After every step the measured angle (rad) and
+  speed (rad/s) are written to the row for other systems (air) and hosts to read. Bodies a motor
+  turns never sleep. This is the one place a placed thing is driven to move: a door closer, a
+  valve or a ceiling fan is a joint and a motor here, and the systems that care read the row.
+- **Inputs:** `Shake`, and `DriveSwitch` (`sim_world_input_drive`): turn the motor on the named
+  body on or off.
 - **Writes to the world:** the room shell and the placed props in the object table (in scene
   order, after the shell), and their poses after every step. Sets `WorldState::collision`: this
   system answers the world's raycast and capsule-sweep queries.
@@ -34,7 +48,10 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   which includes velocities and the contact cache.
 - **Only system that links Jolt.** Nothing else includes a Jolt header.
 - **Multiplayer:** a `Shake` names its actor: a seat may send one for the character it controls,
-  and one with `SIM_NO_OBJECT` (a world event) comes from the host only. Body state
+  and one with `SIM_NO_OBJECT` (a world event) comes from the host only. A `DriveSwitch` from a
+  character is accepted only for a motor with `switch.reach_m` and only while that character's
+  centre is within reach of the driven body; one with `SIM_NO_OBJECT` comes from the host only and
+  may switch any motor. Drive rows are hashed and copied on clone. Body state
   is simulated and never sent; the snapshot is the same Jolt `SaveState` bytes the hash covers,
   restored with `RestoreState`. Bodies are created in the same order on every machine, so object
   ids and Jolt body ids agree.
@@ -42,4 +59,4 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   An input above the remaining budget is refused without changing the queue.
   Compare `sim_world_system_hash(world, "rigid_bodies")` after stepping to isolate
   physics differences. The whole-world hash also covers unconsumed inputs.
-- **C API:** `sim/rigid_bodies.h` (shake). Poses are read through the object functions in `sim/sim.h`.
+- **C API:** `sim/rigid_bodies.h` (shake, drive switch, drive read). Poses are read through the object functions in `sim/sim.h`.

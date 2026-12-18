@@ -234,7 +234,7 @@ struct Budget
     const char* systems;      // every system's own hash at the same point, in step order
 };
 
-// Room now includes the counter fan's behavior bytes. Air derives its sources from
+// Air derives its sources from
 // scene data, step count and poses, so its private hash is the empty digest.
 // The hashes pin the outputs: an optimisation that changes one has changed behaviour.
 //
@@ -248,6 +248,9 @@ struct Budget
 // The room's hashes moved again when the window blind became bodies: a placed wooden rail and five
 // slats hung on Jolt cords. heat and heater kept their hashes; rigid_bodies, characters and moisture
 // see the new objects.
+//
+// They moved again when the desk fan became three bodies on motorised hinges (base, head, rotor):
+// heat and heater kept their hashes; rigid_bodies, characters and moisture see the new objects.
 const Budget kBudgets[] = {
     {0, 0, "9cd6623dd2fae0dd",
      "heat=eb1f2f356f461827 characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd heater=cbf29ce484222325 "
@@ -255,9 +258,9 @@ const Budget kBudgets[] = {
     {0, 0, "03a70e7d53693bd6",
      "heat=5f15609a802159cc characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd heater=cbf29ce484222325 "
      "moisture=6913d5d4c7876efc air=cbf29ce484222325"},
-    {4, 0, "1d2da54323b0b504",
-     "heat=eb1f2f356f461827 characters=5fc16d9304e9508b rigid_bodies=78e00a2cf08d042d heater=082f2207b4e88cc4 "
-     "moisture=ae0082412aaeddf0 air=cbf29ce484222325"},
+    {4, 0, "8a30aaabdbb6a904",
+     "heat=eb1f2f356f461827 characters=acc270969cd56c2c rigid_bodies=5cd6ba59c54580f1 heater=082f2207b4e88cc4 "
+     "moisture=9769c67530e7f6a9 air=cbf29ce484222325"},
     {4, 0, "1d6d882942b3eb16",
      "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 heater=cbf29ce484222325 "
      "moisture=2effe1226d883979 air=cbf29ce484222325"},

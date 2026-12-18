@@ -1,0 +1,14 @@
+{
+  "id": "fan_base",
+  "name": "Desk fan base and stand",
+  "tags": ["kitchen", "appliance"],
+  "material": "painted_steel",
+  "aspects": {
+    "body": {
+      "static": false,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.07, 0.07, 0.07] } }],
+      "convex_radius": 0.005
+    }
+  }
+}

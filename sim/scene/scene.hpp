@@ -111,6 +111,45 @@ struct Placement
     // Grams of liquid water the prop starts with, in place of its own contents_g. Only for a prop
     // with a container, and not more than its capacity_g.
     std::optional<float> contentsG;
+    // Only the loader reads it (joints store indices), so it is not hashed.
+    std::string name;
+};
+
+// A motor on a hinge (a joint's "motor" block).
+struct Motor
+{
+    enum class Mode : std::uint8_t
+    {
+        Speed = 0, // turns body b at `speed` rad/s about the hinge axis, relative to body a
+        Sweep = 1, // swings body b between `sweepMin` and `sweepMax` at `speed` rad/s, reversing at each end
+    };
+    Mode mode = Mode::Speed;
+    float speed = 0.0f;     // rad/s: the target speed, or the sweep rate
+    float maxTorque = 0.0f; // N m, the most the motor applies to reach its target
+    float sweepMin = 0.0f;  // rad, Sweep only
+    float sweepMax = 0.0f;  // rad, Sweep only
+    bool on = true;         // as the world is created
+    // Sweep only: index into Scene::joints of a Speed motor whose measured speed, as a share of its
+    // target, scales the sweep rate (a gearbox off the rotor). -1: the sweep runs at `speed` while on.
+    std::int32_t gearedTo = -1;
+    // m: a character whose centre is within this distance of body b may switch the motor. 0: only a
+    // world event (SIM_NO_OBJECT) may.
+    float switchReach = 0.0f;
+};
+
+// A "joints" entry: body b turns relative to body a about `axis` through `at`, in world space as placed.
+struct Joint
+{
+    static constexpr std::uint32_t kWorld = 0xFFFFFFFFu;
+    std::uint32_t a = kWorld;   // index into Scene::placements, or kWorld
+    std::uint32_t b = 0;        // index into Scene::placements; never static
+    Vec3 at;                    // m, world point on the hinge axis
+    Vec3 axis;                  // unit vector, world space
+    bool limited = false;
+    float limitMin = 0.0f;      // rad
+    float limitMax = 0.0f;      // rad
+    float friction = 0.0f;      // N m, torque that resists turning when the motor is off or short
+    std::optional<Motor> motor;
 };
 
 // The room shell: a floor, ceiling and four walls around the grid.
@@ -184,6 +223,7 @@ struct Scene
     std::vector<Placement> placements; // in the order the objects are created, after the shell
     std::vector<Chain> chains;         // hanging lamps, created after the placements
     std::vector<Blind> blinds;         // slatted blinds, created after the chains
+    std::vector<Joint> joints;         // hinges between placements, created after the blinds
 
     // The one heater that warms the air: the cell holding the centre of the placed prop. Derived by
     // the heater aspect's placement hook: sourceAmount is its watts as degrees per step in a cell this size.

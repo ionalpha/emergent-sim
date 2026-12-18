@@ -19,7 +19,44 @@
     { "prop": "counter", "at": [3.15, 0.45, 0.3] },
     { "prop": "hob", "at": [3.15, 0.9, 0.3] },
     { "prop": "pan", "at": [3.15, 0.9185, 0.3], "contents_g": 250.0 },
-    { "prop": "blind_rail", "at": [3.95, 2.17, 1.5] }
+    { "prop": "blind_rail", "at": [3.95, 2.17, 1.5] },
+    { "prop": "fan_base", "name": "fan_base", "at": [3.66, 0.97, 0.44] },
+    { "prop": "fan_head", "name": "fan_head", "at": [3.63, 1.09, 0.44] },
+    { "prop": "fan_rotor", "name": "fan_rotor", "at": [3.56, 1.09, 0.44] }
+  ],
+  "joints": [
+    {
+      "type": "hinge",
+      "a": "fan_base",
+      "b": "fan_head",
+      "at": [3.63, 1.045, 0.44],
+      "axis": [0, 1, 0],
+      "limits_rad": [-0.7, 0.7],
+      "friction_n_m": 0.02,
+      "motor": {
+        "mode": "sweep",
+        "range_rad": [-0.6, 0.6],
+        "rate_rad_s": 0.4,
+        "geared_to": "fan_rotor",
+        "max_torque_n_m": 0.5,
+        "on": true
+      }
+    },
+    {
+      "type": "hinge",
+      "a": "fan_head",
+      "b": "fan_rotor",
+      "at": [3.56, 1.09, 0.44],
+      "axis": [-1, 0, 0],
+      "friction_n_m": 0.02,
+      "motor": {
+        "mode": "speed",
+        "speed_rad_s": 40,
+        "max_torque_n_m": 0.12,
+        "on": true,
+        "switch": { "reach_m": 1.5 }
+      }
+    }
   ],
   "chains": [
     {
