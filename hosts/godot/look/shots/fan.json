@@ -2,7 +2,7 @@
   "name": "fan",
   "fps": 30,
   "warmup_steps": 0,
-  "end_step": 900,
+  "end_step": 600,
   "report_from": 0,
   "spawn": [
     1,
@@ -18,7 +18,7 @@
   "gif_windows": [
     {
       "from": 0,
-      "to": 900
+      "to": 600
     }
   ],
   "stills": [
@@ -47,7 +47,7 @@
       "fov": 39
     },
     {
-      "step": 900,
+      "step": 600,
       "eye": [
         2.88,
         1.28,
