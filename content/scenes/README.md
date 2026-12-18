@@ -89,7 +89,7 @@ A blind whose bottom slat would reach the floor is refused. With `point` joints 
 ```json
 { "type": "hinge", "a": "fan_head", "b": "fan_rotor", "at": [3.56, 1.09, 0.44], "axis": [-1, 0, 0],
   "friction_n_m": 0.02,
-  "motor": { "mode": "speed", "speed_rad_s": 40, "max_torque_n_m": 0.06, "on": true, "switch": { "reach_m": 1.5 } } }
+  "motor": { "mode": "speed", "speed_rad_s": 40, "max_torque_n_m": 0.12, "on": true, "switch": { "reach_m": 1.5 } } }
 ```
 
 | Field | Unit | Valid | Required |
@@ -107,7 +107,7 @@ A blind whose bottom slat would reach the floor is refused. With `point` joints 
 | `joints[].motor.rate_rad_s` | rad/s, how fast the sweep moves its target | above 0 to 47 | `sweep` only |
 | `joints[].motor.range_rad` | rad, `[lowest, highest]` the sweep turns between | inside `limits_rad`, which a sweep needs | `sweep` only |
 | `joints[].motor.geared_to` | the `name` of a placement turned by a `speed` motor. The sweep's rate is scaled by that motor's measured speed over its target, as a crank off a rotor would: no spin, no sweep. | | no; `sweep` only |
-| `joints[].motor.max_torque_n_m` | N m, the most the motor applies | above 0 to 1000 | yes, if `motor` is given |
+| `joints[].motor.max_torque_n_m` | N m, the most the motor applies. A `speed` motor applies it at rest (stall torque), falling linearly to zero at `speed_rad_s`, so it eases into speed and brakes above it, as an electric motor does. | above 0 to 1000 | yes, if `motor` is given |
 | `joints[].motor.on` | whether the motor runs as the world is created | `true` or `false` | yes, if `motor` is given |
 | `joints[].motor.switch.reach_m` | m: a character whose centre is this close to `b` may switch the motor with `sim_world_input_drive`. Absent: only a world event may. | above 0 to 100 | no |
 

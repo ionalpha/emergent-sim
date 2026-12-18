@@ -141,6 +141,8 @@ func _build_smoke() -> void:
 
 
 func _process(delta: float) -> void:
+    if _fan:
+        _fan.update()
     _clock += delta
     var wind := _room.air_velocity(to_global(_wick))
     var lean := wind.limit_length(0.55) * 0.088

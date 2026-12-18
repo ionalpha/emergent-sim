@@ -52,7 +52,7 @@
       "motor": {
         "mode": "speed",
         "speed_rad_s": 40,
-        "max_torque_n_m": 0.06,
+        "max_torque_n_m": 0.12,
         "on": true,
         "switch": { "reach_m": 1.5 }
       }

@@ -28,8 +28,9 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   placement and the world, built after the blinds in scene order with the same solver overrides.
   Each set of joined bodies shares one collision group with collisions among its members switched
   off. A hinge with a motor adds a row to `WorldState::drives` (the table this system owns):
-  `speed` motors run Jolt's velocity motor at the target, limited to `max_torque_n_m`, so a rotor
-  spins up, coasts against `friction_n_m` when switched off and stalls against an obstacle; `sweep`
+  `speed` motors run Jolt's velocity motor at the target with a torque limit that falls linearly
+  from `max_torque_n_m` at rest to zero at the target (an electric motor's curve), so a rotor
+  eases up to speed, coasts against `friction_n_m` when switched off and stalls against an obstacle; `sweep`
   motors run the position motor and move its target back and forth across the range, scaled by the
   geared rotor's measured speed over its target. After every step the measured angle (rad) and
   speed (rad/s) are written to the row for other systems (air) and hosts to read. Bodies a motor

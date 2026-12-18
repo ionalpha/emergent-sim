@@ -553,6 +553,10 @@ struct RigidBodiesSystem::Impl
             const scene::Motor& motor = *hinge.motor;
             if (motor.mode == scene::Motor::Mode::Speed)
             {
+                // An electric motor's torque falls linearly from stall to zero at its free speed, so
+                // it eases into speed; past that speed it brakes.
+                const float share = drive.target != 0.0f ? std::fabs(1.0f - drive.speed / drive.target) : 1.0f;
+                hinge.constraint->GetMotorSettings().SetTorqueLimit(motor.maxTorque * std::min(share, 1.0f));
                 hinge.constraint->SetMotorState(drive.on ? JPH::EMotorState::Velocity : JPH::EMotorState::Off);
                 continue;
             }

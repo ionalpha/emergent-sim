@@ -258,8 +258,8 @@ const Budget kBudgets[] = {
     {0, 0, "03a70e7d53693bd6",
      "heat=5f15609a802159cc characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd heater=cbf29ce484222325 "
      "moisture=6913d5d4c7876efc air=cbf29ce484222325"},
-    {4, 0, "a94a03c556c61256",
-     "heat=eb1f2f356f461827 characters=acc270969cd56c2c rigid_bodies=e2542c9f6255780f heater=082f2207b4e88cc4 "
+    {4, 0, "8a30aaabdbb6a904",
+     "heat=eb1f2f356f461827 characters=acc270969cd56c2c rigid_bodies=5cd6ba59c54580f1 heater=082f2207b4e88cc4 "
      "moisture=9769c67530e7f6a9 air=cbf29ce484222325"},
     {4, 0, "1d6d882942b3eb16",
      "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 heater=cbf29ce484222325 "

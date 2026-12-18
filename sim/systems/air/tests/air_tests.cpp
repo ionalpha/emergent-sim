@@ -143,7 +143,7 @@ TEST_CASE("a fan rotor that no motor turns is refused")
     simtest::Bundle bundle;
     auto scene = editedRoom({{",\n        \"geared_to\": \"fan_rotor\"", ""},
                              {"\"friction_n_m\": 0.02,\n      \"motor\": {\n        \"mode\": \"speed\",\n"
-                              "        \"speed_rad_s\": 40,\n        \"max_torque_n_m\": 0.06,\n"
+                              "        \"speed_rad_s\": 40,\n        \"max_torque_n_m\": 0.12,\n"
                               "        \"on\": true,\n        \"switch\": { \"reach_m\": 1.5 }\n      }",
                               "\"friction_n_m\": 0.02"}},
                             bundle);

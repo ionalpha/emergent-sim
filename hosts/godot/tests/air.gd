@@ -50,6 +50,11 @@ func _check() -> void:
         # The head starts aimed at the candle with the rotor at rest; the flame leans once the rotor
         # is up to speed and the jet is on it, and stands up again when the sweep carries the jet off.
         air._process(0.0)
+        # Slow blades are drawn solid; at full speed they read as their swept disc.
+        if step < 10:
+            assert(fan._disc_finish.albedo_color.a == 0.0)
+        if step > 300:
+            assert(fan._disc_finish.albedo_color.a > 0.3 and fan._blade_finish.albedo_color.a < 0.5)
         var lean: Vector3 = air._fire.get_shader_parameter("lean")
         if lean.x < -0.025:
             swept = true
