@@ -40,6 +40,7 @@ The pull request adds what is missing (a material value, a rule, an object) with
 - **Same input, same result.** The simulation is exactly repeatable on any machine. Record a session and anyone can replay it to the same outcome, so every surprise can be studied.
 - **Shared rooms.** Several people can be in the room at once, each on their own machine. Every machine runs the whole simulation and they exchange only what each person does, so the network carries the same few bytes however deep the room gets. [docs/multiplayer.md](docs/multiplayer.md) has the model.
 - **Built to grow.** The world will be a grid of chunks: one room is one chunk, more rooms are more chunks, and chunks where nothing is happening sleep. Going deeper in one room should never force a rewrite later.
+- **Tune it without code.** Every number someone might want to change, from a towel's absorbency to walking speed, is data in `content/`. Code holds only what keeps the simulation exact and repeatable.
 - **Anyone can add what's missing.** The room grows by people spotting what it gets wrong and fixing it, one object or rule at a time.
 - **One room before two.** Before we add a second room, we want to see what people do with this one.
 

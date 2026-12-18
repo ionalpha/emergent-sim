@@ -118,6 +118,23 @@ The folders and rules exist; the loader and the first generator do not. Until th
 
 Presentation belongs to the host. Anything that changes simulation state belongs to the scene data or the inputs.
 
+## Data, not constants
+
+Every value someone might want to tune is data. Code holds what determinism and correctness depend on, and nothing else.
+
+| Stays in code | Is data |
+|---|---|
+| Fixed-point formats, step order, what goes into the state hash | Material values: density, conductivity, specific heat, how much water a material holds and how fast it lets go |
+| Conservation bookkeeping: how an amount moves without being created or lost | Rates, thresholds and sizes: walk speed, gravity, the grid's cell size, a radiator's output |
+| Input validation, and the limits that keep the simulation safe (the largest grid it will allocate) | Generator parameters, themes, which prop fills which role |
+| The form of each rule: how heat conducts, how water condenses | Host presentation: lighting, the visual material drawn for each material id, input bindings |
+
+- **Simulation data is part of the world.** A value that can change what the simulation does arrives in the description the world is created from, never from a file the simulation reads for itself. It goes into the state hash, so two machines loaded with different data disagree at join and refuse to start, instead of drifting apart later.
+- **Refuse bad data; never clamp it.** A value outside its documented range, a NaN or an unknown key is refused with an error naming the field. Clamping hides the mistake.
+- **Defaults are data too.** A default lives in `content/`, so changing it is a data change a reviewer can see in the diff.
+- **Every field documents its unit and valid range** in the README of its format.
+- **Moving a constant into data is its own pull request.** Today `sim/systems/characters/characters.cpp` still holds walk speed, jump speed and gravity as constants, and `sim_default_room_desc()` holds the grid and the radiator. They move to data once the scene loader exists.
+
 ## Tests and evidence
 
 - Every change ships with a test. A bug fix ships with a test that fails before the fix and passes after; say in the pull request that you saw it fail.
