@@ -52,7 +52,7 @@ func _process(_delta: float) -> bool:
     _last_usec = now
     if _frame == WARMUP_FRAMES:
         _camera = Camera3D.new()
-        _camera.fov = 75.0
+        _camera.fov = root.get_camera_3d().fov
         root.add_child(_camera)
         _aim(0)
         _camera.make_current()

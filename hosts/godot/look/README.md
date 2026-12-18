@@ -3,11 +3,17 @@
 ## Interior daylight
 
 The HDR sky remains visible outside. Indoors, indirect sun comes from SDFGI.
-The 5 cm cells give the 10 cm shell two cells of thickness in the nearest cascade.
-Sky sampling inside SDFGI is off to limit leakage through the shell. The 8 m sun
+The nearest cascade uses 4 cm cells to keep indirect sunlight from bleeding
+through the 10 cm shell above the kitchen.
+Sky sampling inside SDFGI is off to limit leakage through the shell. The 6.5 m sun
 shadow distance covers the room diagonal. Revisit both distances for a larger scene.
 The sun's indirect energy affects bounce without increasing direct light on the blinds.
-Volumetric fog still catches the shafts and the candle keeps its local light.
+Keep ambient sky injection out of the fog. It produced a bright patch at the
+closed ceiling corner. Direct light and bounced light still illuminate the fog.
+
+The player and still captures use a 92 degree horizontal view at 16:9. Godot
+keeps the vertical angle at 60.44 degrees on other displays. Authored movie
+shots keep their own lenses. Tune highlights with `tonemap_agx_white` for AgX.
 
 Screen-space indirect lighting made the plaster change brightness as the camera
 turned. Keep SSAO local to contacts (18 cm radius). Run `ctest --preset windows -R godot.lighting`
