@@ -1374,8 +1374,8 @@ int32_t sim_world_cable(const SimWorld* world, int32_t index, SimCable* out)
 
 int32_t sim_world_input_plug(SimWorld* world, SimObjectId actor, SimObjectId plug, int32_t seated)
 {
-    const auto* system = sim::findSystem<sim::RigidBodiesSystem>(world);
-    if (!system || !world->state.fault.empty() || (seated != 0 && seated != 1))
+    const auto* system = sim::findWritableSystem<sim::RigidBodiesSystem>(world);
+    if (!system || (seated != 0 && seated != 1))
         return 0;
     const sim::Object* who = world->state.objects.find(actor);
     if (!who || who->kind != SIM_OBJECT_CHARACTER || plug >= sim::kMaxEncodableId || !system->isPlug(plug))
