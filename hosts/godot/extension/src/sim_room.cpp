@@ -202,6 +202,12 @@ Node3D* makeObjectNode(const SimObjectInfo& info, const String& propId, const Ve
     }
     auto* root = memnew(Node3D);
     root->set_name(String("Object") + String::num_uint64(info.id));
+    if (!info.is_static)
+    {
+        const float halfHeight = info.extents[1] + (info.shape == SIM_SHAPE_CAPSULE ? info.extents[0] : 0.0f);
+        root->set_meta("air_half_size", Vector3(info.extents[0], halfHeight,
+            info.shape == SIM_SHAPE_CAPSULE ? info.extents[0] : info.extents[2]));
+    }
     auto* body = memnew(MeshInstance3D);
     if (info.shape == SIM_SHAPE_CAPSULE)
     {

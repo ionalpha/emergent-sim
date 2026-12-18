@@ -44,7 +44,8 @@
       "width": 1.4,
       "height": 1.2,
       "mullion_width": 0.04,
-      "crossbar_height": 0.7
+      "crossbar_height": 0.7,
+      "blind_slats": 5
     },
     {
       "wall": "+z",

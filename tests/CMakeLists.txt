@@ -73,6 +73,13 @@ if(SIM_BUILD_GODOT)
             PASS_REGULAR_EXPRESSION "spill replay passed"
             FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|instances were leaked")
 
+        add_test(NAME godot.air
+                 COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                         --quit-after 30 -s res://tests/air.gd)
+        set_tests_properties(godot.air PROPERTIES TIMEOUT 60 FIXTURES_REQUIRED godot_project
+            PASS_REGULAR_EXPRESSION "air response passed"
+            FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:")
+
         add_test(NAME godot.causality
                  COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
                          --fixed-fps 60 --quit-after 600 res://tests/causality.tscn)
