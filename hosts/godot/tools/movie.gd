@@ -69,6 +69,8 @@ func _initialize() -> void:
     _lights = _shot.get("lights", [])
     _report_from = int(_shot.get("report_from", -1))
     var main := (load("res://main.tscn") as PackedScene).instantiate()
+    if _shot.has("scene"):
+        main.find_child("Room", true, false).set("scene_id", _shot["scene"])
     if _shot.has("spawn"):
         var at: Array = _shot["spawn"]
         main.find_child("Player", true, false).set("spawn", Vector3(at[0], at[1], at[2]))

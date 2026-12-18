@@ -1,0 +1,25 @@
+{
+  "name": "curtain",
+  "scene": "net",
+  "fps": 30,
+  "warmup_steps": 40,
+  "end_step": 192,
+  "spawn": [2.7, 0.05, 1.66],
+  "segments": [{ "step": 0, "steps_per_frame": 2 }],
+  "gif_windows": [{ "from": 40, "to": 192 }],
+  "stills": [
+    { "name": "settled", "step": 50 },
+    { "name": "pulled", "step": 106 },
+    { "name": "released", "step": 150 }
+  ],
+  "camera": [
+    { "step": 0, "eye": [2.66, 1.85, 0.98], "look": [3.92, 1.82, 1.48], "fov": 44 },
+    { "step": 192, "eye": [2.66, 1.85, 0.98], "look": [3.92, 1.82, 1.48], "fov": 44 }
+  ],
+  "inputs": [
+    { "step": 32, "mouse": [628.32, -118.96] },
+    { "step": 65, "press": "LMB" },
+    { "step": 84, "mouse": [92, -30] },
+    { "step": 115, "release": "LMB" }
+  ]
+}

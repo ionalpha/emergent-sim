@@ -132,12 +132,14 @@ typedef enum SimObjectKind
     SIM_OBJECT_ROOM = 0,       /* the room shell: floor, ceiling and walls */
     SIM_OBJECT_CHARACTER = 5,  /* a character */
     SIM_OBJECT_PROP = 6,       /* anything placed from a prop file; what it is and does comes from its aspects */
+    SIM_OBJECT_CURTAIN = 9,    /* a sheet pinned along the top edge */
     SIM_OBJECT_CHAIN_LINK = 8  /* one link of a hanging chain */
 } SimObjectKind;
 
 typedef enum SimShape
 {
     SIM_SHAPE_BOX = 0,     /* extents: half extents x, y, z */
+    SIM_SHAPE_SHEET = 2,   /* rest half extents, pose at the rail. See sim_world_curtain. */
     SIM_SHAPE_CAPSULE = 1  /* upright; extents: radius, half height of the cylinder part, 0 */
 } SimShape;
 

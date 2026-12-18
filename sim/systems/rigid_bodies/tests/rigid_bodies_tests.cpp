@@ -1,4 +1,6 @@
 #include "sim/characters.h"
+#include "sim/air.h"
+#include <algorithm>
 #include "sim/rigid_bodies.h"
 #include "sim/sim.h"
 
@@ -24,6 +26,167 @@ SimObjectInfo infoAt(const World& w, int32_t i)
     return info;
 }
 } // namespace
+
+TEST_CASE("a curtain behind the five slats yields to a hand and restores mid pull")
+{
+    simtest::Scene scene(simtest::shippedContent(), "net");
+    INFO(scene.error);
+    REQUIRE(scene.ptr != nullptr);
+    World w(sim_scene_world_desc(scene.ptr));
+    REQUIRE(w.ptr != nullptr);
+    int slats = 0;
+    for (int i = 0; i < sim_world_object_count(w.ptr); ++i)
+        if (std::string(sim_world_object_prop(w.ptr, i)) == "blind_slat")
+            ++slats;
+    CHECK(slats == 5);
+    const float feet[] = {2.7f, 0.05f, 1.66f};
+    const auto actor = sim_world_add_character(w.ptr, feet);
+    REQUIRE(actor != SIM_NO_OBJECT);
+    for (int i = 0; i < 180; ++i)
+        sim_world_step(w.ptr);
+    const float eye[] = {2.7f, 1.6f, 1.66f};
+    const float ray[] = {1.5f, 0.3f, 0};
+    SimRayHit hit{};
+    REQUIRE(sim_world_raycast(w.ptr, eye, ray, actor, &hit) == 1);
+    CHECK(hit.position[0] > 3.86f);
+    CHECK(hit.position[0] < 3.99f);
+    const float aim[] = {0.9805807f, 0.1961161f, 0};
+    for (int i = 0; i < 18; ++i)
+    {
+        REQUIRE(sim_world_input_grip(w.ptr, actor, aim, i ? SIM_GRIP_HOLD : SIM_GRIP_BEGIN) == 1);
+        sim_world_step(w.ptr);
+    }
+    SimRayHit pulled{};
+    REQUIRE(sim_world_raycast(w.ptr, eye, ray, actor, &pulled) == 1);
+    CHECK(pulled.position[0] < hit.position[0] - 0.025f);
+    REQUIRE(sim_world_input_grip(w.ptr, actor, aim, SIM_GRIP_HOLD) == 1);
+    std::unique_ptr<SimWorld, decltype(&sim_world_destroy)> copy(sim_world_clone(w.ptr), sim_world_destroy);
+    REQUIRE(copy != nullptr);
+    for (int i = 0; i < 120; ++i)
+    {
+        sim_world_step(w.ptr);
+        sim_world_step(copy.get());
+        REQUIRE(sim_world_ok(w.ptr));
+        REQUIRE(sim_world_state_hash(w.ptr) == sim_world_state_hash(copy.get()));
+    }
+}
+
+namespace
+{
+void changeNet(simtest::Bundle& bundle, const std::string& before, const std::string& after)
+{
+    for (auto& text : bundle.texts)
+        if (text.find("\"id\": \"net\"") != std::string::npos)
+        {
+            const auto at = text.find(before);
+            REQUIRE(at != std::string::npos);
+            text.replace(at, before.size(), after);
+            return;
+        }
+    FAIL("missing net scene");
+}
+} // namespace
+
+TEST_CASE("curtain rejects invalid geometry and hashes physical settings")
+{
+    auto bundle = simtest::shippedContent();
+    changeNet(bundle, "\"drop\": 0.4", "\"drop\": 3");
+    simtest::Scene invalid(bundle, "net");
+    CHECK(invalid.ptr == nullptr);
+    CHECK(invalid.error.find("drop") != std::string::npos);
+    changeNet(bundle, "\"drop\": 3", "\"drop\": 0.4");
+    changeNet(bundle, "\"drag\": 6", "\"drag\": 0");
+    simtest::Scene original(simtest::shippedContent(), "net"), still(bundle, "net");
+    REQUIRE(original.ptr);
+    REQUIRE(still.ptr);
+    World a(sim_scene_world_desc(original.ptr)), b(sim_scene_world_desc(still.ptr));
+    REQUIRE(a.ptr);
+    REQUIRE(b.ptr);
+    CHECK(sim_world_state_hash(a.ptr) != sim_world_state_hash(b.ptr));
+    SimCurtain panel{};
+    CHECK(sim_world_curtain(a.ptr, -1, &panel) == 0);
+    CHECK(sim_world_curtain(a.ptr, 1, &panel) == 0);
+    CHECK(sim_world_curtain(a.ptr, 0, nullptr) == 0);
+}
+
+TEST_CASE("a curtain hem in the fan jet moves away from a still control")
+{
+    auto input = simtest::shippedContent();
+    changeNet(input, "3.932, 2.145, 1.5", "3.22, 1.49, 0.44");
+    changeNet(input, "\"width\": 1.4", "\"width\": 0.48");
+    simtest::Scene windy(input, "net");
+    changeNet(input, "\"drag\": 6", "\"drag\": 0");
+    simtest::Scene still(input, "net");
+    REQUIRE(windy.ptr);
+    REQUIRE(still.ptr);
+    World a(sim_scene_world_desc(windy.ptr)), b(sim_scene_world_desc(still.ptr));
+    REQUIRE(a.ptr);
+    REQUIRE(b.ptr);
+    float peak = 0, displacement = 0;
+    for (int tick = 0; tick < 300; ++tick)
+    {
+        sim_world_step(a.ptr);
+        sim_world_step(b.ptr);
+        SimCurtain moving{}, control{};
+        REQUIRE(sim_world_curtain(a.ptr, 0, &moving));
+        REQUIRE(sim_world_curtain(b.ptr, 0, &control));
+        for (int j = 85; j < 102; ++j)
+        {
+            float wind[3]{};
+            REQUIRE(sim_air_sample(a.ptr, moving.points[j], wind));
+            peak = std::max(peak, -wind[0]);
+            displacement = std::max(displacement, control.points[j][0] - moving.points[j][0]);
+        }
+    }
+    CHECK(peak > 0.1f);
+    CHECK(displacement > 0.002f);
+}
+
+TEST_CASE("a thrown crate deflects a curtain by contact with air drag disabled")
+{
+    auto input = simtest::shippedContent();
+    changeNet(input, "3.932, 2.145, 1.5", "3.42, 2.145, 2.2");
+    changeNet(input, "\"drag\": 6", "\"drag\": 0");
+    changeNet(input, "1.6, 0.4, 1.4", "2.69, 1.83, 2.25");
+    simtest::Scene scene(input, "net");
+    REQUIRE(scene.ptr);
+    World w(sim_scene_world_desc(scene.ptr));
+    REQUIRE(w.ptr);
+    const float feet[] = {1.88f, 0.05f, 2.25f};
+    const auto actor = sim_world_add_character(w.ptr, feet);
+    const float aim[] = {0.9701425f, 0.2425356f, 0};
+    const float eye[] = {feet[0], feet[1] + SIM_CHARACTER_EYE_HEIGHT, feet[2]};
+    SimRayHit hit{};
+    REQUIRE(sim_world_raycast(w.ptr, eye, aim, actor, &hit));
+    REQUIRE(hit.position[0] > 2.5f);
+    SimCurtain start{};
+    REQUIRE(sim_world_curtain(w.ptr, 0, &start));
+    float excursion = 0;
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        if (tick < 2)
+            REQUIRE(sim_world_input_grip(w.ptr, actor, aim, tick == 0 ? SIM_GRIP_BEGIN : SIM_GRIP_THROW));
+        sim_world_step(w.ptr);
+        REQUIRE(sim_world_ok(w.ptr));
+        SimCurtain panel{};
+        REQUIRE(sim_world_curtain(w.ptr, 0, &panel));
+        for (int i = 0; i < 17; ++i)
+            CHECK(panel.points[i][1] == start.points[i][1]);
+        for (int i = 17; i < 102; ++i)
+        {
+            excursion = std::max(excursion, panel.points[i][0] - start.points[i][0]);
+            CHECK(panel.points[i][0] < 4.0f);
+            float length2 = 0;
+            for (int k = 0; k < 3; ++k)
+            {
+                const float d = panel.points[i][k] - panel.points[i - 17][k];
+                length2 += d * d;
+            }
+            CHECK(length2 < 0.12f * 0.12f);
+        }
+    }
+    CHECK(excursion > 0.025f);
+}
 
 TEST_CASE("loose bodies settle inside the room")
 {

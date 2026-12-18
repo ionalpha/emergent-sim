@@ -139,6 +139,21 @@ The cord's length is the length of the laid path less the plug: the appliance ca
 
 `shell` is optional: the room's six walls, floor and ceiling as boxes around the grid. Objects appear in the world's object table in this order: the shell boxes, then the entries of `place` in file order, then chains, blinds and each cable's links and plug, then characters as they are added. Joints add no objects.
 
+## Net curtains
+
+`curtains` accepts up to 16 sheets. Each adds one object after the cables. Every field below is required. See [net](net/scene.json) for a panel behind the blinds. The top row is fixed in world coordinates. Rails are separate props.
+
+| Field | Unit and range |
+|---|---|
+| `top` | Centre of the top edge, XYZ metres. The rest sheet including folds must fit inside the grid. |
+| `width` | 0.2 to 4 m along Z |
+| `drop` | 0.1 to 2 m downward |
+| `fold` | 0 to 0.05 m of alternating depth along X |
+| `kg_m2` | 0.02 to 2 kilograms per projected square metre |
+| `drag` | 0 to 30 per second, velocity response to local moving air |
+| `damping` | 0 to 20 per second, linear damping |
+| `shear`, `bend` | 0 to 0.1 m/N, Jolt distance constraint compliance |
+
 ## Not supported yet
 
 - `generate`: run a generator with a structure type, a theme and a seed. Its output will be the same kind of placement list.

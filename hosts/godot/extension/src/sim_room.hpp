@@ -10,6 +10,7 @@
 
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/canvas_layer.hpp>
 #include <godot_cpp/classes/label.hpp>
@@ -123,6 +124,7 @@ public:
     void toggle_inspector();
     bool world_ok() const;
     bool toggle_tank(int actor);
+    godot::PackedVector3Array curtain_points(int index, bool skip_sleeping) const;
     godot::PackedFloat32Array dust_instances(int budget) const;
     godot::String fault_text() const;
     godot::String scene_error() const { return m_sceneError; }

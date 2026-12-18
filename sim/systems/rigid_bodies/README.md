@@ -68,6 +68,13 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   by (fraction, object id) instead of collection order. The state hash is Jolt's `SaveState`,
   which includes velocities and the contact cache.
 - **Only system that links Jolt.** Nothing else includes a Jolt header.
+- **Curtains:** one Jolt soft body per panel, 17 columns by 6 rows. The top row has zero
+  inverse mass. Before Jolt steps, free vertices sample the last completed air field. A flow
+  of at least 0.01 m/s wakes the sheet. The world copies that field on clone and the system
+  includes its sampled inputs in the hash when curtains exist. Jolt saves positions and
+  velocities. A grip saves the selected vertex. Releasing it or trying to throw the anchored
+  cloth lets it swing free. Rigid bodies can hit the sheet. Soft sheets do not collide with
+  each other. `sim_world_curtain` returns a copy of all points in world metres.
 - **Carrying:** `sim_world_input_grip` starts with a 2.5 m ray from the character's eyes.
   A static surface, another character, a cable plug or an already held body blocks pickup.
   The first eligible prop follows the aim at 0.78 m by changing velocity before Jolt steps.
