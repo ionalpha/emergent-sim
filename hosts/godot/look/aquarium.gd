@@ -39,7 +39,10 @@ func _ready() -> void:
         var center := to_local(cabinet.global_position)
         var wood := solid(Color("82583d"), 0.43)
         var inset := solid(Color("67442f"), 0.51)
-        box(Vector3(0.78, 0.028, 0.392), center + Vector3(0, 0.406, 0), wood)
+        # Keep the pine top exposed. Only the outside edges need a lip.
+        for side in [-1.0, 1.0]:
+            box(Vector3(0.01, 0.028, 0.38), center + Vector3(side * 0.385, 0.406, 0), wood)
+            box(Vector3(0.78, 0.028, 0.006), center + Vector3(0, 0.406, side * 0.193), wood)
         box(Vector3(0.764, 0.061, 0.384), center + Vector3(0, -0.389, 0), trim)
         for side in [-1.0, 1.0]:
             var door := center + Vector3(side * 0.187, 0.018, 0.193)
