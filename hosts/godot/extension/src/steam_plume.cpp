@@ -712,6 +712,11 @@ void SteamPlume::apply()
     const bool on = m_intensity > 0.0;
     const float scaleMul = static_cast<float>(m_forwardPlus ? 1.0 : L.fbSize);
 
+    // Sample in world space. The fog volume is a child of the moving pan.
+    const Vector3 wind = on ? m_room->air_velocity(m_panDecor->to_global(m_openingAt)) : Vector3();
+    const Vector3 draft = wind.limit_length(static_cast<float>(L.rise));
+    m_steamProcess->set_gravity(Vector3(0, static_cast<float>(L.buoyancy), 0) +
+                                draft / static_cast<float>(life));
     m_steam->set_emitting(on);
     m_steam->set_amount_ratio(static_cast<float>(std::clamp(m_intensity, 0.0, 1.0)));
     if (std::abs(life - m_lifeApplied) > 0.02 * life)
@@ -730,7 +735,9 @@ void SteamPlume::apply()
         const double h = L.fogHeight * spread;
         m_fogVolume->set_size(Vector3(static_cast<float>(L.fogRadius * 2.0 * spread), static_cast<float>(h),
                                       static_cast<float>(L.fogRadius * 2.0 * spread)));
-        m_fogVolume->set_position(mouth + m_openingDir * static_cast<float>(L.fogLift * spread));
+        const Vector3 localWind = m_panDecor->get_global_transform().basis.xform_inv(draft);
+        m_fogVolume->set_position(mouth + m_openingDir * static_cast<float>(L.fogLift * spread) +
+                                  localWind * static_cast<float>(life * 0.25));
         m_fogMaterial->set_density(static_cast<float>(L.fogDensity * m_intensity * alpha));
         m_fogVolume->set_visible(m_intensity > 0.0);
     }

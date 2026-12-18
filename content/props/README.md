@@ -194,8 +194,11 @@ Owned by `moisture`. A prop that holds liquid water: a glass, a jug, a kettle. W
 | `capacity_g` | grams of liquid water the vessel holds when full | above 0 to 1000000 | yes |
 | `contents_g` | grams of liquid water in it when the world is created | 0 to 1000000, and no more than `capacity_g` (a larger value is refused) | yes |
 | `evaporation_mg_per_step` | mg, most the water loses to the room air per step below boiling | 0 to 1000000 | no, default 0 |
+| `exposed_area_cm2` | effective area exchanging heat with air in square centimetres, including any handle | integer 1 to 1000000 | no, defaults to the collision surface |
 | `opening.at` | m, in the prop's own frame (origin at the centre of the collision box, axes as the box) | each component within the box's half extent on that axis | yes |
 | `opening.direction` | the way water leaves, in the prop's own frame; normalised when read | three numbers from -1000 to 1000, not all zero | yes |
+
+The pan keeps its original 920 cm² exchange area as a lumped estimate. The hob covers the base. The outer walls and opening account for 800 cm², and the handle adds about 120 cm². The estimate stays fixed while carried. The dry mass remains 1.62 kg through the shell material's effective density.
 
 A scene may start one placement with its own amount: `{ "prop": "pan", "at": [...], "contents_g": 250.0 }`. The number replaces the prop's `contents_g` for that placement only, must be 0 to 1000000 and no more than `capacity_g`, and is refused on a prop with no `container`. It is hashed. The room places its pan with 250 g.
 

@@ -125,7 +125,7 @@ func update() -> void:
         return
     var turn := absf(pose.rotor_rad_s) * steps / 60.0
     var blur := clampf((turn - blur_from_rad) / (blur_full_rad - blur_from_rad), 0.0, 1.0)
-    _blade_finish.albedo_color.a = 1.0 - 0.8 * blur
+    _blade_finish.albedo_color.a = 1.0 - blur
     _disc_finish.albedo_color.a = 0.4 * blur
 
 

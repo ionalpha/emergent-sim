@@ -72,9 +72,9 @@ struct Kitchen
 constexpr int kStepsPerSecond = 60;
 constexpr double kHobPowerW = 1500.0;
 constexpr double kLatentJPerG = 2400.0;  // content/defaults/moisture.json: 2400 mJ per mg
-constexpr double kPanAreaM2 = 2.0 * (0.2 * 0.2 + 2.0 * 0.2 * 0.015);
-constexpr double kPanCouplingWM2K = 10.0; // content/materials/aluminium
-constexpr double kPanDryJPerK = 0.2 * 0.015 * 0.2 * 2700.0 * 897.0;
+constexpr double kPanAreaM2 = 0.092; // walls, opening and handle
+constexpr double kPanCouplingWM2K = 10.0; // content/materials/pan_shell
+constexpr double kPanDryJPerK = 1.62 * 897.0;
 constexpr double kWaterJPerGK = 4.18;      // content/defaults/moisture.json: 4180 J/(kg K)
 constexpr double kFloorWPerK = 0.2 * 0.2 * 2000.0; // pan floor area times content/defaults vessel_wall_w_m2_k
 } // namespace

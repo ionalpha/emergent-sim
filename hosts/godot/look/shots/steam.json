@@ -19,20 +19,24 @@
    "steps_per_frame": 48
   },
   {
-   "step": 7800,
-   "steps_per_frame": 4
+   "step": 9100,
+   "steps_per_frame": 2
   },
   {
-   "step": 12800,
+   "step": 11200,
    "steps_per_frame": 60
   },
   {
-   "step": 34400,
-   "steps_per_frame": 4
+   "step": 35700,
+   "steps_per_frame": 2
   },
   {
-   "step": 36000,
+   "step": 36100,
    "steps_per_frame": 60
+  },
+  {
+   "step": 39600,
+   "steps_per_frame": 2
   }
  ],
  "lights": [
@@ -65,7 +69,7 @@
    "to": 36000
   },
   {
-   "from": 36000,
+   "from": 39760,
    "to": 40000
   }
  ],

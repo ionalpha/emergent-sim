@@ -1,0 +1,74 @@
+{
+  "name": "floor_film",
+  "fps": 30,
+  "warmup_steps": 60,
+  "end_step": 300,
+  "report_from": 60,
+  "spawn": [
+    1.53,
+    0.05,
+    0.91
+  ],
+  "segments": [
+    {
+      "step": 0,
+      "steps_per_frame": 2
+    }
+  ],
+  "gif_windows": [
+    {
+      "from": 60,
+      "to": 300
+    }
+  ],
+  "stills": [
+    {
+      "step": 60,
+      "name": "dry"
+    },
+    {
+      "step": 286,
+      "name": "wet"
+    }
+  ],
+  "camera": [
+    {
+      "step": 0,
+      "eye": [
+        2.8,
+        0.48,
+        1.58
+      ],
+      "look": [
+        2.15,
+        0.22,
+        0.54
+      ],
+      "fov": 48
+    },
+    {
+      "step": 300,
+      "eye": [
+        2.46,
+        0.18,
+        1.41
+      ],
+      "look": [
+        2.18,
+        0.04,
+        0.6
+      ],
+      "fov": 48
+    }
+  ],
+  "inputs": [
+    {
+      "step": 74,
+      "press": "L"
+    },
+    {
+      "step": 75,
+      "release": "L"
+    }
+  ]
+}

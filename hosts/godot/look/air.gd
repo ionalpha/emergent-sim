@@ -11,6 +11,9 @@ const FanView = preload("res://look/fan.gd")
 @export var smoke_density := 0.52
 @export var wake_seconds := 0.65
 @export var wake_strength := 0.055
+@export_range(0.0, 0.5) var mist_density := 0.12
+var _mist: FogVolume
+var _pan: Node3D
 @export var reach := 0.35
 
 const PUFFS := 28
@@ -43,6 +46,11 @@ func _ready() -> void:
     _build_candle()
     _build_smoke()
     if _forward:
+        _pan = room.prop_node("pan")
+        if _pan:
+            _mist = _fog(self)
+            _mist.size = Vector3(0.48, 0.32, 0.48)
+            _mist.visible = false
         for i in WAKES:
             var wake := Node3D.new()
             add_child(wake)
@@ -186,6 +194,20 @@ func _process(delta: float) -> void:
             wake.get_child(1).material.density = strength * 1.5
     if not _forward:
         return
+    if _mist:
+        # The diffuse fringe above boiling water uses room humidity as a persistence proxy.
+        var damp := smoothstep(0.45, 1.0, _room.measure("humidity_permille") * 0.001)
+        var rate := maxf(0.0, _room.measure("evaporated_mg:pan"))
+        var target := mist_density * damp * smoothstep(0.0, 5.0, rate)
+        var medium := _mist.material as FogMaterial
+        medium.density = lerpf(medium.density, target, 1.0 - exp(-delta * 2.0))
+        if target > 0.0 and not _mist.visible:
+            _mist.global_position = _pan.global_position + Vector3.UP * 0.34
+        _mist.visible = medium.density > 0.0001
+        if _mist.visible:
+            var drift := _room.air_velocity(_mist.global_position).limit_length(0.6)
+            var center := _pan.global_position + Vector3.UP * 0.34 + drift * 0.6
+            _mist.global_position = _mist.global_position.lerp(center, 1.0 - exp(-delta * 3.0))
     _stamp_time += delta
     if _stamp_time >= 0.05:
         for index in WAKES:

@@ -318,6 +318,11 @@ TEST_CASE("a container is data: capacity, contents and an opening in the prop's 
       "opening": { "at": [0.0, 0.1, 0.0], "direction": [0.0, 2.0, 0.0] }
     })");
     const uint64_t full = worldHash(fixture(kMaterial, jug));
+    const auto area = with(jug, "\"opening\"", "\"exposed_area_cm2\": 920, \"opening\"");
+    REQUIRE(loadError(fixture(kMaterial, area)).empty());
+    CHECK(worldHash(fixture(kMaterial, area)) != full);
+    refused(fixture(kMaterial, with(area, "920,", "0,")), "exposed_area_cm2");
+    refused(fixture(kMaterial, with(area, "920,", "1000001,")), "exposed_area_cm2");
     CHECK(full != worldHash(fixture()));
     CHECK(worldHash(fixture(kMaterial, with(jug, "1000.0", "900.0"))) != full);
     CHECK(worldHash(fixture(kMaterial, with(jug, "1500.0", "1600.0"))) != full);
