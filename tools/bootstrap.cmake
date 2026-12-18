@@ -48,6 +48,35 @@ function(fetch_and_extract name url sha256 dest)
     message(STATUS "${name}: extracted to ${dest}")
 endfunction()
 
+# PsychroLib, the reference for the humid-air tables. Two files, each checked against its hash.
+# Used only by tools/humid; nothing in sim/ links it.
+set(PSYCHROLIB_DIR "${DEPS}/psychrolib-${SIM_PSYCHROLIB_TAG}")
+if(NOT EXISTS "${PSYCHROLIB_DIR}/.complete")
+    file(REMOVE_RECURSE "${PSYCHROLIB_DIR}")
+    file(MAKE_DIRECTORY "${PSYCHROLIB_DIR}")
+    set(psy_base "https://raw.githubusercontent.com/psychrometrics/psychrolib/${SIM_PSYCHROLIB_COMMIT}")
+    foreach(pair "src/python/psychrolib.py|psychrolib.py|${SIM_PSYCHROLIB_PY_SHA256}"
+                 "LICENSE.txt|LICENSE.txt|${SIM_PSYCHROLIB_LICENSE_SHA256}")
+        string(REPLACE "|" ";" parts "${pair}")
+        list(GET parts 0 remote)
+        list(GET parts 1 local)
+        list(GET parts 2 hash)
+        message(STATUS "psychrolib: downloading ${remote}")
+        file(DOWNLOAD "${psy_base}/${remote}" "${PSYCHROLIB_DIR}/${local}" STATUS status TLS_VERIFY ON
+             EXPECTED_HASH SHA256=${hash})
+        list(GET status 0 code)
+        if(NOT code EQUAL 0)
+            list(GET status 1 msg)
+            file(REMOVE_RECURSE "${PSYCHROLIB_DIR}")
+            message(FATAL_ERROR "psychrolib: download of ${remote} failed: ${msg}")
+        endif()
+    endforeach()
+    file(WRITE "${PSYCHROLIB_DIR}/.complete" "${SIM_PSYCHROLIB_COMMIT}
+")
+else()
+    message(STATUS "psychrolib: already present in ${PSYCHROLIB_DIR}")
+endif()
+
 fetch_and_extract(godot
     "https://github.com/godotengine/godot/releases/download/${SIM_GODOT_VERSION}/${GODOT_ASSET}"
     "${GODOT_SHA256}"

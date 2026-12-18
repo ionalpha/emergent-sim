@@ -26,3 +26,11 @@ set(SIM_DOCTEST_COMMIT     "2d0a9359a60c51affe2a9bebb1be1dca47868151")
 
 # Formatter. Output differs between major versions, so CI and the pre-push hook use this one.
 set(SIM_CLANG_FORMAT_VERSION "20.1.8")
+
+# PsychroLib (tools only: tools/humid generates sim/core/humid_tables.hpp from it; nothing in
+# sim/ or the build links it). MIT licence, tag 2.5.0. Files are fetched by tools/bootstrap.cmake
+# from the commit below and checked against these hashes.
+set(SIM_PSYCHROLIB_TAG      "2.5.0")
+set(SIM_PSYCHROLIB_COMMIT   "fca789d70d61aa4a4b5b6594d3e7299a7f4c86db")
+set(SIM_PSYCHROLIB_PY_SHA256      "37e08506bdc2e652a77026e7107ece7eaabb1c40997b563b88fe2951385aefdf")
+set(SIM_PSYCHROLIB_LICENSE_SHA256 "3372ab6db04ab898605cd8a4c47eee35e668d14ca05481f00107239be0e3b46e")

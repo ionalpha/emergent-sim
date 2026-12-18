@@ -56,3 +56,20 @@ if(SIM_BUILD_GODOT)
             FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|Cannot get class|Parse Error")
     endif()
 endif()
+
+# Humid-air tables (sim/core/humid_tables.hpp) against PsychroLib. The probe prints what the real
+# lookup code returns; the Python test compares it with PsychroLib from .deps/ and also checks the
+# header matches the generator. Skipped (not passed) until cmake -P tools/bootstrap.cmake has
+# fetched PsychroLib.
+if(Python3_FOUND)
+    add_executable(humid_probe "${PROJECT_SOURCE_DIR}/tools/humid/humid_probe.cpp")
+    sim_target_defaults(humid_probe)
+    target_include_directories(humid_probe PRIVATE "${PROJECT_SOURCE_DIR}/sim")
+    add_test(NAME humid.oracle
+             COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tools/humid/test_humid_tables.py"
+                     $<TARGET_FILE:humid_probe>)
+    add_test(NAME humid.table_current
+             COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tools/humid/gen_humid_tables.py" --check)
+    set_tests_properties(humid.oracle humid.table_current PROPERTIES
+        LABELS humid TIMEOUT 120 SKIP_RETURN_CODE 77)
+endif()
