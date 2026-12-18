@@ -138,6 +138,28 @@ struct Chain
     float damping = 0.0f;         // 1/s, linear and angular damping of every body in the chain
 };
 
+// A slatted blind (a "blinds" entry of a scene): slats hung one under another on two cords from a
+// fixed rail. Each cord is a chain of links, one link per slat: the first joined to the world at the
+// rail, each slat joined to the bottom of the two links above it and to the top of the two below.
+// Slats are created top to bottom; each slat's two cord links (the -along one first) come before it.
+// Created after the chains.
+struct Blind
+{
+    Vec3 top;                     // m, world point at the middle of the rail the cords hang from
+    bool alongZ = false;          // false: slats run along world x. true: along world z
+    std::uint32_t slat = 0;       // index into Scene::props: one slat, its long side on its own x
+    std::uint32_t slats = 0;      // number of slats, 1..64
+    float pitch = 0.0f;           // m, cord length from the rail to the first slat and slat to slat
+    float tilt = 0.0f;            // radians, each slat's turn about its long axis as hung
+    float cordInset = 0.0f;       // m, from each end of a slat to its cord
+    float linkHalfWidth = 0.0f;   // m, half the side of a cord link's square cross section
+    float linkMass = 0.0f;        // kg per cord link
+    std::uint32_t linkMaterial = 0; // index into Scene::materials
+    bool swingTwist = false;      // as for Chain
+    float swingLimit = 0.0f;      // radians, as for Chain
+    float damping = 0.0f;         // 1/s, linear and angular damping of every body in the blind
+};
+
 struct Scene
 {
     std::string id;
@@ -161,6 +183,7 @@ struct Scene
     std::vector<Prop> props;
     std::vector<Placement> placements; // in the order the objects are created, after the shell
     std::vector<Chain> chains;         // hanging lamps, created after the placements
+    std::vector<Blind> blinds;         // slatted blinds, created after the chains
 
     // The one heater that warms the air: the cell holding the centre of the placed prop. Derived by
     // the heater aspect's placement hook: sourceAmount is its watts as degrees per step in a cell this size.
@@ -190,12 +213,14 @@ struct Scene
     }
 
     // Number of objects a world gets from this scene: the shell (6), the placements, and for each
-    // chain its links and its lamp.
+    // chain its links and its lamp, and for each blind its slats and two cord links per slat.
     std::size_t objectCount() const
     {
         std::size_t n = (shell ? 6u : 0u) + placements.size();
         for (const Chain& c : chains)
             n += c.links + 1u;
+        for (const Blind& b : blinds)
+            n += 3u * b.slats;
         return n;
     }
     std::uint64_t hash() const;

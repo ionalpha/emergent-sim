@@ -12,8 +12,8 @@ Air's exported defaults live in air.gd. counter_offset is a local displacement i
 smoke_seconds and wake_seconds are positive lifetimes in seconds. rise_speed is positive in m/s
 and reach is a positive distance in metres beyond a body. flame_energy, smoke_density and
 wake_strength are nonnegative Godot light energy and fog density multipliers respectively.
-The room_shell.json window accepts blind_slats, an integer from 0 (absent) to 16,
-covering the upper half of the opening. The blinds cast real shadows.
+The window's blinds are simulation bodies (`blinds` in the room's scene.json), drawn like any
+other object, so they cast shadows into the sun shafts and swing when something hits them.
 
 Record the counter close-up and room shake from the repository root with
 `python -I tools/media/record_shot.py hosts/godot/look/shots/candle.json --out build/candle.gif --verify`.

@@ -63,6 +63,26 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 
 A chain whose lamp would hang at or below the floor is refused. A scene without `chains` hashes as it did before the field existed.
 
+`blinds` is optional: slatted blinds, each slat hung on two cords from a fixed rail. Each cord is a chain of links, one per slat. For each slat, top to bottom, the world gets its two cord links (`SIM_OBJECT_CHAIN_LINK`, the one at -`along` first) and then the slat (`SIM_OBJECT_PROP`), after every chain. A link's top joins the rail (fixed to the world) or the slat above; the slat joins the bottom of both links. The rail itself is not part of the entry: place a static prop there if it should be seen or collide.
+
+| Field | Unit | Valid | Required |
+|---|---|---|---|
+| `blinds` | | at most 16 entries | no |
+| `blinds[].top` | m, world point at the middle of the rail | inside the grid | yes |
+| `blinds[].along` | `x` or `z`: the world axis the slats run along | | yes |
+| `blinds[].slat` | id of a non-static prop, its long side on its own x | | yes |
+| `blinds[].slats` | count | 1 to 64 | yes |
+| `blinds[].pitch` | m, cord length from the rail to the first slat and from slat to slat | above 0, at most 1, and more than twice a slat's half height plus half width | yes |
+| `blinds[].tilt` | radians, each slat's turn about its long axis as hung | -1.5 to 1.5 | yes |
+| `blinds[].cord_inset` | m, from each end of a slat to its cord | 0 to less than half the slat's length | yes |
+| `blinds[].link_half_width` | m, half the side of a square cord link | above 0, at most 1 and at most half `pitch` | yes |
+| `blinds[].link_mass` | kg per cord link | above 0, at most 100 | yes |
+| `blinds[].link_material` | id of a material | | yes |
+| `blinds[].joint`, `blinds[].swing_limit` | as for `chains` | | as for `chains` |
+| `blinds[].damping` | 1/s, linear and angular damping of every body in the blind | 0 to 10 | yes |
+
+A blind whose bottom slat would reach the floor is refused. With `point` joints a slat turns freely about the line through its two cords, so a blind that should keep its tilt uses `swing_twist`. A scene without `blinds` hashes as it did before the field existed.
+
 `shell` is optional: the room's six walls, floor and ceiling as boxes around the grid. Objects appear in the world's object table in this order: the shell boxes, then the entries of `place` in file order, then characters as they are added.
 
 ## Not supported yet

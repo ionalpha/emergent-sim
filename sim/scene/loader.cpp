@@ -26,6 +26,8 @@ using json::Value;
 constexpr std::size_t kMaxPlacements = 4096;
 constexpr std::size_t kMaxChains = 16;
 constexpr std::int64_t kMaxChainLinks = 64;
+constexpr std::size_t kMaxBlinds = 16;
+constexpr std::int64_t kMaxBlindSlats = 64;
 constexpr std::int32_t kMaxHeatDivisor = 1 << 20;
 
 std::int32_t toFixed(double degrees)
@@ -311,6 +313,22 @@ bool useProp(const Library& lib, Scene& scene, int libraryIndex, std::uint32_t& 
     return true;
 }
 
+// `joint` and `swing_limit`, shared by chains and blinds: ball joints, or swing-twist joints with a
+// limit above 0. `joint` was already read into `joint`.
+void readJoint(Reader& c, const std::string& joint, bool& swingTwist, float& swingLimit)
+{
+    double d = 0.0;
+    if (c.ok() && joint != "point" && joint != "swing_twist")
+        c.fail("joint", "must be point or swing_twist");
+    swingTwist = joint == "swing_twist";
+    if (c.number("swing_limit", 0.0, 1.5, false, d, swingTwist))
+        swingLimit = static_cast<float>(d);
+    if (c.ok() && swingTwist && !(swingLimit > 0.0f))
+        c.fail("swing_limit", "must be above 0 for a swing_twist joint");
+    if (c.ok() && !swingTwist && c.get("swing_limit", false))
+        c.fail("swing_limit", "applies to swing_twist joints only");
+}
+
 // One "chains" entry: a lamp hung from a point on a chain of links.
 bool readChain(const Value& value, const std::string& where, const Library& lib, Scene& scene, std::string& error)
 {
@@ -347,15 +365,7 @@ bool readChain(const Value& value, const std::string& where, const Library& lib,
     c.text("link_material", materialId);
     c.text("lamp", lampId);
     c.text("joint", joint);
-    if (c.ok() && joint != "point" && joint != "swing_twist")
-        c.fail("joint", "must be point or swing_twist");
-    chain.swingTwist = joint == "swing_twist";
-    if (c.number("swing_limit", 0.0, 1.5, false, d, chain.swingTwist))
-        chain.swingLimit = static_cast<float>(d);
-    if (c.ok() && chain.swingTwist && !(chain.swingLimit > 0.0f))
-        c.fail("swing_limit", "must be above 0 for a swing_twist joint");
-    if (c.ok() && !chain.swingTwist && c.get("swing_limit", false))
-        c.fail("swing_limit", "applies to swing_twist joints only");
+    readJoint(c, joint, chain.swingTwist, chain.swingLimit);
     if (c.number("damping", 0.0, 10.0, false, d))
         chain.damping = static_cast<float>(d);
     c.finish();
@@ -383,6 +393,87 @@ bool readChain(const Value& value, const std::string& where, const Library& lib,
     if (!(lampBottom > 0.0))
         return c.fail("links", "chain and lamp hang below the floor");
     scene.chains.push_back(chain);
+    return true;
+}
+
+// One "blinds" entry: slats hung on two cords from a rail.
+bool readBlind(const Value& value, const std::string& where, const Library& lib, Scene& scene, std::string& error)
+{
+    Reader c(value, where, error);
+    Blind blind;
+    double d = 0.0;
+    std::int64_t n = 0;
+    double top[3] = {0.0, 0.0, 0.0};
+    if (c.vec3("top", 0.0, kMaxLength, false, top))
+    {
+        const double extent[3] = {scene.cellsX * static_cast<double>(scene.cellSize),
+                                  scene.cellsY * static_cast<double>(scene.cellSize),
+                                  scene.cellsZ * static_cast<double>(scene.cellSize)};
+        for (int i = 0; i < 3; ++i)
+            if (top[i] > extent[i])
+                c.fail("top", "lies outside the room's grid");
+        blind.top = {static_cast<float>(top[0]), static_cast<float>(top[1]), static_cast<float>(top[2])};
+    }
+    std::string along;
+    if (c.text("along", along) && along != "x" && along != "z")
+        c.fail("along", "must be x or z");
+    blind.alongZ = along == "z";
+    if (c.integer("slats", 1, kMaxBlindSlats, n))
+        blind.slats = static_cast<std::uint32_t>(n);
+    if (c.number("pitch", 0.0, 1.0, true, d))
+        blind.pitch = static_cast<float>(d);
+    if (c.number("tilt", -1.5, 1.5, false, d))
+        blind.tilt = static_cast<float>(d);
+    if (c.number("cord_inset", 0.0, 10.0, false, d))
+        blind.cordInset = static_cast<float>(d);
+    if (c.number("link_half_width", 0.0, 1.0, true, d))
+    {
+        if (c.ok() && d > blind.pitch * 0.5)
+            c.fail("link_half_width", "is more than half of pitch");
+        blind.linkHalfWidth = static_cast<float>(d);
+    }
+    if (c.number("link_mass", 0.0, 100.0, true, d))
+        blind.linkMass = static_cast<float>(d);
+    std::string materialId;
+    std::string slatId;
+    std::string joint;
+    c.text("link_material", materialId);
+    c.text("slat", slatId);
+    c.text("joint", joint);
+    readJoint(c, joint, blind.swingTwist, blind.swingLimit);
+    if (c.number("damping", 0.0, 10.0, false, d))
+        blind.damping = static_cast<float>(d);
+    c.finish();
+    if (!c.ok())
+        return false;
+
+    const int mi = indexOfId(lib.materials, materialId);
+    if (mi < 0)
+        return c.fail("link_material", "names no material: '" + materialId + "'");
+    blind.linkMaterial = useMaterial(lib, scene, mi);
+    const int pi = indexOfId(lib.props, slatId);
+    if (pi < 0)
+        return c.fail("slat", "names no prop: '" + slatId + "'");
+    if (lib.props[static_cast<std::size_t>(pi)].prop.isStatic)
+        return c.fail("slat", "names a static prop; a hanging slat must move");
+    std::uint32_t propIndex = 0;
+    std::string why;
+    if (!useProp(lib, scene, pi, propIndex, why))
+        return c.fail("slat", why);
+    blind.slat = propIndex;
+    const Prop& slat = scene.props[propIndex];
+    // Each cord meets its slat on the slat's long axis, inside its length.
+    if (!(static_cast<double>(blind.cordInset) < static_cast<double>(slat.half.x)))
+        return c.fail("cord_inset", "reaches past the middle of the slat");
+    // A slat must clear the one below it at any tilt, or they could start in contact. Its half
+    // height at any tilt is at most its half thickness plus its half width.
+    const double reach = static_cast<double>(slat.half.y) + static_cast<double>(slat.half.z);
+    if (!(2.0 * reach < static_cast<double>(blind.pitch)))
+        return c.fail("pitch", "is less than the height of a slat turned on edge");
+    const double bottom = top[1] - static_cast<double>(blind.slats) * static_cast<double>(blind.pitch) - reach;
+    if (!(bottom > 0.0))
+        return c.fail("slats", "the blind hangs below the floor");
+    scene.blinds.push_back(blind);
     return true;
 }
 
@@ -608,6 +699,16 @@ bool resolveScene(const Entry& entry, const Library& lib, const AspectRegistry& 
             if (!readChain(chains->items[i], where + ".chains[" + std::to_string(i) + "]", lib, scene, error))
                 return false;
     }
+    if (const Value* blinds = r.get("blinds", false))
+    {
+        if (blinds->type != Value::Type::Array)
+            return r.fail("blinds", "must be an array");
+        if (blinds->items.size() > kMaxBlinds)
+            return r.fail("blinds", "holds more than 16 entries");
+        for (std::size_t i = 0; i < blinds->items.size(); ++i)
+            if (!readBlind(blinds->items[i], where + ".blinds[" + std::to_string(i) + "]", lib, scene, error))
+                return false;
+    }
     return r.finish();
 }
 
@@ -713,6 +814,28 @@ std::uint64_t Scene::hash() const
         h.value(c.swingTwist);
         h.value(c.swingLimit);
         h.value(c.damping);
+    }
+    // As chains: only a scene with blinds hashes them.
+    if (!blinds.empty())
+    {
+        h.value(std::uint8_t{0xB1});
+        h.value(static_cast<std::uint64_t>(blinds.size()));
+    }
+    for (const Blind& b : blinds)
+    {
+        h.value(b.top);
+        h.value(b.alongZ);
+        h.value(b.slat);
+        h.value(b.slats);
+        h.value(b.pitch);
+        h.value(b.tilt);
+        h.value(b.cordInset);
+        h.value(b.linkHalfWidth);
+        h.value(b.linkMass);
+        h.value(b.linkMaterial);
+        h.value(b.swingTwist);
+        h.value(b.swingLimit);
+        h.value(b.damping);
     }
     h.value(sourceX);
     h.value(sourceY);

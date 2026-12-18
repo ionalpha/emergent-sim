@@ -295,7 +295,7 @@ struct RigidBodiesSystem::Impl
             const JPH::BodyID body = createBody(world->objects[index], index, JPH::EMotionType::Dynamic, &params);
             if (body.IsInvalid())
                 return;
-            joinChain(chain, above, body, {chain.anchor.x, jointY, chain.anchor.z});
+            join(chain.swingTwist, chain.swingLimit, above, body, {chain.anchor.x, jointY, chain.anchor.z});
             above = body;
         }
         const scene::Prop& lamp = scene.props[chain.lamp];
@@ -310,13 +310,77 @@ struct RigidBodiesSystem::Impl
         const JPH::BodyID body = createBody(world->objects[index], index, JPH::EMotionType::Dynamic, &params);
         if (body.IsInvalid())
             return;
-        joinChain(chain, above, body, {chain.anchor.x, jointY, chain.anchor.z});
+        join(chain.swingTwist, chain.swingLimit, above, body, {chain.anchor.x, jointY, chain.anchor.z});
     }
 
-    void joinChain(const scene::Chain& chain, const JPH::BodyID& above, const JPH::BodyID& below, const Vec3& point)
+    // One slatted blind: for each slat top to bottom, its two cord links (the one at -along first),
+    // each joined at its top to the rail (the world) or to the slat above, then the slat, joined to
+    // the bottom of both links. Every body of the blind shares one collision group in which nothing
+    // collides, as in a chain.
+    void buildBlind(const scene::Blind& blind, const scene::Scene& scene)
     {
-        if (chain.swingTwist)
-            addSwingTwistJoint(above, below, point, {0.0f, -1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, chain.swingLimit);
+        const std::uint32_t count = 3 * blind.slats;
+        JPH::Ref<JPH::GroupFilterTable> filter = new JPH::GroupFilterTable(count);
+        for (std::uint32_t i = 0; i < count; ++i)
+            for (std::uint32_t j = i + 1; j < count; ++j)
+                filter->DisableCollision(i, j);
+        const scene::Material& linkMaterial = scene.materials[blind.linkMaterial];
+        const scene::Prop& slat = scene.props[blind.slat];
+        const Vec3 along = blind.alongZ ? Vec3{0.0f, 0.0f, 1.0f} : Vec3{1.0f, 0.0f, 0.0f};
+        // The slat's own x turned onto `along`, then tilted about it.
+        const JPH::Quat yaw = JPH::Quat::sRotation(JPH::Vec3::sAxisY(), blind.alongZ ? -JPH::JPH_PI * 0.5f : 0.0f);
+        const Quat slatRotation = fromJolt(JPH::Quat::sRotation(toJolt(along), blind.tilt) * yaw);
+        const Quat identity;
+        const Vec3 linkHalf{blind.linkHalfWidth, blind.pitch * 0.5f, blind.linkHalfWidth};
+        const float reach = slat.half.x - blind.cordInset;
+        const float sides[2] = {-reach, reach};
+        JPH::BodyID above[2]; // invalid: the rail, fixed to the world
+        std::uint32_t member = 0;
+        for (std::uint32_t i = 0; i < blind.slats; ++i)
+        {
+            const float topY = blind.top.y - blind.pitch * static_cast<float>(i);
+            const float slatY = topY - blind.pitch;
+            JPH::BodyID cord[2];
+            for (int s = 0; s < 2; ++s)
+            {
+                BodyParams params = paramsFor(linkMaterial, 0.0f, false);
+                params.mass = blind.linkMass;
+                params.damping = blind.damping;
+                params.group = JPH::CollisionGroup(filter, 0, member++);
+                const float x = blind.top.x + along.x * sides[s];
+                const float z = blind.top.z + along.z * sides[s];
+                const Vec3 centre{x, topY - blind.pitch * 0.5f, z};
+                world->objects.add(self, SIM_OBJECT_CHAIN_LINK, SIM_SHAPE_BOX, linkHalf, false, centre, identity, 0);
+                const std::size_t index = world->objects.size() - 1;
+                cord[s] = createBody(world->objects[index], index, JPH::EMotionType::Dynamic, &params);
+                if (cord[s].IsInvalid())
+                    return;
+                join(blind.swingTwist, blind.swingLimit, above[s], cord[s], {x, topY, z});
+            }
+            BodyParams params = paramsFor(scene.materials[slat.material], slat.convexRadius, slat.continuous);
+            params.damping = blind.damping;
+            params.group = JPH::CollisionGroup(filter, 0, member++);
+            const Vec3 centre{blind.top.x, slatY, blind.top.z};
+            world->objects.add(self, slat.kind, SIM_SHAPE_BOX, slat.half, false, centre, slatRotation, blind.slat + 1);
+            const std::size_t index = world->objects.size() - 1;
+            const JPH::BodyID body = createBody(world->objects[index], index, JPH::EMotionType::Dynamic, &params);
+            if (body.IsInvalid())
+                return;
+            for (int s = 0; s < 2; ++s)
+            {
+                const Vec3 point{blind.top.x + along.x * sides[s], slatY, blind.top.z + along.z * sides[s]};
+                join(blind.swingTwist, blind.swingLimit, cord[s], body, point);
+                above[s] = body;
+            }
+        }
+    }
+
+    // Joins a hanging body to the one above it (an invalid `above` is the world): a ball joint, or
+    // a swing-twist joint hanging straight down and limited to `swingLimit`.
+    void join(bool swingTwist, float swingLimit, const JPH::BodyID& above, const JPH::BodyID& below, const Vec3& point)
+    {
+        if (swingTwist)
+            addSwingTwistJoint(above, below, point, {0.0f, -1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, swingLimit);
         else
             addPointJoint(above, below, point);
     }
@@ -464,6 +528,12 @@ struct RigidBodiesSystem::Impl
         for (const scene::Chain& chain : scene.chains)
         {
             buildChain(chain, scene);
+            if (!world->fault.empty())
+                return false;
+        }
+        for (const scene::Blind& blind : scene.blinds)
+        {
+            buildBlind(blind, scene);
             if (!world->fault.empty())
                 return false;
         }

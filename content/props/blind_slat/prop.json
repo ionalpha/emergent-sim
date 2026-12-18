@@ -1,0 +1,14 @@
+{
+  "id": "blind_slat",
+  "name": "Blind slat",
+  "tags": ["window"],
+  "material": "pine",
+  "aspects": {
+    "body": {
+      "static": false,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.68, 0.0025, 0.025] } }],
+      "convex_radius": 0.002
+    }
+  }
+}

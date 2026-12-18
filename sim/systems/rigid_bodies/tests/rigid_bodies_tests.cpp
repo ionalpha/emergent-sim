@@ -54,7 +54,9 @@ TEST_CASE("loose bodies settle inside the room")
         CHECK(pos[2] > 0.0f);
         CHECK(pos[2] < depth);
     }
-    CHECK(dynamicBodies == 18); // towel, photograph, six crates, pan, eight chain links and the lamp
+    // Towel, photograph, six crates, pan, eight chain links and the lamp; then the blind's five slats
+    // and their ten cord links.
+    CHECK(dynamicBodies == 33);
 }
 
 TEST_CASE("the radiator sits on the heat source cell")
@@ -139,7 +141,8 @@ Chain findChain(const World& w)
     for (int32_t i = 0; i < sim_world_object_count(w.ptr); ++i)
     {
         const SimObjectInfo info = infoAt(w, i);
-        if (info.kind == SIM_OBJECT_CHAIN_LINK)
+        // The blind's cords are chain links too; they come after the lamp.
+        if (info.kind == SIM_OBJECT_CHAIN_LINK && c.lamp < 0)
             c.links.push_back(i);
         else if (std::string(sim_world_object_prop(w.ptr, i)) == "ceiling_lamp")
             c.lamp = i;
@@ -326,4 +329,138 @@ TEST_CASE("the chain's state is part of the hash: a swinging lamp and a still on
     sim_world_step(a.ptr);
     sim_world_step(b.ptr);
     CHECK(sim_world_system_hash(a.ptr, "rigid_bodies") != sim_world_system_hash(b.ptr, "rigid_bodies"));
+}
+
+namespace
+{
+// The shipped room's blind, read through the object table. As for the chain, the numbers repeat
+// room/scene.json on purpose.
+constexpr float kBlindTop[3] = {3.95f, 2.15f, 1.5f};
+constexpr float kPitch = 0.12f;
+constexpr float kCordReach = 0.48f; // slat half length 0.68 less cord_inset 0.2
+constexpr int kSlats = 5;
+
+struct Blind
+{
+    std::vector<int32_t> slats;    // top to bottom
+    std::vector<int32_t> cords[2]; // the -z cord's links, then the +z cord's, top to bottom
+};
+
+Blind findBlind(const World& w)
+{
+    Blind b;
+    for (int32_t i = 0; i < sim_world_object_count(w.ptr); ++i)
+        if (std::string(sim_world_object_prop(w.ptr, i)) == "blind_slat")
+            b.slats.push_back(i);
+    // Each slat comes straight after its two cord links.
+    for (int32_t slat : b.slats)
+    {
+        REQUIRE(infoAt(w, slat - 2).kind == SIM_OBJECT_CHAIN_LINK);
+        REQUIRE(infoAt(w, slat - 1).kind == SIM_OBJECT_CHAIN_LINK);
+        b.cords[0].push_back(slat - 2);
+        b.cords[1].push_back(slat - 1);
+    }
+    return b;
+}
+
+// The largest gap between the two ends of any joint in the blind: rail to the first links, each
+// link's bottom to its slat, each slat to the next links' tops.
+float largestBlindGap(const World& w, const Blind& b)
+{
+    float worst = 0.0f;
+    const float linkTop[3] = {0.0f, kPitch * 0.5f, 0.0f};
+    const float linkBottom[3] = {0.0f, -kPitch * 0.5f, 0.0f};
+    for (int s = 0; s < 2; ++s)
+    {
+        const float side = s == 0 ? -kCordReach : kCordReach;
+        const float cordOnSlat[3] = {side, 0.0f, 0.0f}; // a slat's long side is its own x
+        float above[3] = {kBlindTop[0], kBlindTop[1], kBlindTop[2] + side};
+        for (std::size_t i = 0; i < b.slats.size(); ++i)
+        {
+            float top[3], bottom[3], onSlat[3];
+            worldPoint(poseOf(w, b.cords[s][i]), linkTop, top);
+            worldPoint(poseOf(w, b.cords[s][i]), linkBottom, bottom);
+            worldPoint(poseOf(w, b.slats[i]), cordOnSlat, onSlat);
+            worst = std::fmax(worst, distance(above, top));
+            worst = std::fmax(worst, distance(bottom, onSlat));
+            above[0] = onSlat[0];
+            above[1] = onSlat[1];
+            above[2] = onSlat[2];
+        }
+    }
+    return worst;
+}
+
+// How far a slat's width leans out of level: the world height of its own +z unit vector.
+float slatLean(const World& w, int32_t slat)
+{
+    const Pose p = poseOf(w, slat);
+    Pose origin = p;
+    origin.p[0] = origin.p[1] = origin.p[2] = 0.0f;
+    const float across[3] = {0.0f, 0.0f, 1.0f};
+    float out[3];
+    worldPoint(origin, across, out);
+    return out[1];
+}
+} // namespace
+
+TEST_CASE("the room's blind hangs from its rail on two cords, each slat at its pitch and tilt")
+{
+    World w(simtest::roomDesc());
+    REQUIRE(w.ptr != nullptr);
+    const Blind b = findBlind(w);
+    REQUIRE(b.slats.size() == kSlats);
+    std::vector<float> lean;
+    for (int32_t slat : b.slats)
+        lean.push_back(slatLean(w, slat));
+    for (int i = 0; i < 300; ++i)
+        sim_world_step(w.ptr);
+    for (int i = 0; i < kSlats; ++i)
+    {
+        INFO("slat ", i);
+        const Pose p = poseOf(w, b.slats[static_cast<std::size_t>(i)]);
+        CHECK(p.p[0] == doctest::Approx(kBlindTop[0]).epsilon(0.002));
+        CHECK(p.p[2] == doctest::Approx(kBlindTop[2]).epsilon(0.002));
+        CHECK(p.p[1] == doctest::Approx(kBlindTop[1] - kPitch * static_cast<float>(i + 1)).epsilon(0.005));
+        // Hung tilted, and still tilted the same way once settled.
+        CHECK(std::fabs(lean[static_cast<std::size_t>(i)]) > 0.2f);
+        CHECK(slatLean(w, b.slats[static_cast<std::size_t>(i)]) ==
+              doctest::Approx(lean[static_cast<std::size_t>(i)]).epsilon(0.1));
+    }
+    CHECK(largestBlindGap(w, b) < 0.002f);
+}
+
+TEST_CASE("a shaken room swings the blind, the cords keep their length, and the slats settle")
+{
+    World w(simtest::roomDesc());
+    REQUIRE(w.ptr != nullptr);
+    const Blind b = findBlind(w);
+    REQUIRE(b.slats.size() == kSlats);
+    for (int i = 0; i < 120; ++i)
+        sim_world_step(w.ptr);
+    const int32_t bottom = b.slats.back();
+    const Pose before = poseOf(w, bottom);
+
+    REQUIRE(sim_world_input_shake(w.ptr, SIM_NO_OBJECT, 3.0f) == 1);
+    float widest = 0.0f;
+    float worstGap = 0.0f;
+    for (int i = 0; i < 600; ++i)
+    {
+        sim_world_step(w.ptr);
+        const Pose now = poseOf(w, bottom);
+        widest = std::fmax(widest, distance(now.p, before.p));
+        worstGap = std::fmax(worstGap, largestBlindGap(w, b));
+    }
+    INFO("widest swing ", widest, " m, worst joint gap ", worstGap, " m");
+    CHECK(widest > 0.02f);
+    CHECK(worstGap < 0.02f);
+
+    for (int i = 0; i < 3600; ++i)
+        sim_world_step(w.ptr);
+    const Pose settled = poseOf(w, bottom);
+    sim_world_step(w.ptr);
+    CHECK(distance(poseOf(w, bottom).p, settled.p) / SIM_STEP_SECONDS < 0.01f);
+    CHECK(std::fabs(settled.p[0] - before.p[0]) < 0.02f);
+    CHECK(std::fabs(settled.p[2] - before.p[2]) < 0.02f);
+    CHECK(largestBlindGap(w, b) < 0.002f);
 }

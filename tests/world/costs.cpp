@@ -242,6 +242,10 @@ struct Budget
 // commit this change was made from (heat, characters, rigid_bodies, heater and moisture), which is
 // the proof that behaviour is unchanged. The bare workloads carry no props and kept their world
 // hashes.
+//
+// The room's hashes moved again when the window blind became bodies: a placed wooden rail and five
+// slats hung on Jolt cords. heat and heater kept their hashes; rigid_bodies, characters and moisture
+// see the new objects.
 const Budget kBudgets[] = {
     {0, 0, "9cd6623dd2fae0dd",
      "heat=eb1f2f356f461827 characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd heater=cbf29ce484222325 "
@@ -249,9 +253,9 @@ const Budget kBudgets[] = {
     {0, 0, "03a70e7d53693bd6",
      "heat=5f15609a802159cc characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd heater=cbf29ce484222325 "
      "moisture=6913d5d4c7876efc"},
-    {4, 0, "fbe13cba2f6b34c7",
-     "heat=eb1f2f356f461827 characters=b023ee6e1a6c018b rigid_bodies=00a6bd244371ade8 heater=082f2207b4e88cc4 "
-     "moisture=a0d4887c3d7210dd"},
+    {4, 0, "69ca5ec21c3f7bf4",
+     "heat=eb1f2f356f461827 characters=5fc16d9304e9508b rigid_bodies=78e00a2cf08d042d heater=082f2207b4e88cc4 "
+     "moisture=ae0082412aaeddf0"},
     {4, 0, "1d6d882942b3eb16",
      "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 heater=cbf29ce484222325 "
      "moisture=2effe1226d883979"},
