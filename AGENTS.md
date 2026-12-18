@@ -179,6 +179,7 @@ When you add a rule, add a selftest for it in `tools/guards/test_check.py` that 
 
 - One change per pull request. A rename, a refactor and a feature are three.
 - The description follows the template: **What** the change does, **Why** (what was wrong or missing), and **How to verify** it, as commands a reviewer can run and what they should see. A reviewer should not need anything outside the repository to follow it.
+- A change to what the room shows or does includes pictures in the description: before and after stills, and a short GIF when something moves or toggles. Record them with the scripted capture (`hosts/godot/tools/capture.gd` for stills, `movie.gd` for a shot), so a rerun gives the same frames, and strip their metadata with `tools/media/`. They go on the `media` branch under `pr/<number>/`, never in `main`; `MEDIA.md` on that branch gives the URL form. If the change alters what the README's GIF shows, re-record `showcase/room.gif` on the `media` branch too.
 - Commit messages: a short imperative subject (`heat: conduct into objects`), then a body if the why is not obvious.
 - No generated-by or co-authored-by lines for tools.
 

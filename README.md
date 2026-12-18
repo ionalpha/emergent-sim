@@ -2,6 +2,8 @@
 
 **How much of reality can we simulate in one room?**
 
+![The room as it runs today: daylight through the window, crates on the floor, and the heat overlay switched on and off](https://media.githubusercontent.com/media/ionalpha/reality-sim/media/showcase/room.gif)
+
 Hang a wet towel over a radiator in winter. It dries, the air gets a little more humid and, if the window is cold enough, some of that water ends up on the glass. Wipe the window with the towel and you’ve got some of your water back.
 
 We’d like to be able to follow that water all the way round. Then we want to crack the window open and see how much of it we lose.

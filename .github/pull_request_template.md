@@ -6,6 +6,10 @@
 
 <!-- What was wrong or missing, and why this is the fix. -->
 
+## Pictures
+
+<!-- If this changes what the room shows or does: before and after stills, and a GIF when something moves or toggles, hosted on the media branch (see AGENTS.md). Otherwise delete this section. -->
+
 ## How to verify
 
 <!-- Commands a reviewer can run and what they should see. Name the tests you added. For a bug fix, say that the new test failed before the fix. -->
