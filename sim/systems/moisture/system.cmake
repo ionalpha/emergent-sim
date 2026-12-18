@@ -5,6 +5,6 @@ sim_system(
     READS heat_field
     CONSUMES contact_heat
     AFTER rigid_bodies heat
-    ASPECTS container
+    ASPECTS container aquarium
     SOURCES moisture.cpp aspects.cpp
-    TESTS tests/moisture_tests.cpp tests/boil_tests.cpp)
+    TESTS tests/moisture_tests.cpp tests/boil_tests.cpp tests/tank_tests.cpp)

@@ -2,7 +2,10 @@ extends Node3D
 
 const FanView = preload("res://look/fan.gd")
 @export var counter_offset := Vector3(-0.41, 0.45, 0.14)
-@export var flame_energy := 1.25
+@export var flame_energy := 1.05
+@export var flame_light_response := 8.0
+@export var flame_light_travel := 0.016
+@export var flame_light_flicker := 0.035
 @export var smoke_seconds := 2.6
 @export var rise_speed := 0.26
 @export var smoke_density := 0.52
@@ -99,6 +102,9 @@ func _build_candle() -> void:
     _light.omni_range = 1.35
     _light.light_volumetric_fog_energy = 2.2
     _light.shadow_enabled = true
+    _light.light_size = 0.009
+    _light.shadow_normal_bias = 0.6
+    _light.shadow_bias = 0.035
     add_child(_light)
 
 
@@ -147,9 +153,11 @@ func _process(delta: float) -> void:
     var wind := _room.air_velocity(to_global(_wick))
     var lean := wind.limit_length(0.55) * 0.088
     _fire.set_shader_parameter("lean", lean)
-    _light.position = _wick + Vector3.UP * 0.04 + wind.limit_length(0.55) * 0.042
+    # The bright core stays near the wick as the tip bends. Smooth only the light centroid.
+    var core := _wick + Vector3.UP * 0.04 + wind.limit_length(0.55) * flame_light_travel
+    _light.position = _light.position.lerp(core, 1.0 - exp(-flame_light_response * delta))
     var flicker := sin(12.3 * _clock) + 0.48 * sin(21.7 * _clock) + 0.22 * sin(37.0 * _clock)
-    _light.light_energy = flame_energy * (1.0 + 0.09 * flicker)
+    _light.light_energy = flame_energy * (1.0 + flame_light_flicker * flicker)
     _fire.set_shader_parameter("bend", 0.13 * flicker)
     for puff in _puffs:
         var age: float = puff.get_meta("age") + delta

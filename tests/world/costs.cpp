@@ -264,10 +264,11 @@ const Budget kBudgets[] = {
      "heat=5f15609a802159cc characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd "
      "power=cbf29ce484222325 heater=cbf29ce484222325 moisture=6913d5d4c7876efc "
      "air=cbf29ce484222325 particles=ee85fafd354b0935"},
-    {4, 0, "3b445e2a36e9a24f",
-     "heat=eb1f2f356f461827 characters=c82d54fe4a8d7051 rigid_bodies=a33cc9da6588956a "
-     "power=e82573b10ac9a7d4 heater=082f2207b4e88cc4 moisture=cdd855e2f6eb9d29 "
-     "air=cbf29ce484222325 particles=9fa8e21a0eacba74"},
+    // The aquarium and cabinet add two bodies, a reservoir and dust support surfaces.
+    {4, 0, "b2e93be8d1b0b18a",
+     "heat=eb1f2f356f461827 characters=01b8c0cecf7a081b rigid_bodies=8e60b6ad8994c1fd "
+     "power=e82573b10ac9a7d4 heater=082f2207b4e88cc4 moisture=ac50e98bdaad7b17 "
+     "air=cbf29ce484222325 particles=f7212fc2b15f7a76"},
     {4, 0, "34df8dc2bccf3cf6",
      "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 "
      "power=cbf29ce484222325 heater=cbf29ce484222325 moisture=2effe1226d883979 "

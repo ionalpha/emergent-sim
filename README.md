@@ -1,4 +1,4 @@
-![The room as it runs today: a pan steams on the hob, then a shake bounces the crates and swings the ceiling lamp](https://media.githubusercontent.com/media/ionalpha/reality-sim/media/showcase/room.gif)
+![The room as it runs today: a pan steams on the hob, then a shake bounces the crates and swings the ceiling lamp](https://media.githubusercontent.com/media/ionalpha/emergent-sim/media/showcase/room.gif)
 
 An interactive simulation that keeps getting deeper, starting with one cosy room. Submit a pull request to expand it.
 
@@ -11,6 +11,8 @@ The simulation runs them together, by rules you can read and change. It is a hea
 Aim at a nearby crate or the pan and **hold left mouse** to pick it up. Look around to move it. **Release left** to drop it. While holding left, **tap right** to toss it or **hold right** for up to one second and release right to throw harder. Releasing left first cancels the throw and drops the prop.
 
 In the default room you can walk around and shove the crates. Press **E** to switch on the hob and watch the pan boil, **F** to shake the room and set the lamp swinging, **R** near the counter to pull the desk fan's plug from the wall (and again to plug it back in), and **H** to see heat spreading from the radiator. Knock the fan off the counter and its cord yanks the plug out.
+
+Find the glass aquarium on the pine cabinet between the radiator and the kitchen counter. Stand close and press **L** to open the outlet. Watch the stream narrow as the water level falls, then press **L** again to close it. The gauge shows temperature, dissolved oxygen and pressure at the bottom of the tank.
 
 To try the water experiment after building, open `main.tscn` in Godot, select **Room** and set **Scene Path** to `res://content/water_room/bundle.json`. Run the scene. Get close to the window, press **X** to wipe the pane with the towel, then open the transfer inspector with **F1** to see where the water goes.
 

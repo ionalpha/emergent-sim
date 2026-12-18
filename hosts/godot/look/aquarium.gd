@@ -1,0 +1,109 @@
+extends Node3D
+
+@onready var room: SimRoom = $"../Room"
+var water: MeshInstance3D
+var stream: MeshInstance3D
+var pool: MeshInstance3D
+var dial: Label3D
+
+
+func solid(color: Color, roughness: float) -> StandardMaterial3D:
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = color
+    mat.roughness = roughness
+    return mat
+
+
+func box(size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
+    var item := MeshInstance3D.new()
+    var shape := BoxMesh.new()
+    shape.size = size
+    item.mesh = shape
+    item.position = at
+    item.material_override = mat
+    add_child(item)
+    return item
+
+
+func _ready() -> void:
+    var body := room.prop_node("aquarium")
+    if not body:
+        set_process(false)
+        return
+    body.hide()
+    global_transform = body.global_transform
+    var trim := solid(Color("263538"), 0.27)
+    var brass := solid(Color("ba9460"), 0.24)
+    var cabinet := room.prop_node("aquarium_cabinet")
+    if cabinet:
+        var center := to_local(cabinet.global_position)
+        var wood := solid(Color("82583d"), 0.43)
+        var inset := solid(Color("67442f"), 0.51)
+        # Keep the pine top exposed. Only the outside edges need a lip.
+        for side in [-1.0, 1.0]:
+            box(Vector3(0.01, 0.028, 0.38), center + Vector3(side * 0.385, 0.406, 0), wood)
+            box(Vector3(0.78, 0.028, 0.006), center + Vector3(0, 0.406, side * 0.193), wood)
+        box(Vector3(0.764, 0.061, 0.384), center + Vector3(0, -0.389, 0), trim)
+        for side in [-1.0, 1.0]:
+            var door := center + Vector3(side * 0.187, 0.018, 0.193)
+            box(Vector3(0.367, 0.723, 0.009), door, wood)
+            box(Vector3(0.307, 0.659, 0.004), door + Vector3(0, 0, 0.006), inset)
+            box(Vector3(0.009, 0.093, 0.016), door + Vector3(-side * 0.134, 0.231, 0.015), brass)
+    var glass := ShaderMaterial.new()
+    glass.shader = preload("res://look/aquarium.gdshader")
+    glass.set_shader_parameter("thickness", 0.12)
+    glass.set_shader_parameter("bend", 0.006)
+    glass.render_priority = 1
+    var liquid := glass.duplicate() as ShaderMaterial
+    liquid.set_shader_parameter("thickness", 0.72)
+    liquid.set_shader_parameter("bend", 0.032)
+    liquid.render_priority = 0
+    box(Vector3(0.48, 0.012, 0.25), Vector3(0, -0.134, 0), trim)
+    for sign_x in [-1.0, 1.0]:
+        box(Vector3(0.005, 0.27, 0.25), Vector3(sign_x * 0.2375, 0, 0), glass)
+        box(Vector3(0.009, 0.009, 0.25), Vector3(sign_x * 0.235, 0.135, 0), trim)
+        for sign_z in [-1.0, 1.0]:
+            box(Vector3(0.006, 0.27, 0.006), Vector3(sign_x * 0.237, 0, sign_z * 0.122), trim)
+        box(Vector3(0.47, 0.27, 0.005), Vector3(0, 0, sign_x * 0.1225), glass)
+        box(Vector3(0.48, 0.009, 0.009), Vector3(0, 0.135, sign_x * 0.12), trim)
+    for mark in 13:
+        box(Vector3(0.012 if mark % 5 else 0.023, 0.0016, 0.002),
+            Vector3(-0.205, -0.11 + mark * 0.02, 0.126), brass)
+    water = box(Vector3(0.469, 1, 0.239), Vector3.ZERO, liquid)
+    box(Vector3(0.028, 0.022, 0.038), Vector3(0.15, -0.038, 0.14), brass)
+    var drop := global_position.y - 0.038
+    stream = box(Vector3(0.006, drop, 0.006), Vector3(0.15, -0.038 - drop * 0.5, 0.158), liquid)
+    pool = MeshInstance3D.new()
+    pool.mesh = SphereMesh.new()
+    pool.position = Vector3(0.15, 0.002 - global_position.y, 0.158)
+    pool.material_override = liquid
+    add_child(pool)
+    box(Vector3(0.23, 0.035, 0.006), Vector3(-0.005, -0.109, 0.13), trim)
+    dial = Label3D.new()
+    dial.position = Vector3(-0.005, -0.109, 0.134)
+    dial.pixel_size = 0.00044
+    dial.font_size = 24
+    dial.modulate = Color("cdf9dc")
+    add_child(dial)
+
+
+func _process(_dt: float) -> void:
+    if not room.world_ok():
+        return
+    var height := room.measure("tank_um") / 1000000.0
+    water.visible = height > 0
+    water.scale.y = maxf(0.0001, height)
+    water.position.y = -0.128 + height * 0.5
+    var flow := room.measure("tank_leak_mg")
+    stream.visible = flow > 0
+    var width := clampf(sqrt(maxf(flow, 0.0) / 960.0), 0.05, 1.5)
+    stream.scale = Vector3(width, 1.0, width)
+    var radius := minf(0.47, sqrt(maxf(0, room.measure("tank_pool_mg")) / 16000000.0))
+    pool.position.z = 0.158 + radius * 0.70
+    pool.visible = radius > 0
+    pool.scale = Vector3(maxf(0.001, radius * 2), 0.003, maxf(0.001, radius * 1.5))
+    if height <= 0:
+        dial.text = "EMPTY"
+        return
+    dial.text = "%.1f C   O2 %.2f mg/L   %.2f kPa" % [room.measure("water_mc:aquarium") / 1000.0,
+        room.measure("tank_oxygen_ug_l") / 1000.0, room.measure("tank_pa") / 1000.0]

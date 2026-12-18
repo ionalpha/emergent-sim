@@ -1,6 +1,8 @@
 #include "world/system.hpp"
 #include "world/world.hpp"
 #include "spill.hpp"
+#include "aquarium.hpp"
+#include "scene/aspects.hpp"
 #include "store.hpp"
 #include "core/humid_tables.hpp"
 
@@ -56,6 +58,26 @@ class Moisture final : public System
 {
 public:
     std::optional<Spill> spill;
+    std::optional<Aquarium> tank;
+
+    bool configure(SystemContext& c)
+    {
+        constexpr auto id = scene::aspectId("aquarium");
+        const auto* list = c.scene ? c.scene->placementsWith(id) : nullptr;
+        if (!list || list->empty())
+            return true;
+        const auto i = list->front();
+        const auto& p = c.scene->props[c.scene->placements[i].prop];
+        std::size_t n{};
+        const auto* bytes = p.aspect(id, &n);
+        tank.emplace();
+        if (list->size() != 1 || !p.isStatic || i >= m_scene->props.size() ||
+            !m_scene->props[i].vesselCapacityMg || !scene::aspectCopy(bytes, n, tank->profile))
+            return false;
+        tank->index = i;
+        tank->oxygen = m_scene->props[i].waterMg * tank->profile.initial / 1000000;
+        return true;
+    }
 
     explicit Moisture(const Scene& scene) : m_scene(&scene)
     {
@@ -124,6 +146,8 @@ public:
     {
         if (spill)
             spill->hash(h);
+        if (tank)
+            tank->hash(h);
         h.value(m_air);
         h.value(m_airEnergy);
         h.value(m_grid);
@@ -249,7 +273,9 @@ public:
         for (auto& b : m_holders)
         {
             const auto& mat = material(b);
-            const Amount rate = b.vessel ? b.vesselRate : mat.rateMgPerStep;
+            // Spread sub-milligram surface exchange over whole ticks without rounding it away.
+            const bool idle = tank && b.index == tank->index && world.steps % tank->profile.interval != 0;
+            const Amount rate = idle ? 0 : (b.vessel ? b.vesselRate : mat.rateMgPerStep);
             const Amount room = b.vessel ? b.vesselCapacity : mat.capacityMg;
             const Amount limit = saturation(b.surfaceTemperature());
             b.request = 0;
@@ -310,6 +336,15 @@ public:
             else
                 m_trace.absorbed += delta;
         }
+        if (tank)
+        {
+            for (const auto& input : world.inputs.pending())
+                if (input.kind == InputKind::TankValve)
+                    tank->open = !tank->open;
+            for (auto& b : m_holders)
+                if (b.index == tank->index)
+                    tank->step(b);
+        }
         if (world.wipeActor != SIM_NO_OBJECT)
             wipe(world);
         if (m_scene->open)
@@ -341,6 +376,18 @@ public:
         for (const auto& b : m_holders)
         {
             const auto& id = m_scene->props[b.index].id;
+            if (tank && b.index == tank->index)
+            {
+                const Amount level = tank->level(b.water, b.vesselCapacity);
+                if (k == "tank_um") return level;
+                if (k == "tank_pa") return level * 981 / 100000;
+                if (k == "tank_oxygen_ug_l") return b.water ? tank->oxygen * 1000000 / b.water : 0;
+                if (k == "tank_leak_mg") return tank->lastLeak;
+                if (k == "tank_pool_mg") return tank->pool;
+                if (k == "tank_open") return tank->open;
+                total += tank->pool;
+                energy += tank->poolEnergy;
+            }
             if (k.starts_with("holder:") && k.substr(7) == id) return b.water;
             if (k.starts_with("evaporated_mg:") && k.substr(14) == id) return b.lastEvaporated;
             if (k.starts_with("boiling:") && k.substr(8) == id) return b.boiling ? 1 : 0;
@@ -428,9 +475,34 @@ private:
 
 std::unique_ptr<System> createSystem_moisture(SystemContext& context)
 {
-    return std::make_unique<Moisture>(*context.world.scene);
+    auto m = std::make_unique<Moisture>(*context.world.scene);
+    if (!m->configure(context))
+    {
+        context.world.fault = "aquarium needs one static container";
+        return nullptr;
+    }
+    return m;
 }
 } // namespace sim
+
+int sim_tank_toggle(SimWorld* world, SimObjectId actor)
+{
+    auto* m = sim::findSystem<sim::Moisture>(world);
+    if (!m || !m->tank || !world->state.fault.empty())
+        return 0;
+    auto& w = world->state;
+    if (actor != SIM_NO_OBJECT)
+    {
+        const auto* o = w.objects.find(actor);
+        if (!o || o->kind != SIM_OBJECT_CHARACTER || m->tank->index >= w.placedIndices.size())
+            return 0;
+        const auto& target = w.objects[w.placedIndices[m->tank->index]];
+        if (sim::length(o->position - target.position) > static_cast<float>(w.scene->reachMm) / 1000.0f)
+            return 0;
+    }
+    w.inputs.push({actor, sim::InputKind::TankValve});
+    return 1;
+}
 
 int sim_world_spill(SimWorld* world, SimObjectId actor, const SimSpillInput* input)
 {

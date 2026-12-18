@@ -1,6 +1,7 @@
 #include "sim_room.hpp"
 #include "sim/air.h"
 #include "sim/particles.h"
+#include "sim/moisture.h"
 #include "sim/rigid_bodies.h"
 
 #include "room_look.hpp"
@@ -304,8 +305,14 @@ PackedFloat32Array SimRoom::dust_instances(int budget) const
     return data;
 }
 
+bool SimRoom::toggle_tank(int actor)
+{
+    return sim_tank_toggle(m_world, static_cast<SimObjectId>(actor)) != 0;
+}
+
 void SimRoom::_bind_methods()
 {
+    ClassDB::bind_method(D_METHOD("toggle_tank", "actor"), &SimRoom::toggle_tank);
     ClassDB::bind_method(D_METHOD("dust_instances", "budget"), &SimRoom::dust_instances);
     ClassDB::bind_method(D_METHOD("set_status_label", "path"), &SimRoom::set_status_label);
     ClassDB::bind_method(D_METHOD("get_status_label"), &SimRoom::get_status_label);
@@ -406,6 +413,8 @@ void SimRoom::_ready()
         m_label = Object::cast_to<Label>(get_node_or_null(m_statusLabel));
     m_inspectorLayer = memnew(CanvasLayer);
     m_inspectorLayer->set_name("CausalityInspector");
+    // A continuous transfer can fill the whole trace before the player requests it with F1.
+    m_inspectorLayer->set_visible(false);
     m_inspector = memnew(Label);
     m_inspector->set_anchors_preset(Control::PRESET_TOP_RIGHT);
     m_inspector->set_offset(SIDE_LEFT, -520.0f);

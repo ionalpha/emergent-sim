@@ -1,4 +1,5 @@
 #include "scene/aspects.hpp"
+#include "aquarium.hpp"
 #include "scene/container_aspect.hpp"
 
 #include <cmath>
@@ -18,6 +19,25 @@ constexpr double kMaxLength = 1000.0;    // m
 //   capacity_g (0, 1e6] g; contents_g [0, capacity_g] g; evaporation_mg_per_step [0, 1e7] mg;
 //   opening {at [x, y, z] m within the prop's collision box; direction [x, y, z] non-zero}.
 // `body` is read first, so the collision box is known.
+bool readTank(AspectRead& in)
+{
+    scene::Reader r(in.block, in.where, in.error);
+    std::int64_t height{}, outlet{}, area{}, exchange{}, initial{}, interval{};
+    r.integer("height_mm", 1, 2000, height);
+    r.integer("outlet_mm", 1, 2000, outlet);
+    r.integer("area_mm2", 1, 1000, area);
+    r.integer("exchange_steps", 1, 1000000, exchange);
+    r.integer("evaporation_interval_steps", 1, 3600, interval);
+    r.integer("initial_ug_l", 0, 30000, initial);
+    if (outlet >= height)
+        r.fail("outlet_mm", "must be below rim");
+    if (!r.finish())
+        return false;
+    scene::putAspect(in.bytes, TankProfile{static_cast<int>(height), static_cast<int>(outlet),
+        static_cast<int>(area), static_cast<int>(exchange), static_cast<int>(initial), static_cast<int>(interval)});
+    return true;
+}
+
 bool readContainer(AspectRead& in)
 {
     scene::Reader c(in.block, in.where, in.error);
@@ -79,5 +99,9 @@ void registerAspects_moisture(scene::AspectRegistry& registry)
     container.name = "container";
     container.read = &readContainer;
     registry.add(container);
+    scene::AspectInfo tank;
+    tank.name = "aquarium";
+    tank.read = &readTank;
+    registry.add(tank);
 }
 } // namespace sim

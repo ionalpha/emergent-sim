@@ -1,0 +1,26 @@
+{
+  "id": "aquarium_cabinet",
+  "name": "Pine aquarium cabinet",
+  "tags": [
+    "furniture"
+  ],
+  "material": "pine",
+  "aspects": {
+    "body": {
+      "static": true,
+      "continuous": false,
+      "collision": [
+        {
+          "box": {
+            "half": [
+              0.38,
+              0.42,
+              0.19
+            ]
+          }
+        }
+      ],
+      "convex_radius": 0.01
+    }
+  }
+}

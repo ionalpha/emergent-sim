@@ -122,6 +122,7 @@ public:
     godot::String inspector_text() const;
     void toggle_inspector();
     bool world_ok() const;
+    bool toggle_tank(int actor);
     godot::PackedFloat32Array dust_instances(int budget) const;
     godot::String fault_text() const;
     godot::String scene_error() const { return m_sceneError; }
