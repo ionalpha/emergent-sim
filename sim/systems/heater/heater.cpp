@@ -161,8 +161,8 @@ extern "C" {
 
 int32_t sim_world_input_heater(SimWorld* world, SimObjectId actor, SimObjectId heater, int32_t on)
 {
-    auto* system = sim::findSystem<sim::HeaterSystem>(world);
-    if (!system || !world->state.fault.empty())
+    const auto* system = sim::findWritableSystem<sim::HeaterSystem>(world);
+    if (!system)
         return 0;
     if (on != 0 && on != 1)
         return 0;

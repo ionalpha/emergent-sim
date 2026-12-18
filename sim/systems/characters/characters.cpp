@@ -194,7 +194,7 @@ extern "C" {
 
 SimObjectId sim_world_add_character(SimWorld* world, const float feet[3])
 {
-    auto* chars = sim::findSystem<sim::CharactersSystem>(world);
+    auto* chars = sim::findWritableSystem<sim::CharactersSystem>(world);
     if (!chars || !feet)
         return SIM_NO_OBJECT;
     const sim::Vec3 at{feet[0], feet[1], feet[2]};
@@ -205,7 +205,7 @@ SimObjectId sim_world_add_character(SimWorld* world, const float feet[3])
 
 int32_t sim_world_input_character(SimWorld* world, SimObjectId character, const SimCharacterInput* input)
 {
-    auto* chars = sim::findSystem<sim::CharactersSystem>(world);
+    auto* chars = sim::findWritableSystem<sim::CharactersSystem>(world);
     if (!chars || !input || !chars->isCharacter(character))
         return 0;
     if (!std::isfinite(input->move_x) || !std::isfinite(input->move_z) || !std::isfinite(input->yaw))

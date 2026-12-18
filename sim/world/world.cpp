@@ -167,7 +167,7 @@ const char* sim_world_fault(const SimWorld* world)
 
 int sim_world_wipe(SimWorld* world, SimObjectId actor)
 {
-    if (!world || !world->state.fault.empty())
+    if (!sim_world_ok(world))
         return 0;
     const sim::Object* o = world->state.objects.find(actor);
     if (!o || o->kind != SIM_OBJECT_CHARACTER)
@@ -236,7 +236,7 @@ void sim_world_destroy(SimWorld* world)
 
 void sim_world_step(SimWorld* world)
 {
-    if (!world || !world->state.fault.empty())
+    if (!sim_world_ok(world))
         return;
     world->state.objects.rememberPoses();
     for (auto& s : world->systems)

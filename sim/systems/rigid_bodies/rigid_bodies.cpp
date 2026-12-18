@@ -1293,7 +1293,7 @@ std::unique_ptr<System> createSystem_rigid_bodies(SystemContext& context)
 
 extern "C" int32_t sim_world_input_shake(SimWorld* world, SimObjectId actor, float strength)
 {
-    if (!world || !sim::findSystem<sim::RigidBodiesSystem>(world))
+    if (!sim::findWritableSystem<sim::RigidBodiesSystem>(world))
         return 0;
     if (!std::isfinite(strength) || strength < 0.0f || strength > SIM_SHAKE_MAX_STRENGTH)
         return 0;
@@ -1326,8 +1326,8 @@ float RigidBodiesSystem::switchReach(int row) const
 
 extern "C" int32_t sim_world_input_drive(SimWorld* world, SimObjectId actor, SimObjectId body, int32_t on)
 {
-    const auto* system = world ? sim::findSystem<sim::RigidBodiesSystem>(world) : nullptr;
-    if (!system || !world->state.fault.empty() || (on != 0 && on != 1) || body >= sim::kMaxEncodableId)
+    const auto* system = sim::findWritableSystem<sim::RigidBodiesSystem>(world);
+    if (!system || (on != 0 && on != 1) || body >= sim::kMaxEncodableId)
         return 0;
     const int row = world->state.drives.find(body);
     if (row < 0)
