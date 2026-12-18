@@ -79,8 +79,7 @@ void PlayerView::_ready()
 
     m_camera = memnew(Camera3D);
     m_camera->set_name("Camera");
-    // Keep vertical framing across aspect ratios. 60.44 degrees gives 92 horizontally at 16:9.
-    m_camera->set_fov(60.44f);
+    m_camera->set_fov(75.0f);
     m_camera->set_near(0.05f);
     add_child(m_camera);
     m_camera->make_current();

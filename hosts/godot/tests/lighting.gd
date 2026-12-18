@@ -19,9 +19,9 @@ func run() -> void:
     var left := player.project_ray_normal(Vector2(0, size.y * 0.5))
     var right := player.project_ray_normal(Vector2(size.x, size.y * 0.5))
     var degrees := rad_to_deg(left.angle_to(right))
-    var failed := not (degrees >= 90.0 and degrees <= 95.0)
+    var failed := absf(degrees - 107.51) > 0.05
     if failed:
-        push_error("Expected 90 to 95 horizontal degrees at 16:9, got %.2f" % degrees)
+        push_error("Expected 107.51 horizontal degrees at 16:9, got %.2f" % degrees)
     var camera := Camera3D.new()
     root.add_child(camera)
     camera.make_current()

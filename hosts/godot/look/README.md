@@ -11,8 +11,8 @@ The sun's indirect energy affects bounce without increasing direct light on the 
 Keep ambient sky injection out of the fog. It produced a bright patch at the
 closed ceiling corner. Direct light and bounced light still illuminate the fog.
 
-The player and still captures use a 92 degree horizontal view at 16:9. Godot
-keeps the vertical angle at 60.44 degrees on other displays. Authored movie
+The player and still captures use a 107.5 degree horizontal view at 16:9. Godot
+keeps the vertical angle at 75 degrees on other displays. Authored movie
 shots keep their own lenses. Tune highlights with `tonemap_agx_white` for AgX.
 
 Screen-space indirect lighting made the plaster change brightness as the camera
