@@ -14,4 +14,9 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   by (fraction, object id) instead of collection order. The state hash is Jolt's `SaveState`,
   which includes velocities and the contact cache.
 - **Only system that links Jolt.** Nothing else includes a Jolt header.
+- **Multiplayer:** a `Shake` names its actor: a seat may send one for the character it controls,
+  and one with `SIM_NO_OBJECT` (a world event) comes from the host only. Body state
+  is simulated and never sent; the snapshot is the same Jolt `SaveState` bytes the hash covers,
+  restored with `RestoreState`. Bodies are created in the same order on every machine, so object
+  ids and Jolt body ids agree.
 - **C API:** `sim/rigid_bodies.h` (shake). Poses are read through the object functions in `sim/sim.h`.

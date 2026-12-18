@@ -22,7 +22,8 @@ Rules (AGENTS.md explains why each exists):
                   SOURCE.md beside it saying where it came from and under what license
   determinism     sim/ code avoids sources of run-to-run or machine-to-machine difference
   system-layout   every system has system.cmake, README.md and tests/, and no include/ dir;
-                  every generator has README.md and tests/
+                  every generator has README.md and tests/; a system's README.md has a
+                  **Multiplayer:** entry (docs/multiplayer.md says what it covers)
   deferred-work   no TODO/FIXME/XXX/HACK markers; open an issue instead
   whitespace      LF line ends, no tabs in code, no trailing spaces, final newline
 
@@ -79,6 +80,8 @@ CONTENT_ID = re.compile(r"[a-z][a-z0-9_]*")
 # Directories under sim/ that hold self-contained units (a system, a generator) which may include
 # their own files but never another unit's.
 UNIT_AREAS = {"systems", "gen"}
+# The README entry in which a system says how it behaves with several players (docs/multiplayer.md).
+MULTIPLAYER_ENTRY = re.compile(r"^- \*\*Multiplayer:\*\*\s*\S", re.M)
 
 
 class Checker:
@@ -132,6 +135,10 @@ class Checker:
             for required in ("system.cmake", "README.md"):
                 if not (d / required).is_file():
                     self.report(d, 0, "system-layout", f"system {name} has no {required}")
+            readme = d / "README.md"
+            if readme.is_file() and not MULTIPLAYER_ENTRY.search(readme.read_text("utf-8")):
+                self.report(readme, 0, "system-layout",
+                            f"system {name}'s README.md has no '- **Multiplayer:**' entry (see docs/multiplayer.md)")
             if not (d / "tests").is_dir():
                 self.report(d, 0, "system-layout", f"system {name} has no tests/ directory")
             if (d / "include").exists():

@@ -12,4 +12,8 @@ Heat diffusing through the room's air, cell by cell, from the radiator.
   `hosts/godot/tests/gpu_parity.tscn` checks the GPU and CPU give the same bytes.
 - **Invariant:** total heat changes by exactly the radiator's output each step. Diffusion moves
   heat and never creates or destroys it.
+- **Multiplayer:** no inputs; every temperature is simulated state, computed on every machine and
+  never sent. A joiner gets the grid from the snapshot. Peers may run the kernel on different
+  hardware (one on a GPU, one on the CPU), so the GPU and CPU must give the same bytes on every
+  vendor, which is why the kernel is integer fixed point.
 - **C API:** `sim/heat.h`.

@@ -13,4 +13,8 @@ Player bodies: upright capsules that walk, sprint, jump, stand on things and pus
   input sent; the capsule is symmetric about Y, so its rotation in the object table stays identity.
 - **Not here:** cameras. First person, third person and spectating are views in the host (`hosts/godot/`); the
   simulation never knows which one a player uses.
+- **Multiplayer:** each character is driven by the one seat that controls it; a `CharacterMove`
+  from any other seat is refused once seats exist. All state above is simulated and snapshotted.
+  The host may draw its own player's character ahead of the step from the same inputs, for
+  drawing only (see `docs/multiplayer.md`); the simulation never sees that prediction.
 - **C API:** `sim/characters.h`.

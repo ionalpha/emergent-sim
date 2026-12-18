@@ -14,5 +14,6 @@
 
 - [ ] `ctest` passes locally, GPU tests included if this touches a kernel or `sim/compute.h`
 - [ ] New simulation state is hashed (`hashState`) and covered by a determinism test
+- [ ] Anything a player or script can now do arrives as an input naming its actor, and the system's `**Multiplayer:**` entry says which seat may send it (`docs/multiplayer.md`)
 - [ ] Public API changes are documented in the header and in the system's README.md
 - [ ] No new dependency, or the reason is given above and it is pinned in `cmake/Versions.cmake`

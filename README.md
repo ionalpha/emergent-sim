@@ -28,6 +28,7 @@ Try the same room again with a warm pane of glass. If the towel dries and the wi
 - **Keep count.** Water and heat are never created or lost by accident. If water leaves through the window, we know how much. A towel you used on the glass is still damp when you pick it up again.
 - **Show the cause.** A dark patch spreads across the towel. The glass clouds over. A bead runs down the pane. Pause at any moment and inspect what moved between objects.
 - **Same input, same result.** The simulation is exactly repeatable on any machine. Record a session and anyone can replay it to the same outcome, which makes every surprise something we can study.
+- **Play together.** Several people can share the room, each on their own machine. Every machine runs the whole simulation and they exchange only what each player does, so the room can get deeper without the network getting busier. [docs/multiplayer.md](docs/multiplayer.md) has the model.
 - **Built to scale.** The world is a grid of chunks. One room is one chunk; more rooms are more chunks, and quiet chunks sleep. Depth in one room never means a rewrite later.
 - **Earn the next object.** Before we add a second room, we want to see what people do with this one.
 
@@ -60,6 +61,7 @@ hosts/                programs that run the simulation
   headless/           a console program with no engine at all
 tests/                tests of the world as a whole
 cmake/, tools/        build helpers, pinned versions, toolchain download, guards
+docs/                 design documents, starting with multiplayer.md
 ```
 
 Systems never include each other. They share through `world/`: rigid_bodies writes crate poses into the object table and answers raycasts; characters asks those raycasts where the walls are and never touches the physics library. Adding a system is adding a directory with a `system.cmake`; nothing else lists them.
@@ -94,6 +96,7 @@ ctest --preset windows              # simulation tests, guards, GPU parity, scri
 6. **The room.** Towel, radiator, window and photograph, with every interaction above.
 7. **Heat and moisture.** Diffusion, evaporation, condensation and absorption.
 8. **Make it visible.** Wet cloth darkens, glass fogs, beads run, paper stains.
+9. **Two players, one room.** A multiplayer proof of concept: inputs stamped by step and seat, snapshots for joining, hash checks between machines, then two players in the room over a real network.
 
 ### Stage 2: open the doors
 

@@ -21,13 +21,13 @@ GOOD = {
     "sim/core/vec3.hpp": "#include <cmath>\nfloat len(float x) { return std::sqrt(x); }\n",
     "sim/world/world.hpp": '#include "core/vec3.hpp"\n#include "sim/sim.h"\n',
     "sim/systems/heat/system.cmake": "sim_system(NAME heat PHASE 100 SOURCES heat.cpp TESTS tests/t.cpp)\n",
-    "sim/systems/heat/README.md": "# heat\n",
+    "sim/systems/heat/README.md": "# heat\n\n- **Multiplayer:** state only; no inputs.\n",
     "sim/systems/heat/heat.hpp": '#include "world/world.hpp"\n',
     "sim/systems/heat/heat.cpp": '#include "heat.hpp"\n#include <vector>\n',
     "sim/systems/heat/tests/t.cpp": '#include "sim/heat.h"\n#include "support/world.hpp"\n#include <doctest/doctest.h>\n',
     "sim/systems/rigid_bodies/system.cmake":
         "sim_system(NAME rigid_bodies PHASE 200 SOURCES a.cpp LINK Jolt TESTS tests/t.cpp)\n",
-    "sim/systems/rigid_bodies/README.md": "# rigid_bodies\n",
+    "sim/systems/rigid_bodies/README.md": "# rigid_bodies\n\n- **Multiplayer:** state only.\n",
     "sim/systems/rigid_bodies/a.cpp": "#include <Jolt/Jolt.h>\n",
     "sim/systems/rigid_bodies/tests/t.cpp": '#include "sim/sim.h"\n',
     "sim/scene/scene.hpp": '#include "core/vec3.hpp"\n#include "sim/sim.h"\n',
@@ -131,6 +131,11 @@ class GuardTests(unittest.TestCase):
         self.assertRule(self.run_tree({"sim/systems/heat/include/sim/heat.h": "\n"}), "system-layout",
                         "sim/systems/heat")
         self.assertRule(self.run_tree({"sim/include/sim/stray.h": "\n"}), "system-layout", "stray.h")
+
+    def test_system_readme_covers_multiplayer(self):
+        for text in ("# heat\n", "# heat\n\n- **Multiplayer:**\n", "# heat\n\nMultiplayer: later.\n"):
+            problems = self.run_tree({"sim/systems/heat/README.md": text})
+            self.assertRule(problems, "system-layout", "sim/systems/heat/README.md")
 
     def test_deferred_work(self):
         problems = self.run_tree({"hosts/headless/main.cpp": "// TODO: later\n"})
