@@ -355,6 +355,97 @@ void readContainer(const Value& value, const std::string& propId, Prop& prop, st
         prop.container = out;
 }
 
+// The `heater` block: watts, where they go, and optionally a switch and a temperature limit.
+void readHeater(const Value& value, const std::string& propId, Prop& prop, std::string& error)
+{
+    Reader h(value, "prop " + propId + ".heater", error);
+    Heater out;
+    double d = 0.0;
+    if (h.number("power_w", 0.0, 100000.0, true, d))
+        out.powerW = static_cast<float>(d);
+    std::string warms;
+    if (h.text("warms", warms))
+    {
+        if (warms == "air")
+            out.warms = Heater::Warms::Air;
+        else if (warms == "resting")
+            out.warms = Heater::Warms::Resting;
+        else
+            h.fail("warms", "must be air or resting");
+    }
+    if (const Value* v = h.get("max_c", false))
+        if (h.numberFrom("max_c", *v, -100.0, 1000.0, false, d))
+            out.maxC = static_cast<float>(d);
+    if (const Value* sw = h.get("switch", false))
+    {
+        Reader s(*sw, "prop " + propId + ".heater.switch", error);
+        if (s.number("reach_m", 0.0, 100.0, true, d))
+            out.reachM = static_cast<float>(d);
+        s.finish();
+        out.switched = true;
+    }
+    if (const Value* v = h.get("contact_m", false))
+    {
+        if (out.warms != Heater::Warms::Resting)
+            h.fail("contact_m", "applies to a heater that warms resting objects");
+        else if (h.numberFrom("contact_m", *v, 0.0, 1.0, true, d))
+            out.contactM = static_cast<float>(d);
+    }
+    else if (out.warms == Heater::Warms::Resting && h.ok())
+        h.fail("contact_m", "is missing");
+    h.finish();
+    if (!error.empty())
+        return;
+    if (!prop.isStatic)
+    {
+        error = "prop " + propId + ".heater: applies to static props only";
+        return;
+    }
+    prop.heater = out;
+}
+
+// The `light` block: how the host lights the prop. Nothing in the simulation reads it.
+void readLight(const Value& value, const std::string& propId, Prop& prop, std::string& error)
+{
+    Reader l(value, "prop " + propId + ".light", error);
+    Light out;
+    double rgb[3] = {0.0, 0.0, 0.0};
+    if (l.vec3("colour", 0.0, 1.0, false, rgb))
+    {
+        for (int i = 0; i < 3; ++i)
+            out.colour[i] = static_cast<float>(rgb[i]);
+    }
+    double d = 0.0;
+    if (l.number("energy", 0.0, 100.0, false, d))
+        out.energy = static_cast<float>(d);
+    if (l.number("range", 0.0, kMaxLength, true, d))
+        out.range = static_cast<float>(d);
+    if (const Value* v = l.get("offset", false))
+    {
+        if (v->type != Value::Type::Array || v->items.size() != 3)
+            l.fail("offset", "must be an array of three numbers");
+        else
+        {
+            double o[3] = {0.0, 0.0, 0.0};
+            bool good = true;
+            for (std::size_t i = 0; i < 3 && good; ++i)
+                good = l.numberFrom("offset[" + std::to_string(i) + "]", v->items[i], -kMaxLength, kMaxLength, false, o[i]);
+            if (good)
+                out.offset = {static_cast<float>(o[0]), static_cast<float>(o[1]), static_cast<float>(o[2])};
+        }
+    }
+    if (const Value* v = l.get("follows_temperature", false))
+    {
+        if (v->type != Value::Type::Bool)
+            l.fail("follows_temperature", "must be true or false");
+        else
+            out.followsTemperature = v->boolean;
+    }
+    l.finish();
+    if (error.empty())
+        prop.light = out;
+}
+
 bool readProp(const Entry& entry, RawProp& out, std::string& error)
 {
     Reader r(entry.value, "prop " + entry.id, error);
@@ -404,36 +495,12 @@ bool readProp(const Entry& entry, RawProp& out, std::string& error)
         if (r.ok() && out.prop.convexRadius > smallest)
             r.fail("convex_radius", "is larger than the smallest half extent of the box");
     }
-    if (const Value* heat = r.get("heat_source", false))
-    {
-        Reader h(*heat, "prop " + entry.id + ".heat_source", error);
-        if (h.number("degrees_per_step", 0.0, 100.0, true, d))
-            out.prop.heatSource = static_cast<float>(d);
-        h.finish();
-    }
     if (const Value* container = r.get("container", false))
         readContainer(*container, entry.id, out.prop, error);
-    if (const Value* hob = r.get("hob", false))
-    {
-        Reader h(*hob, "prop " + entry.id + ".hob", error);
-        Hob out2;
-        if (h.number("power_w", 0.0, 100000.0, true, d))
-            out2.powerW = static_cast<float>(d);
-        if (h.number("max_c", 0.0, 1000.0, true, d))
-            out2.maxC = static_cast<float>(d);
-        if (h.number("reach_m", 0.0, 100.0, true, d))
-            out2.reachM = static_cast<float>(d);
-        if (h.number("contact_m", 0.0, 1.0, true, d))
-            out2.contactM = static_cast<float>(d);
-        h.finish();
-        if (error.empty())
-        {
-            if (!out.prop.isStatic)
-                r.fail("hob", "applies to static props only");
-            else
-                out.prop.hob = out2;
-        }
-    }
+    if (const Value* heater = r.get("heater", false))
+        readHeater(*heater, entry.id, out.prop, error);
+    if (const Value* light = r.get("light", false))
+        readLight(*light, entry.id, out.prop, error);
     r.finish();
     return error.empty();
 }
@@ -729,21 +796,34 @@ bool resolveScene(const Entry& entry, const Library& lib, Scene& scene, std::str
         }
         placement.prop = propIndex;
         const Prop& prop = scene.props[propIndex];
-        if (prop.heatSource)
+        if (prop.heater)
         {
-            if (haveSource)
-                return r.fail(at, "a second heat source; the heat system takes one");
-            const double cell = static_cast<double>(scene.cellSize);
-            const double cx = pos[0] / cell;
-            const double cy = pos[1] / cell;
-            const double cz = pos[2] / cell;
-            if (!(cx >= 0.0 && cx < scene.cellsX && cy >= 0.0 && cy < scene.cellsY && cz >= 0.0 && cz < scene.cellsZ))
-                return r.fail(at + ".at", "a heat source must sit inside the grid");
-            scene.sourceX = static_cast<std::int32_t>(cx);
-            scene.sourceY = static_cast<std::int32_t>(cy);
-            scene.sourceZ = static_cast<std::int32_t>(cz);
-            scene.sourceAmount = toFixed(static_cast<double>(*prop.heatSource));
-            haveSource = true;
+            const Heater& heater = *prop.heater;
+            if (heater.warms == Heater::Warms::Air)
+            {
+                if (haveSource)
+                    return r.fail(at, "a second heater that warms the air; the heat system takes one");
+                const double cell = static_cast<double>(scene.cellSize);
+                const double cx = pos[0] / cell;
+                const double cy = pos[1] / cell;
+                const double cz = pos[2] / cell;
+                if (!(cx >= 0.0 && cx < scene.cellsX && cy >= 0.0 && cy < scene.cellsY && cz >= 0.0 && cz < scene.cellsZ))
+                    return r.fail(at + ".at", "a heater that warms the air must sit inside the grid");
+                // Watts into degrees per step in the cell that holds the centre: W * 1000 mJ/J / 60 steps/s,
+                // over the heat the cell holds per degree.
+                const double perDegreeMj = cell * cell * cell * SIM_AIR_HEAT_CAPACITY_MJ_PER_M3_K;
+                const double degrees = static_cast<double>(heater.powerW) * 1000.0 / 60.0 / perDegreeMj;
+                if (!(degrees <= 100.0))
+                    return r.fail(at + ".prop", "heater '" + prop.id + "' adds " + std::to_string(degrees) +
+                                                     " degrees per step to a cell this size; the most is 100");
+                scene.sourceX = static_cast<std::int32_t>(cx);
+                scene.sourceY = static_cast<std::int32_t>(cy);
+                scene.sourceZ = static_cast<std::int32_t>(cz);
+                scene.sourceAmount = toFixed(degrees);
+                scene.airHeater = static_cast<std::int32_t>(scene.heaters.size());
+                haveSource = true;
+            }
+            scene.heaters.push_back(static_cast<std::uint32_t>(scene.placements.size()));
         }
         scene.placements.push_back(placement);
     }
@@ -826,7 +906,6 @@ std::uint64_t Scene::hash() const
         h.value(p.continuous);
         h.value(p.half);
         h.value(p.convexRadius);
-        hashOptional(h, p.heatSource);
         h.value(static_cast<std::uint8_t>(p.container.has_value() ? 1 : 0));
         if (p.container)
         {
@@ -835,14 +914,16 @@ std::uint64_t Scene::hash() const
             h.value(p.container->openingAt);
             h.value(p.container->openingDir);
         }
-        // Written only for a hob, so scenes without one keep the hash they had before hobs existed.
-        if (p.hob)
+        // The light block is for the host and is not hashed.
+        h.value(static_cast<std::uint8_t>(p.heater.has_value() ? 1 : 0));
+        if (p.heater)
         {
-            h.value(std::uint8_t{0xB0});
-            h.value(p.hob->powerW);
-            h.value(p.hob->maxC);
-            h.value(p.hob->reachM);
-            h.value(p.hob->contactM);
+            h.value(static_cast<std::uint8_t>(p.heater->warms));
+            h.value(p.heater->powerW);
+            hashOptional(h, p.heater->maxC);
+            h.value(p.heater->switched);
+            h.value(p.heater->reachM);
+            h.value(p.heater->contactM);
         }
     }
     h.value(static_cast<std::uint64_t>(placements.size()));

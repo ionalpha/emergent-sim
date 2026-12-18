@@ -11,7 +11,9 @@
 #include <godot_cpp/classes/json.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/plane_mesh.hpp>
+#include <godot_cpp/classes/sphere_mesh.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -60,9 +62,45 @@ String hex64(uint64_t v)
     return String::num_uint64(v, 16).lpad(16, "0");
 }
 
+// The `light` block of a prop.json, if it has one. The simulation has already validated the file
+// when it loads the scene; this only reads the numbers the host draws with, and skips what is not
+// well formed.
+void readLight(const PackedByteArray& bytes, std::map<std::string, SimRoomLight>& lights)
+{
+    const Variant parsed = JSON::parse_string(bytes.get_string_from_utf8());
+    if (parsed.get_type() != Variant::DICTIONARY)
+        return;
+    const Dictionary prop = parsed;
+    if (!prop.has("id") || !prop.has("light") || prop["light"].get_type() != Variant::DICTIONARY)
+        return;
+    const Dictionary block = prop["light"];
+    const auto vec3 = [](const Variant& v, Vector3& out) {
+        if (v.get_type() != Variant::ARRAY)
+            return false;
+        const Array a = v;
+        if (a.size() != 3)
+            return false;
+        out = Vector3(static_cast<float>(double(a[0])), static_cast<float>(double(a[1])),
+                      static_cast<float>(double(a[2])));
+        return true;
+    };
+    Vector3 colour;
+    if (!vec3(block.get("colour", Variant()), colour))
+        return;
+    SimRoomLight light;
+    light.colour = Color(colour.x, colour.y, colour.z);
+    light.energy = static_cast<float>(double(block.get("energy", 0.0)));
+    light.range = static_cast<float>(double(block.get("range", 1.0)));
+    vec3(block.get("offset", Variant()), light.offset);
+    light.followsTemperature = bool(block.get("follows_temperature", false));
+    lights[String(prop["id"]).utf8().get_data()] = light;
+}
+
 // Every scene.json, prop.json and material.json under `dir`, read into `files` (path order).
-// The simulation never opens a file; this host reads them and hands over the bytes.
-void collectContent(const String& dir, std::vector<PackedByteArray>& bytes, std::vector<int32_t>& kinds)
+// The simulation never opens a file; this host reads them and hands over the bytes. The lights
+// the props ask for are collected on the way.
+void collectContent(const String& dir, std::vector<PackedByteArray>& bytes, std::vector<int32_t>& kinds,
+                    std::map<std::string, SimRoomLight>& lights)
 {
     PackedStringArray names = DirAccess::get_files_at(dir);
     names.sort();
@@ -79,21 +117,23 @@ void collectContent(const String& dir, std::vector<PackedByteArray>& bytes, std:
             continue;
         bytes.push_back(FileAccess::get_file_as_bytes(dir.path_join(name)));
         kinds.push_back(kind);
+        if (kind == SIM_CONTENT_PROP)
+            readLight(bytes.back(), lights);
     }
     PackedStringArray folders = DirAccess::get_directories_at(dir);
     folders.sort();
     for (const String& folder : folders)
-        collectContent(dir.path_join(folder), bytes, kinds);
+        collectContent(dir.path_join(folder), bytes, kinds, lights);
 }
 
 // Loads the scene `sceneId` from the content/ folder of the checkout. The caller creates the world
 // from it, then destroys it with sim_scene_destroy.
-SimScene* loadScene(const String& sceneId, String& error)
+SimScene* loadScene(const String& sceneId, String& error, std::map<std::string, SimRoomLight>& lights)
 {
     const String dir = ProjectSettings::get_singleton()->globalize_path("res://").path_join("../../content");
     std::vector<PackedByteArray> bytes;
     std::vector<int32_t> kinds;
-    collectContent(dir, bytes, kinds);
+    collectContent(dir, bytes, kinds, lights);
     std::vector<SimContentFile> files;
     for (size_t i = 0; i < bytes.size(); ++i)
         files.push_back({kinds[i], reinterpret_cast<const char*>(bytes[i].ptr()), static_cast<size_t>(bytes[i].size())});
@@ -117,9 +157,10 @@ Ref<StandardMaterial3D> material(const Color& c, float roughness)
 }
 
 // A mesh node for one sim object. A character gets a capsule with a visor, so which way it faces
-// reads from any angle.
+// reads from any angle. A prop with a `light` block gets that light and a small glowing bulb as
+// children, so both move with the body; the light is returned in `lightOut`.
 Node3D* makeObjectNode(const SimObjectInfo& info, const String& propId, const Vector3& position,
-                       const Vector3& roomSize)
+                       const Vector3& roomSize, const SimRoomLight* lightSpec, OmniLight3D** lightOut)
 {
     if (info.kind == SIM_OBJECT_ROOM)
     {
@@ -156,10 +197,43 @@ Node3D* makeObjectNode(const SimObjectInfo& info, const String& propId, const Ve
         body->set_mesh(mesh);
     }
     look::styleMesh(body, info, propId);
-    // The lamp's light sits inside its shade; a shadow caster there would put the whole room in shadow.
-    if (info.kind == SIM_OBJECT_LAMP)
-        body->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
     root->add_child(body);
+    if (lightSpec)
+    {
+        // The light sits inside or under the prop's own mesh; a shadow caster there would put the
+        // whole room in shadow.
+        body->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+        auto* light = memnew(OmniLight3D);
+        light->set_name("Light");
+        light->set_position(lightSpec->offset);
+        light->set_color(lightSpec->colour);
+        light->set_param(Light3D::PARAM_ENERGY, lightSpec->energy);
+        light->set_param(Light3D::PARAM_RANGE, lightSpec->range);
+        light->set_shadow(true);
+        root->add_child(light);
+
+        Ref<SphereMesh> bulbMesh;
+        bulbMesh.instantiate();
+        bulbMesh->set_radius(0.05f);
+        bulbMesh->set_height(0.1f);
+        Ref<StandardMaterial3D> bulbMaterial;
+        bulbMaterial.instantiate();
+        bulbMaterial->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
+        bulbMaterial->set_albedo(lightSpec->colour);
+        bulbMaterial->set_feature(BaseMaterial3D::FEATURE_EMISSION, true);
+        bulbMaterial->set_emission(lightSpec->colour);
+        bulbMaterial->set_emission_energy_multiplier(8.0f);
+        auto* bulb = memnew(MeshInstance3D);
+        bulb->set_name("Bulb");
+        bulb->set_mesh(bulbMesh);
+        bulb->set_material_override(bulbMaterial);
+        bulb->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+        bulb->set_gi_mode(GeometryInstance3D::GI_MODE_DISABLED);
+        bulb->set_position(lightSpec->offset);
+        root->add_child(bulb);
+        if (lightOut)
+            *lightOut = light;
+    }
     return root;
 }
 } // namespace
@@ -173,8 +247,8 @@ void SimRoom::_bind_methods()
 {
     ClassDB::bind_method(D_METHOD("set_status_label", "path"), &SimRoom::set_status_label);
     ClassDB::bind_method(D_METHOD("get_status_label"), &SimRoom::get_status_label);
-    ClassDB::bind_method(D_METHOD("set_lamp_light", "path"), &SimRoom::set_lamp_light);
-    ClassDB::bind_method(D_METHOD("get_lamp_light"), &SimRoom::get_lamp_light);
+    ClassDB::bind_method(D_METHOD("set_scene_id", "id"), &SimRoom::set_scene_id);
+    ClassDB::bind_method(D_METHOD("get_scene_id"), &SimRoom::get_scene_id);
     ClassDB::bind_method(D_METHOD("set_gpu_check", "on"), &SimRoom::set_gpu_check);
     ClassDB::bind_method(D_METHOD("get_gpu_check"), &SimRoom::get_gpu_check);
     ClassDB::bind_method(D_METHOD("set_test_steps", "steps"), &SimRoom::set_test_steps);
@@ -204,8 +278,7 @@ void SimRoom::_bind_methods()
 
     ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "status_label", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "Label"),
                  "set_status_label", "get_status_label");
-    ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "lamp_light", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "Node3D"),
-                 "set_lamp_light", "get_lamp_light");
+    ADD_PROPERTY(PropertyInfo(Variant::STRING, "scene_id"), "set_scene_id", "get_scene_id");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "gpu_check"), "set_gpu_check", "get_gpu_check");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "test_steps"), "set_test_steps", "get_test_steps");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "scene_path", PROPERTY_HINT_FILE, "*.json"), "set_scene_path",
@@ -280,16 +353,21 @@ void SimRoom::_exit_tree()
     shutdown();
 }
 
-// Loads the room from the scene file the build copied beside the project. If the file is missing or
-// the library refuses it, the built-in room runs instead and the reason shows in the label, so a
-// packaging mistake is visible instead of silently changing the room.
+// Loads the scene from content/ by id: `-- --scene <id>` on the command line, else the scene_id
+// property ("room" by default). A bundle named by scene_path wins over both. If the library
+// refuses the scene, no world is made and the reason is logged, so a mistake in the content is
+// visible instead of silently running another scene.
 bool SimRoom::createWorld()
 {
     if (m_scenePath.is_empty())
     {
-        // The default room is the file-based scene "room" from content/.
+        String id = m_sceneId;
+        const PackedStringArray args = OS::get_singleton()->get_cmdline_user_args();
+        for (int64_t i = 0; i + 1 < args.size(); ++i)
+            if (args[i] == "--scene")
+                id = args[i + 1];
         String error;
-        SimScene* scene = loadScene("room", error);
+        SimScene* scene = loadScene(id, error, m_lightSpecs);
         if (!scene)
             m_sceneError = error;
         else
@@ -298,7 +376,7 @@ bool SimRoom::createWorld()
             m_world = sim_world_create(&desc);
             sim_scene_destroy(scene);
             if (!m_world)
-                m_sceneError = "sim_world_create refused the room";
+                m_sceneError = "sim_world_create refused the scene '" + id + "'";
         }
     }
     else
@@ -696,7 +774,13 @@ void SimRoom::syncObjects()
         float rot[4];
         sim_world_object_pose(m_world, i, pos, rot);
         const char* prop = sim_world_object_prop(m_world, i);
-        Node3D* node = makeObjectNode(info, prop ? String::utf8(prop) : String(), Vector3(pos[0], pos[1], pos[2]), roomSize);
+        const auto spec = prop ? m_lightSpecs.find(prop) : m_lightSpecs.end();
+        OmniLight3D* light = nullptr;
+        Node3D* node = makeObjectNode(info, prop ? String::utf8(prop) : String(), Vector3(pos[0], pos[1], pos[2]), roomSize,
+                                      spec != m_lightSpecs.end() ? &spec->second : nullptr, &light);
+        if (light)
+            m_lit.push_back({light, String("temperature_mc:") + String::utf8(prop), spec->second.energy,
+                             spec->second.followsTemperature});
         add_child(node);
         m_objects.push_back(node);
         m_objectIds.push_back(info.id);
@@ -713,11 +797,31 @@ void SimRoom::syncObjects()
         if (sim_world_character_state(m_world, m_objectIds[static_cast<size_t>(i)], &cs) == 1)
             basis = Basis(Vector3(0, 1, 0), cs.yaw);
         m_objects[static_cast<size_t>(i)]->set_transform(Transform3D(basis, Vector3(p[0], p[1], p[2])));
-        // The room's light hangs in the lamp: it follows the simulated body every frame.
-        SimObjectInfo info{};
-        if (!m_lampLight.is_empty() && sim_world_object_info(m_world, i, &info) == 1 && info.kind == SIM_OBJECT_LAMP)
-            if (auto* light = Object::cast_to<Node3D>(get_node_or_null(m_lampLight)))
-                light->set_global_position(m_objects[static_cast<size_t>(i)]->get_global_position());
+    }
+    updateLights();
+}
+
+// A light is a child of its object's node, so it already follows the body. A light that follows
+// temperature is as bright as its prop is warm: nothing at the air's temperature, full at kLightRiseC
+// above it. A prop the simulation reports no temperature for keeps its full energy.
+void SimRoom::updateLights()
+{
+    if (m_lit.empty())
+        return;
+    constexpr float kLightRiseC = 50.0f;
+    const int64_t air = sim_world_measure(m_world, "air_mc");
+    for (const LitObject& lit : m_lit)
+    {
+        if (!lit.followsTemperature)
+            continue;
+        const int64_t t = sim_world_measure(m_world, lit.temperatureKey.utf8().get_data());
+        if (t == INT64_MIN || air == INT64_MIN)
+        {
+            lit.light->set_param(Light3D::PARAM_ENERGY, lit.energy);
+            continue;
+        }
+        const float rise = static_cast<float>(t - air) / 1000.0f;
+        lit.light->set_param(Light3D::PARAM_ENERGY, lit.energy * std::clamp(rise / kLightRiseC, 0.0f, 1.0f));
     }
 }
 

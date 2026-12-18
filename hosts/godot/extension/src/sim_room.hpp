@@ -13,12 +13,27 @@
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/node3d.hpp>
+#include <godot_cpp/classes/omni_light3d.hpp>
+#include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/node_path.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/vector3.hpp>
 
+#include <map>
 #include <memory>
+#include <string>
 #include <vector>
+
+// A prop's `light` block (content/props/README.md). Only the host reads it.
+struct SimRoomLight
+{
+    godot::Color colour;
+    float energy = 0.0f;
+    float range = 1.0f;
+    godot::Vector3 offset;
+    bool followsTemperature = false;
+};
 
 // The room. Owns a SimWorld and steps it once per physics tick, mirrors every object in the world
 // as a mesh (whichever system moves it), and shows one horizontal slice of the heat field. With
@@ -45,9 +60,10 @@ public:
 
     void set_status_label(const godot::NodePath& path) { m_statusLabel = path; }
     godot::NodePath get_status_label() const { return m_statusLabel; }
-    // The light that follows the scene's hanging lamp. Empty: no light is moved.
-    void set_lamp_light(const godot::NodePath& path) { m_lampLight = path; }
-    godot::NodePath get_lamp_light() const { return m_lampLight; }
+    // The id of the file scene (content/scenes/<id>/scene.json) to run. `-- --scene <id>` on the
+    // command line overrides it. Ignored when scene_path names a bundle.
+    void set_scene_id(const godot::String& id) { m_sceneId = id; }
+    godot::String get_scene_id() const { return m_sceneId; }
     void set_gpu_check(bool on) { m_gpuCheck = on; }
     bool get_gpu_check() const { return m_gpuCheck; }
     void set_test_steps(int steps) { m_testSteps = steps; }
@@ -100,6 +116,7 @@ private:
     void buildHeatSlice();
     void stepOnce();
     void syncObjects();
+    void updateLights();
     void updateHeatSlice();
     void updateLabel();
     void runTest();
@@ -109,7 +126,18 @@ private:
     void shutdown();
 
     godot::NodePath m_statusLabel;
-    godot::NodePath m_lampLight;
+    godot::String m_sceneId = "room";
+    // Lights by prop id, read from the prop files beside the scene. A light is made for every
+    // object whose prop has an entry, and moves with the object.
+    std::map<std::string, SimRoomLight> m_lightSpecs;
+    struct LitObject
+    {
+        godot::OmniLight3D* light = nullptr;
+        godot::String temperatureKey; // sim_world_measure key for the prop's temperature
+        float energy = 0.0f;
+        bool followsTemperature = false;
+    };
+    std::vector<LitObject> m_lit;
     bool m_gpuCheck = true;
     int m_testSteps = 0;
 

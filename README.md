@@ -60,6 +60,14 @@ Open `hosts/godot` in Godot 4.8 or launch the room directly on Windows.
 
 `--play` brings the window to the front. Without it, as in the tests and scripted runs, the window opens off screen and never takes focus, so automated runs don't interrupt whoever is at the machine. Running from the Godot editor counts as play.
 
+The room is the scene `room` (`content/scenes/room/scene.json`). To start any other scene in `content/scenes/`, give its id. A scene needs nothing else: its props, lights and heaters come from content files.
+
+```sh
+.deps/godot-4.8-stable/Godot_v4.8-stable_win64.exe --path hosts/godot -- --play --scene <id>
+```
+
+The same choice is the `scene_id` property of the `SimRoom` node (default `room`); `-- --scene` overrides it. The headless host takes the same id: `sim_headless --steps 600 --scene <id>`, with `--content DIR` to read another content folder.
+
 Click to capture the mouse and press Esc to release it. Use WASD to move, the mouse to look, Space to jump and Shift to sprint. Press V to switch between first and third person, G to leave your body and return, or F to shake the room. H shows or hides the heat overlay (hidden at start).
 
 ### Run the wipe experiment without graphics

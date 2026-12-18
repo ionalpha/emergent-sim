@@ -41,7 +41,7 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | `shell.convex_radius` | m | 0 to 10, and no more than the smallest half extent of a shell box | yes, if `shell` is given |
 | `place` | | at most 4096 entries | yes (may be empty) |
 | `place[].prop` | | the id of a prop | yes |
-| `place[].at` | m, world position of the prop's centre | each from -1000 to 1000. A prop with a `heat_source` must be inside the grid; its cell becomes the heat source. | yes |
+| `place[].at` | m, world position of the prop's centre | each from -1000 to 1000. A prop with an air `heater` must be inside the grid; its cell becomes the heat source (at most one such prop per scene). | yes |
 | `place[].rotation.axis` | direction, normalised when read | three numbers from -1000 to 1000, not all zero | yes, if `rotation` is given |
 | `place[].rotation.radians` | radians about `axis` | -64 to 64 | yes, if `rotation` is given |
 

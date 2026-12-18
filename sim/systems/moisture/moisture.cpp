@@ -104,7 +104,7 @@ public:
         m_boundary += supplied;
         m_grid = grid;
 
-        // Heat handed over by contact (a hob under a pan). It comes from outside this system's
+        // Heat handed over by contact (a heater under a pan). It comes from outside this system's
         // bodies, so it is booked as boundary input like the grid's. The giver never warms a body
         // past its own limit, so a body hotter than that limit takes nothing.
         for (const ContactHeat& c : world.contactHeat.pending())

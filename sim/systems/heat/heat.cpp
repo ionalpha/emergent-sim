@@ -3,6 +3,8 @@
 #include "world/kernel_cpu.hpp"
 #include "world/world.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <new>
 #include <utility>
@@ -34,8 +36,7 @@ std::int64_t heatFloorDiv(std::int64_t a, std::int64_t b)
 
 namespace
 {
-// Air: 1.2 kg/m^3 at 1005 J/kg/K is 1206 J per m^3 per K, which is 1,206,000 mJ.
-constexpr double kAirMjPerCubicMetreKelvin = 1206000.0;
+constexpr double kAirMjPerCubicMetreKelvin = SIM_AIR_HEAT_CAPACITY_MJ_PER_M3_K;
 
 // The padded cells of all chunks together may not pass this, so a description cannot ask for
 // gigabytes. 2^25 cells is 128 MiB per buffer.
@@ -70,7 +71,8 @@ void runKernel(const SimHeatParams& params, const std::vector<std::int32_t>& cur
 }
 } // namespace
 
-std::unique_ptr<HeatSystem> HeatSystem::create(const SimWorldDesc& desc, WorldState* world)
+std::unique_ptr<HeatSystem> HeatSystem::create(const SimWorldDesc& desc, WorldState* world,
+                                                   const AirHeaterControl& control)
 {
     if (!validRule(desc.conductivity, desc.divisor))
         return nullptr;
@@ -92,6 +94,7 @@ std::unique_ptr<HeatSystem> HeatSystem::create(const SimWorldDesc& desc, WorldSt
 
     std::unique_ptr<HeatSystem> s(new HeatSystem);
     s->m_world = world;
+    s->m_control = control;
     s->m_grid = grid;
     s->m_capacityMj = static_cast<std::int64_t>(capacity + 0.5);
     s->m_params.size_x = grid.x;
@@ -113,7 +116,25 @@ void HeatSystem::step(WorldState& world)
     m_world = &world;
     if (!world.fault.empty())
         return;
-    runKernel(m_params, m_current, m_next);
+    // The scene's heater may be switched off or held at a limit. The kernel adds `source_amount`
+    // to the source cell, so a copy with the amount this step is allowed to add runs instead of
+    // the stored parameters; the stored ones (and their hash) never change.
+    SimHeatParams params = m_params;
+    if (params.source_index >= 0)
+    {
+        std::int64_t amount = params.source_amount;
+        if (m_control.unit >= 0 && static_cast<std::size_t>(m_control.unit) < world.heaterOn.size() &&
+            !world.heaterOn[static_cast<std::size_t>(m_control.unit)])
+            amount = 0;
+        if (m_control.limited)
+        {
+            const std::int64_t room = static_cast<std::int64_t>(m_control.limitFixed) -
+                                      m_current[static_cast<std::size_t>(params.source_index)];
+            amount = std::min<std::int64_t>(amount, std::max<std::int64_t>(0, room));
+        }
+        params.source_amount = static_cast<std::int32_t>(amount);
+    }
+    runKernel(params, m_current, m_next);
 
     // Every input was inside the limit, so the kernel did not wrap. Check the result before
     // committing it: a faulted step leaves the field exactly as it was.
@@ -131,8 +152,8 @@ void HeatSystem::step(WorldState& world)
         sum += m_next[i];
     }
     std::swap(m_current, m_next);
-    if (m_params.source_index >= 0)
-        m_sourceFixed += m_params.source_amount;
+    if (params.source_index >= 0)
+        m_sourceFixed += params.source_amount;
     world.airTemperatureFixed = m_current.empty()
         ? 0
         : static_cast<std::int32_t>(heatFloorDiv(sum, static_cast<std::int64_t>(m_current.size())));
@@ -423,7 +444,22 @@ SimHeatParams HeatChunks::continuousParams() const
 
 std::unique_ptr<System> createSystem_heat(SystemContext& context)
 {
-    return HeatSystem::create(context.desc, &context.world);
+    AirHeaterControl control;
+    if (context.scene && context.scene->airHeater >= 0)
+    {
+        const auto unit = static_cast<std::size_t>(context.scene->airHeater);
+        const auto& placement = context.scene->placements[context.scene->heaters[unit]];
+        const scene::Heater& heater = *context.scene->props[placement.prop].heater;
+        if (heater.switched)
+            control.unit = context.scene->airHeater;
+        if (heater.maxC)
+        {
+            control.limited = true;
+            control.limitFixed = static_cast<std::int32_t>(
+                std::llround(static_cast<double>(*heater.maxC) * SIM_FIXED_ONE));
+        }
+    }
+    return HeatSystem::create(context.desc, &context.world, control);
 }
 } // namespace sim
 

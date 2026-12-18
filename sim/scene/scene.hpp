@@ -52,14 +52,32 @@ struct Container
     Vec3 openingDir;        // unit vector pointing out of the opening, in the prop's own frame
 };
 
-// A prop that is a cooking hob: switched on and off by a player, and while on it warms whatever
-// rests on its top face.
-struct Hob
+// A prop that gives off heat (the `heater` block of prop.json): a radiator, a hob, a stove. One
+// block covers every heat source; what differs is where the watts go.
+struct Heater
 {
-    float powerW = 0.0f;   // W handed to each object resting on it while on
-    float maxC = 0.0f;     // degrees Celsius: the surface temperature; a resting object is never warmed past it
-    float reachM = 0.0f;   // m, farthest a character's centre may be from the hob's centre and still switch it
-    float contactM = 0.0f; // m, how far above or below the top face an object's bottom face may be and still rest on it
+    enum class Warms : std::uint8_t
+    {
+        Air,     // into the grid cell holding the prop's centre
+        Resting, // into each loose box resting on the prop's top face
+    };
+    Warms warms = Warms::Air;
+    float powerW = 0.0f;               // W while on, > 0. For Resting, W handed to each object resting on it
+    std::optional<float> maxC;         // degrees Celsius: heat stops going in at this temperature
+    bool switched = false;             // true: a character switches it; it starts off. false: always on
+    float reachM = 0.0f;               // m, switched only: farthest a character's centre may be from the heater's centre
+    float contactM = 0.0f;             // m, Resting only: how far above or below the top face a bottom face may be and still rest on it
+};
+
+// How a prop is lit (the `light` block of prop.json). The simulation never reads it: it is carried
+// for the host, which draws one light at the prop's position. Not part of the state hash.
+struct Light
+{
+    float colour[3] = {1.0f, 1.0f, 1.0f}; // linear red, green, blue, each 0..1
+    float energy = 0.0f;                  // host light units, 0..100
+    float range = 0.0f;                   // m, how far the light reaches, > 0
+    Vec3 offset;                          // m, from the prop's centre, in the world's axes
+    bool followsTemperature = false;      // true: the host scales the light by how hot the prop is
 };
 
 // One object kind (prop.json): its collision box, material and how it moves.
@@ -72,9 +90,9 @@ struct Prop
     bool continuous = false;    // dynamic only: sweep the motion so thin objects cannot tunnel
     Vec3 half;                  // collision box half extents, m
     float convexRadius = 0.0f;  // m, rounding of the box edges the collision engine uses, <= smallest half extent
-    std::optional<float> heatSource; // degrees Celsius added per step to the cell holding the centre
     std::optional<Container> container; // present when the prop holds liquid water
-    std::optional<Hob> hob;             // present when the prop is a hob
+    std::optional<Heater> heater;       // present when the prop gives off heat
+    std::optional<Light> light;         // present when the prop is lit; read by the host only
 };
 
 struct Placement
@@ -134,11 +152,16 @@ struct Scene
     std::vector<Placement> placements; // in the order the objects are created, after the shell
     std::vector<Chain> chains;         // hanging lamps, created after the placements
 
-    // The one heat source: the cell holding the centre of the placed prop with a heat source.
+    // The one heater that warms the air: the cell holding the centre of the placed prop. Derived
+    // from its `heater` block: sourceAmount is its watts as degrees per step in a cell this size.
     std::int32_t sourceX = -1;
     std::int32_t sourceY = -1;
     std::int32_t sourceZ = -1;
-    std::int32_t sourceAmount = 0; // 16.16 degrees Celsius per step
+    std::int32_t sourceAmount = 0; // 16.16 degrees Celsius per step while on
+    // Indices into `placements` of every placement whose prop has a heater, in placement order. A
+    // heater is named by its position here (WorldState::heaterOn is indexed the same way).
+    std::vector<std::uint32_t> heaters;
+    std::int32_t airHeater = -1; // index into `heaters` of the one that warms the air, or -1
 
     // Number of objects a world gets from this scene: the shell (6), the placements, and for each
     // chain its links and its lamp.

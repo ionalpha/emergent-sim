@@ -19,6 +19,10 @@ extern "C" {
  * any cell past it faults the world (sim_world_fault) and leaves the field as it was. */
 #define SIM_HEAT_MAX_ABS 67108863
 
+/* Heat capacity of air in millijoules per cubic metre per kelvin: 1.2 kg/m^3 at 1005 J/(kg K).
+ * A cell holds cell_size^3 of it; a heater's watts become degrees per step through this. */
+#define SIM_AIR_HEAT_CAPACITY_MJ_PER_M3_K 1206000.0
+
 /* Largest accepted heat capacity of one cell in millijoules per degree (see grid_energy_mj below).
  * A larger cell_size is refused so the energy sum cannot overflow int64. */
 #define SIM_HEAT_MAX_CELL_CAPACITY_MJ 33554432

@@ -1,0 +1,13 @@
+{
+  "id": "pure_scene",
+  "name": "A scene made only of content",
+  "grid": { "cells": [12, 8, 8], "cell_size": 0.25 },
+  "heat": { "ambient": 16.0, "conductivity": 1, "divisor": 8 },
+  "physics": { "gravity": [0.0, -9.81, 0.0], "foreign_material": "default_solid" },
+  "shell": { "material": "plaster", "thickness": 0.1, "convex_radius": 0.01 },
+  "place": [
+    { "prop": "test_stove", "at": [0.5, 0.25, 0.5] },
+    { "prop": "test_lantern", "at": [2.0, 1.5, 1.0] },
+    { "prop": "crate", "at": [1.5, 0.4, 1.4] }
+  ]
+}

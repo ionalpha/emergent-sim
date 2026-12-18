@@ -94,6 +94,22 @@ uint64_t worldHash(const Bundle& b)
 }
 } // namespace
 
+TEST_CASE("the radiator's watts give the heat the old degrees-per-step source gave, bit for bit")
+{
+    // The radiator used to add 0.5 C to its cell each step. It now says 565.3125 W, which is exactly
+    // 0.5 C per step in a 0.25 m cell of air (18843.75 mJ per K), so the grid sees the same amount.
+    // The room's state hash moved when the heater block replaced the old fields, because the hash
+    // covers the props' own layout; the heat did not. 2032926720 is the heat total after 600 steps
+    // measured on the build before the change.
+    const SimWorldDesc desc = simtest::roomDesc();
+    World w(desc);
+    REQUIRE(w.ptr != nullptr);
+    CHECK(sim_world_heat_params(w.ptr).source_amount == SIM_FIXED_ONE / 2);
+    for (int i = 0; i < 600; ++i)
+        sim_world_step(w.ptr);
+    CHECK(sim_world_heat_total(w.ptr) == 2032926720);
+}
+
 TEST_CASE("a prop and a material written as data become an object in the world")
 {
     Bundle b = fixture();

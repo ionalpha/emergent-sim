@@ -1,8 +1,9 @@
 # Tests of the world as a whole. Each system's own tests live beside it (sim/systems/<s>/tests)
 # and are registered by sim_system().
 
-add_executable(sim_world_tests world/world_tests.cpp world/scene_tests.cpp world/diagnostics.cpp)
+add_executable(sim_world_tests world/world_tests.cpp world/scene_tests.cpp world/pure_scene_tests.cpp world/diagnostics.cpp)
 sim_target_defaults(sim_world_tests)
+target_compile_definitions(sim_world_tests PRIVATE SIM_TEST_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/content/pure_scene")
 target_link_libraries(sim_world_tests PRIVATE sim sim_test_main)
 doctest_discover_tests(sim_world_tests TEST_PREFIX "world." ADD_LABELS 1)
 

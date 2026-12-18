@@ -1,10 +1,16 @@
 # heat
 
-Heat diffusing through the room's air, cell by cell, from the radiator.
+Heat diffusing through the room's air, cell by cell, from the scene's air heater (the radiator).
 
 - **State:** one 16.16 fixed-point temperature per grid cell, double-buffered, and the running sum
-  of everything the radiator has added (hashed, and restored by `restoreFrom`).
-- **Reads from the world:** the room description (grid size, conductivity, radiator cell).
+  of everything the heater has added (hashed, and restored by `restoreFrom`).
+- **Reads from the world:** the room description (grid size, conductivity, source cell and the
+  degrees it adds per step, which the loader works out from the heater's `power_w`). If the scene's
+  air heater has a switch, it reads that heater's flag in `WorldState::heaterOn` (the heater system
+  owns it; heat reads the snapshot, so a switch applied in step N reaches the air in step N+1).
+  If the heater has a `max_c`, the amount added in a step is cut so the source cell does not pass
+  it; a cell already past it gets nothing. The GPU mirror takes fixed parameters, so it matches an
+  always-on, unlimited heater only.
 - **Writes to the world:** `WorldState::airTemperatureFixed`, the grid mean in 16.16 Celsius rounded
   down, refreshed at the end of every good step (and at creation and restore), so moisture reads it
   after heat. A step that would break the range sets `WorldState::fault`.

@@ -1,5 +1,5 @@
 #include "sim/characters.h"
-#include "sim/hob.h"
+#include "sim/heater.h"
 #include "sim/sim.h"
 
 #include "support/content.hpp"
@@ -53,9 +53,9 @@ TEST_CASE("the room has a hob and it starts off")
     REQUIRE(w.ptr != nullptr);
     const SimObjectId hob = idOfProp(w, "hob");
     REQUIRE(hob != SIM_NO_OBJECT);
-    CHECK(sim_world_hob_state(w.ptr, hob) == 0);
-    CHECK(sim_world_hob_state(w.ptr, idOfProp(w, "pan")) == -1);
-    CHECK(sim_world_hob_state(nullptr, hob) == -1);
+    CHECK(sim_world_heater_state(w.ptr, hob) == 0);
+    CHECK(sim_world_heater_state(w.ptr, idOfProp(w, "pan")) == -1);
+    CHECK(sim_world_heater_state(nullptr, hob) == -1);
 }
 
 TEST_CASE("a switched-on hob warms the pan by power times time over heat capacity")
@@ -67,11 +67,11 @@ TEST_CASE("a switched-on hob warms the pan by power times time over heat capacit
     const SimObjectId cook = sim_world_add_character(on.ptr, kNearHob);
     const SimObjectId cookOff = sim_world_add_character(off.ptr, kNearHob);
     const SimObjectId hob = idOfProp(on, "hob");
-    REQUIRE(sim_world_input_hob(on.ptr, cook, hob, 1) == 1);
+    REQUIRE(sim_world_input_heater(on.ptr, cook, hob, 1) == 1);
     sim_world_step(on.ptr);
     sim_world_step(off.ptr);
-    CHECK(sim_world_hob_state(on.ptr, hob) == 1);
-    CHECK(sim_world_hob_state(off.ptr, idOfProp(off, "hob")) == 0);
+    CHECK(sim_world_heater_state(on.ptr, hob) == 1);
+    CHECK(sim_world_heater_state(off.ptr, idOfProp(off, "hob")) == 0);
     (void)cookOff;
 
     const double start = panC(on);
@@ -102,14 +102,14 @@ TEST_CASE("the pan only warms while the hob is on, and switching off stops the h
     const SimObjectId hob = idOfProp(w, "hob");
     steps(w, 30);
     const auto energy = sim_world_measure(w.ptr, "energy_mj") - sim_world_measure(w.ptr, "boundary_mj");
-    CHECK(sim_world_hob_state(w.ptr, hob) == 0);
+    CHECK(sim_world_heater_state(w.ptr, hob) == 0);
 
-    REQUIRE(sim_world_input_hob(w.ptr, cook, hob, 1) == 1);
+    REQUIRE(sim_world_input_heater(w.ptr, cook, hob, 1) == 1);
     steps(w, 30);
     const double warm = panC(w);
-    REQUIRE(sim_world_input_hob(w.ptr, cook, hob, 0) == 1);
+    REQUIRE(sim_world_input_heater(w.ptr, cook, hob, 0) == 1);
     sim_world_step(w.ptr);
-    CHECK(sim_world_hob_state(w.ptr, hob) == 0);
+    CHECK(sim_world_heater_state(w.ptr, hob) == 0);
     const double afterOff = panC(w);
     steps(w, 60);
     // Off again: the pan only cools toward the air.
@@ -128,23 +128,23 @@ TEST_CASE("a switch is refused for a bad actor, a bad target or a bad value, and
     const SimObjectId hob = idOfProp(w, "hob");
     const SimObjectId pan = idOfProp(w, "pan");
 
-    CHECK(sim_world_input_hob(nullptr, near, hob, 1) == 0);
-    CHECK(sim_world_input_hob(w.ptr, SIM_NO_OBJECT, hob, 1) == 0); // no actor
-    CHECK(sim_world_input_hob(w.ptr, pan, hob, 1) == 0);           // the actor is not a character
-    CHECK(sim_world_input_hob(w.ptr, near, pan, 1) == 0);          // the target is not a hob
-    CHECK(sim_world_input_hob(w.ptr, near, 9999, 1) == 0);         // the target does not exist
-    CHECK(sim_world_input_hob(w.ptr, near, hob, 2) == 0);          // not 0 or 1
-    CHECK(sim_world_input_hob(w.ptr, near, hob, -1) == 0);
+    CHECK(sim_world_input_heater(nullptr, near, hob, 1) == 0);
+    CHECK(sim_world_input_heater(w.ptr, SIM_NO_OBJECT, hob, 1) == 0); // no actor
+    CHECK(sim_world_input_heater(w.ptr, pan, hob, 1) == 0);           // the actor is not a character
+    CHECK(sim_world_input_heater(w.ptr, near, pan, 1) == 0);          // the target is not a hob
+    CHECK(sim_world_input_heater(w.ptr, near, 9999, 1) == 0);         // the target does not exist
+    CHECK(sim_world_input_heater(w.ptr, near, hob, 2) == 0);          // not 0 or 1
+    CHECK(sim_world_input_heater(w.ptr, near, hob, -1) == 0);
     sim_world_step(w.ptr);
-    CHECK(sim_world_hob_state(w.ptr, hob) == 0);
+    CHECK(sim_world_heater_state(w.ptr, hob) == 0);
 
-    REQUIRE(sim_world_input_hob(w.ptr, far, hob, 1) == 1);
+    REQUIRE(sim_world_input_heater(w.ptr, far, hob, 1) == 1);
     sim_world_step(w.ptr);
-    CHECK(sim_world_hob_state(w.ptr, hob) == 0); // queued, but too far to reach
+    CHECK(sim_world_heater_state(w.ptr, hob) == 0); // queued, but too far to reach
 
-    REQUIRE(sim_world_input_hob(w.ptr, near, hob, 1) == 1);
+    REQUIRE(sim_world_input_heater(w.ptr, near, hob, 1) == 1);
     sim_world_step(w.ptr);
-    CHECK(sim_world_hob_state(w.ptr, hob) == 1);
+    CHECK(sim_world_heater_state(w.ptr, hob) == 1);
 }
 
 TEST_CASE("the pan levels off where the air takes back what the hob gives, below the limit")
@@ -152,7 +152,7 @@ TEST_CASE("the pan levels off where the air takes back what the hob gives, below
     World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     const SimObjectId cook = sim_world_add_character(w.ptr, kNearHob);
-    REQUIRE(sim_world_input_hob(w.ptr, cook, idOfProp(w, "hob"), 1) == 1);
+    REQUIRE(sim_world_input_heater(w.ptr, cook, idOfProp(w, "hob"), 1) == 1);
     // The room's slowest air exchange (divisor 1000) levels the pan off near q D above the
     // air, about 17 K, far below the hob's 250 C limit. Reaching the limit needs a physical air
     // coupling, which the scene format does not have yet.
@@ -173,11 +173,11 @@ TEST_CASE("the switch is part of the state: clones agree and a different switch 
     const SimObjectId hob = idOfProp(a, "hob");
     steps(a, 5);
     const uint64_t before = sim_world_state_hash(a.ptr);
-    REQUIRE(sim_world_input_hob(a.ptr, cook, hob, 1) == 1);
+    REQUIRE(sim_world_input_heater(a.ptr, cook, hob, 1) == 1);
     sim_world_step(a.ptr);
     SimWorld* copy = sim_world_clone(a.ptr);
     REQUIRE(copy != nullptr);
-    CHECK(sim_world_hob_state(copy, hob) == 1);
+    CHECK(sim_world_heater_state(copy, hob) == 1);
     for (int i = 0; i < 30; ++i)
     {
         sim_world_step(a.ptr);

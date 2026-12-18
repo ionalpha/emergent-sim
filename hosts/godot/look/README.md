@@ -7,7 +7,7 @@ other wall).
 | File | Holds |
 |---|---|
 | `room_environment.tres` | sky (HDRI choice), SDFGI, SSAO, SSIL, tonemapper and exposure, volumetric fog |
-| `../main.tscn` | the sun, the interior light, the bulb and cord (colours, energies, positions) |
+| `../main.tscn` | the sun (colour, energy, position). Interior lights are not here: a prop's `light` block in its `prop.json` makes one, with a bulb, at the prop. |
 | `object_looks.json` | per prop id: texture tile scale, tint, roughness; where to find `prop.json` files |
 | `room_shell.json` | floor, wall, ceiling, trim and ground materials; window and door size and position |
 | `../../../content/props/<id>/prop.json` | which material a prop is made of (`material`) |

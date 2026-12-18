@@ -8,5 +8,5 @@
   "continuous": false,
   "collision": [{ "box": { "half": [0.2, 0.01, 0.2] } }],
   "convex_radius": 0.005,
-  "hob": { "power_w": 1500.0, "max_c": 250.0, "reach_m": 1.5, "contact_m": 0.02 }
+  "heater": { "power_w": 1500.0, "warms": "resting", "max_c": 250.0, "switch": { "reach_m": 1.5 }, "contact_m": 0.02 }
 }

@@ -28,7 +28,11 @@ struct WorldState
     ObjectTable objects;
     InputQueue inputs;
     PushQueue pushes; // made and applied within one step
-    ContactHeatQueue contactHeat; // likewise: a hob's heat into what rests on it
+    ContactHeatQueue contactHeat; // likewise: a heater's heat into what rests on it
+    // Whether each heater is on, indexed like Scene::heaters (1 on, 0 off). Written by the one
+    // system that applies heater switches; the heat system reads it for the heater that warms the
+    // air. Part of the state hash and of a clone.
+    std::vector<std::uint8_t> heaterOn;
     // Set by the one system that answers collision queries; null if no such system is built.
     const CollisionQueries* collision = nullptr;
     // Ids of the props the world was created from, indexed by Object::prop - 1. Hosts use them to

@@ -38,10 +38,10 @@ Ties in `PHASE` still run in name order, but a contract that needs an order must
 Every system must declare at least one contract keyword. A system with none is rejected (`moisture declares no contract`), because the graph cannot see it. The existing systems declare:
 
 ```
-heat          100  OWNS heat_field SNAPSHOTS heat_field
+heat          100  OWNS heat_field SNAPSHOTS heat_field READS heater_switch
 characters    150  READS heat_field EMITS pushes
 rigid_bodies  200  CONSUMES pushes
-hob           240  OWNS hob_switch EMITS contact_heat AFTER rigid_bodies
+heater        240  OWNS heater_switch SNAPSHOTS heater_switch EMITS contact_heat AFTER rigid_bodies
 moisture      250  OWNS moisture READS heat_field CONSUMES contact_heat AFTER rigid_bodies heat
 ```
 

@@ -18,13 +18,23 @@ constexpr std::int32_t kHeatGroupSize = 4;
 // Floor division by a positive divisor, so a negative sum rounds the same way a positive one does.
 std::int64_t heatFloorDiv(std::int64_t a, std::int64_t b);
 
+// How the source cell's heater is controlled, when the scene gives it a `heater` block. Without
+// one the source adds its full amount every step.
+struct AirHeaterControl
+{
+    std::int32_t unit = -1;         // index into WorldState::heaterOn of its on/off state, or -1: always on
+    bool limited = false;           // true: no heat goes in once the source cell reaches `limitFixed`
+    std::int32_t limitFixed = 0;    // 16.16 degrees Celsius
+};
+
 // Heat on the room grid, stepped on the CPU by the Slang-generated kernel.
 // Two buffers: each step reads `current` and writes `next`, then they swap.
 class HeatSystem final : public System
 {
 public:
     // Returns nullptr if the description's heat fields are out of range.
-    static std::unique_ptr<HeatSystem> create(const SimWorldDesc& desc, WorldState* world = nullptr);
+    static std::unique_ptr<HeatSystem> create(const SimWorldDesc& desc, WorldState* world = nullptr,
+                                              const AirHeaterControl& control = {});
 
     void step(WorldState& world) override;
     void hashState(Hasher& hasher) const override;
@@ -48,7 +58,8 @@ private:
     GridSize m_grid;
     SimHeatParams m_params{};
     std::int64_t m_capacityMj = 0;   // millijoules per degree for one cell
-    std::int64_t m_sourceFixed = 0;  // everything the radiator has added, 16.16 degrees summed over cells
+    AirHeaterControl m_control;      // derived from the scene; never changes after creation
+    std::int64_t m_sourceFixed = 0;  // everything the source has added, 16.16 degrees summed over cells
     std::vector<std::int32_t> m_current;
     std::vector<std::int32_t> m_next;
 };

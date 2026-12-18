@@ -38,29 +38,69 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | `collision` | | exactly one entry `{ "box": { "half": [x, y, z] } }` for now | yes |
 | `collision[0].box.half` | m, half extents on each axis | above 0 to 100 | yes |
 | `convex_radius` | m, rounding of the box edges | 0 to 100, and no more than the smallest half extent | yes |
-| `heat_source.degrees_per_step` | degrees Celsius added to the source cell each step | above 0 to 100 | no |
+| `heater` | see below; static props only | | no |
+| `light` | see below; read by the host only | | no |
 | `container` | see below | | no |
-| `hob` | see below; static props only | | no |
 | `name`, `tags`, `visual` | | a string, an array of strings, an object | no |
 
-A scene may place at most one prop with a `heat_source`; the heat system takes a single source cell for now.
+## heater
 
-## hob
-
-A prop a character switches on and off. While on, it warms every loose box resting on its top face. The hob system reads this block; the heat lands in the resting object's temperature.
+A prop that gives off heat at a fixed power: a radiator, a hob, a stove. One block covers every kind. The old `heat_source` and `hob` blocks are gone; they are refused as unknown keys.
 
 ```json
-{ "hob": { "power_w": 1500.0, "max_c": 250.0, "reach_m": 1.5, "contact_m": 0.02 } }
+{ "heater": { "power_w": 565.3125, "warms": "air" } }
+```
+
+```json
+{
+  "heater": {
+    "power_w": 1500.0,
+    "warms": "resting",
+    "max_c": 250.0,
+    "switch": { "reach_m": 1.5 },
+    "contact_m": 0.02
+  }
+}
 ```
 
 | Field | Unit | Range | Required |
 |---|---|---|---|
-| `power_w` | W handed to each object resting on the hob while it is on | 0 to 100000 | yes |
-| `max_c` | degrees Celsius; a resting object is never warmed past it | 0 to 1000 | yes |
-| `reach_m` | m, farthest a character's centre may be from the hob's centre and still switch it | 0 to 100 | yes |
-| `contact_m` | m, how far above or below the top face an object's bottom face may be and still count as resting | 0 to 1 | yes |
+| `power_w` | W given off while the heater is on | above 0 to 100000 | yes |
+| `warms` | `"air"`: the heat goes into the heat grid cell the prop's centre is in (the scene may place at most one such prop, and it must be inside the grid). `"resting"`: the heat goes into each loose box resting on the top face, `power_w` to each. | `air` or `resting` | yes |
+| `max_c` | degrees Celsius. For `air`, the source cell is never warmed past it. For `resting`, a resting object is never warmed past it. Absent: no limit. | -100 to 1000 | no |
+| `switch` | a character may turn the heater on and off with `sim_world_input_heater`. A switched heater starts off. Absent: always on, and the input is refused. | an object | no |
+| `switch.reach_m` | m, farthest a character's centre may be from the heater's centre and still switch it | above 0 to 100 | yes, if `switch` is given |
+| `contact_m` | m, how far above or below the top face an object's bottom face may be and still count as resting | above 0 to 1 | yes for `resting`, refused for `air` |
 
-An unknown key, a value outside its range, or a hob that is not `"static": true` is refused with an error naming the field.
+For an `air` heater the loader converts watts to degrees per step for the scene's cell size: `power_w * 1000 / 60 / (cell_size^3 * 1206000)`, where 1206000 mJ per cubic metre per kelvin is the heat capacity of air. A result above 100 degrees per step is refused. A switch applied in one step reaches the air in the next.
+
+An unknown key, a value outside its range, or a heater on a prop that is not `"static": true` is refused with an error naming the field (`prop <id>.heater.<field>`). The heater block is part of the world's state hash.
+
+## light
+
+A light the host draws at the prop. The simulation never reads it and the hash does not cover it, so the same scene with a different `light` block steps and hashes identically. A host that draws lights makes one per prop that has the block.
+
+```json
+{
+  "light": {
+    "colour": [1.0, 0.92, 0.82],
+    "energy": 2.5,
+    "range": 8.0,
+    "offset": [0.0, -0.1, 0.0],
+    "follows_temperature": false
+  }
+}
+```
+
+| Field | Unit | Range | Required |
+|---|---|---|---|
+| `colour` | red, green, blue | each 0 to 1 | yes |
+| `energy` | host light energy (Godot's `light_energy`) | 0 to 100 | yes |
+| `range` | m, distance at which the light fades out | above 0 to 1000 | yes |
+| `offset` | m, from the prop's centre, in the prop's own frame | each from -1000 to 1000 | no (0, 0, 0) |
+| `follows_temperature` | `true`: the host dims the light with the prop's temperature rather than keeping `energy` fixed | `true` or `false` | no (`false`) |
+
+An unknown key or a value outside its range is refused with an error naming the field.
 
 ## container
 

@@ -1,0 +1,11 @@
+{
+  "id": "test_stove",
+  "name": "Test stove",
+  "kind": "prop",
+  "material": "painted_steel",
+  "static": true,
+  "continuous": false,
+  "collision": [{ "box": { "half": [0.2, 0.25, 0.2] } }],
+  "convex_radius": 0.01,
+  "heater": { "power_w": 1200.0, "warms": "air", "max_c": 17.0, "switch": { "reach_m": 2.0 } }
+}
