@@ -97,7 +97,7 @@ void HeaterSystem::step(WorldState& world)
         for (std::size_t i = 0; i < world.objects.size(); ++i)
         {
             const Object& o = world.objects[i];
-            if (o.isStatic || o.shape != SIM_SHAPE_BOX || o.kind == SIM_OBJECT_CHARACTER)
+            if (o.isStatic || (o.shape != SIM_SHAPE_BOX && o.shape != SIM_SHAPE_CYLINDER) || o.kind == SIM_OBJECT_CHARACTER)
                 continue;
             const float bottom = o.position.y - o.extents.y;
             if (std::fabs(bottom - top) > unit.contactM)

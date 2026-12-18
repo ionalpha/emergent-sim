@@ -24,14 +24,14 @@ Group props into subfolders however browsing is easiest (`doors/`, `furniture/`)
 
 A prop is an id, a material and a set of **aspects**: named blocks, each describing one thing the object can do. What a prop does comes only from its aspects and its material, never from its name.
 
-- **Simulated aspects** (`body`, `heater`, `container`, `fan`): read by the system that owns them and part of the world's state hash. Collision is simple shapes, never the render mesh, so `sim/` never parses a mesh format. Mass is not a field: it is the box volume times the material's density.
+- **Simulated aspects** (`body`, `heater`, `container`, `fan`): read by the system that owns them and part of the world's state hash. Collision is simple shapes, never the render mesh, so `sim/` never parses a mesh format. Mass is not a field: it is the collision volume times the material's density.
 - **Host aspects** (`light`) and `visual`: checked when the scene loads, then read only by the host. They never change how the world steps or hashes. Paths in `visual` are relative to this folder.
 
 ## Aspects
 
 | Aspect | Owner | What it gives the prop | Required |
 |---|---|---|---|
-| [`body`](#body) | `rigid_bodies` | a solid box that collides, falls and can be pushed, or stays put | yes |
+| [`body`](#body) | `rigid_bodies` | a box or cylinder that collides, falls and can be pushed, or stays put | yes |
 | [`fan`](#fan) | `air` | a rotor that blows air in proportion to how fast it turns | no |
 | [`power`](#power) | `power` | ports that supply or draw electric power through cables | no |
 | [`heater`](#heater) | `heater` | heat at a fixed power, into the air or into what rests on it, optionally switched | no |
@@ -78,7 +78,8 @@ Owned by `rigid_bodies`. The prop's solid shape and how it moves. A scene hangs 
 |---|---|---|---|
 | `static` | | `true` (never moves) or `false` | yes |
 | `continuous` | | `true` asks for continuous collision detection (fast, small bodies). Only for `static: false`. | yes |
-| `collision` | | exactly one entry `{ "box": { "half": [x, y, z] } }` for now | yes |
+| `collision` | | one box or local Y cylinder | yes |
+| `collision[0].cylinder.radius`, `half_height` | m, radius and half height | above 0 to 100 | for cylinders |
 | `collision[0].box.half` | m, half extents on each axis | above 0 to 100 | yes |
 | `convex_radius` | m, rounding of the box edges | 0 to 100, and no more than the smallest half extent | yes |
 
@@ -139,7 +140,7 @@ Owned by `heater`. A prop that gives off heat at a fixed power: a radiator, a ho
 | Field | Unit | Range | Required |
 |---|---|---|---|
 | `power_w` | W given off while the heater is on | above 0 to 100000 | yes |
-| `warms` | `"air"`: the heat goes into the heat grid cell the prop's centre is in (the scene may place at most one such prop, and it must be inside the grid). `"resting"`: the heat goes into each loose box resting on the top face, `power_w` to each. | `air` or `resting` | yes |
+| `warms` | `"air"`: the heat goes into the heat grid cell the prop's centre is in (the scene may place at most one such prop, and it must be inside the grid). `"resting"`: the heat goes into each loose box or cylinder resting on the top face, `power_w` to each. | `air` or `resting` | yes |
 | `max_c` | degrees Celsius. For `air`, the source cell is never warmed past it. For `resting`, a resting object is never warmed past it. Absent: no limit. | -100 to 1000 | no |
 | `switch` | a character may turn the heater on and off with `sim_world_input_heater`. A switched heater starts off. Absent: always on, and the input is refused. | an object | no |
 | `switch.reach_m` | m, farthest a character's centre may be from the heater's centre and still switch it | above 0 to 100 | yes, if `switch` is given |
@@ -198,7 +199,7 @@ Owned by `moisture`. A prop that holds liquid water: a glass, a jug, a kettle. W
 | `opening.at` | m, in the prop's own frame (origin at the centre of the collision box, axes as the box) | each component within the box's half extent on that axis | yes |
 | `opening.direction` | the way water leaves, in the prop's own frame; normalised when read | three numbers from -1000 to 1000, not all zero | yes |
 
-The pan keeps its original 920 cm² exchange area as a lumped estimate. The hob covers the base. The outer walls and opening account for 800 cm², and the handle adds about 120 cm². The estimate stays fixed while carried. The dry mass remains 1.62 kg through the shell material's effective density.
+The pan keeps its original 920 cm² exchange area as a lumped estimate. The hob covers the base. The cylinder radius of 112.838 mm gives a base area of about 400 cm². The estimate stays fixed while carried. The dry mass remains 1.62 kg through the shell material's effective density.
 
 A scene may start one placement with its own amount: `{ "prop": "pan", "at": [...], "contents_g": 250.0 }`. The number replaces the prop's `contents_g` for that placement only, must be 0 to 1000000 and no more than `capacity_g`, and is refused on a prop with no `container`. It is hashed. The room places its pan with 250 g.
 

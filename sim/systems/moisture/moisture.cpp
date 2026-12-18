@@ -94,9 +94,12 @@ public:
             const auto& mat = scene.materials[static_cast<std::size_t>(p.materialIndex)];
             const auto& e = p.extents;
             const double radius = e.x;
+            constexpr double pi = 3.141592653589793;
+            const bool cylinder = p.shape == SIM_SHAPE_CYLINDER;
+            const double baseArea = cylinder ? pi * radius * radius : 4.0 * e.x * e.z;
             const double bulk = p.shape == SIM_SHAPE_CAPSULE
                 ? 3.141592653589793 * radius * radius * (2.0 * e.y + 4.0 * radius / 3.0)
-                : 8.0 * e.x * e.y * e.z;
+                : 2.0 * baseArea * e.y;
             const auto capacity = static_cast<Amount>(std::clamp(
                 bulk * mat.densityKgM3 * mat.specificHeatJKgK * 1000.0, 1.0, 1.0e10));
             Holder holder{i, p.waterMg, capacity, 0};
@@ -112,6 +115,7 @@ public:
                 // A hollow vessel's exposed area can differ from its collision envelope.
                 const double outside = p.shape == SIM_SHAPE_CAPSULE
                     ? 4.0 * 3.141592653589793 * radius * radius + 4.0 * 3.141592653589793 * radius * e.y
+                    : cylinder ? 2.0 * baseArea + 4.0 * pi * radius * e.y
                     : 8.0 * (e.x * e.y + e.y * e.z + e.z * e.x);
                 const double area = p.exposedAreaCm2 ? p.exposedAreaCm2 / 10000.0 : outside;
                 holder.couple = static_cast<Amount>(std::clamp(area * mat.airCouplingWM2K * 1.0e6 / 60.0, 1.0, 1.0e12));
@@ -119,8 +123,7 @@ public:
             if (holder.vessel)
             {
                 // Floor area (the water's contact with the metal) times W/(m^2 K), per step, in uJ per K.
-                const double floor = 4.0 * e.x * e.z;
-                holder.wall = static_cast<Amount>(std::clamp(floor * scene.wallCoupling * 1.0e6 / 60.0, 1.0, 1.0e12));
+                holder.wall = static_cast<Amount>(std::clamp(baseArea * scene.wallCoupling * 1.0e6 / 60.0, 1.0, 1.0e12));
             }
             const Amount total = holder.capacity();
             holder.energy = p.initialC == INT32_MIN ? total * m_grid / SIM_FIXED_ONE : total * p.initialC;
@@ -200,7 +203,10 @@ public:
                 const Vec3 front{2 * (q.x*q.z + q.w*q.y), 2 * (q.y*q.z - q.w*q.x),
                                  1 - 2 * (q.x*q.x + q.y*q.y)};
                 const Vec3 d = outlet - Vec3{0, fall, 0} - o.position;
-                if (std::abs(dot(d, right)) >= o.extents.x || std::abs(dot(d, front)) >= o.extents.z)
+                const float x = dot(d, right);
+                const float z = dot(d, front);
+                if (o.shape == SIM_SHAPE_CYLINDER ? x*x + z*z >= o.extents.x * o.extents.x
+                                                  : std::abs(x) >= o.extents.x || std::abs(z) >= o.extents.z)
                     continue;
                 highest = y;
                 receiver = &b;

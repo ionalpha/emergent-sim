@@ -2,11 +2,11 @@
 
 Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Physics.
 
-- **Aspect:** owns `body` (`aspects.body` in a prop.json: static, continuous, collision box, convex radius), the one aspect every prop must have. Fields and ranges are in [content/props/README.md](../../../content/props/README.md#body).
+- **Aspect:** owns `body` (`aspects.body` in a prop.json: static, continuous, collision box or cylinder, convex radius), the one aspect every prop must have. Fields and ranges are in [content/props/README.md](../../../content/props/README.md#body).
 
 - **State:** a Jolt `PhysicsSystem` built with `CROSS_PLATFORM_DETERMINISTIC`, one body per object.
 - **Reads from the world:** the scene the world was created from: gravity (m/s^2), the room shell
-  (thickness, convex radius, material) and every placed prop, with its box, convex radius,
+  (thickness, convex radius, material) and every placed prop, with its box or Y-axis cylinder, convex radius,
   static/continuous flags and material (density kg/m^3, friction, restitution); every object
   another system owns (characters), which it mirrors as a kinematic body following that object's
   pose; `Shake` inputs. Every one of these numbers comes from `content/`, none is a constant here.

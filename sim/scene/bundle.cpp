@@ -863,6 +863,7 @@ Scene sceneFromContent(const SimWorldDesc& desc, const scene::Scene* content)
             p.kind = prop.kind;
             p.material = content->materials[prop.material].id;
             p.materialIndex = static_cast<std::int32_t>(prop.material);
+            p.shape = prop.shape;
             p.extents = prop.half;
             p.position = placement.at;
             p.isStatic = prop.isStatic;

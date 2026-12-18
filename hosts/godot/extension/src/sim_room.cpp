@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/box_mesh.hpp>
 #include <godot_cpp/classes/capsule_mesh.hpp>
+#include <godot_cpp/classes/cylinder_mesh.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/file_access.hpp>
@@ -215,7 +216,16 @@ Node3D* makeObjectNode(const SimObjectInfo& info, const String& propId, const Ve
             info.shape == SIM_SHAPE_CAPSULE ? info.extents[0] : info.extents[2]));
     }
     auto* body = memnew(MeshInstance3D);
-    if (info.shape == SIM_SHAPE_CAPSULE)
+    if (info.shape == SIM_SHAPE_CYLINDER)
+    {
+        Ref<CylinderMesh> mesh;
+        mesh.instantiate();
+        mesh->set_top_radius(info.extents[0]);
+        mesh->set_bottom_radius(info.extents[0]);
+        mesh->set_height(2.0f * info.extents[1]);
+        body->set_mesh(mesh);
+    }
+    else if (info.shape == SIM_SHAPE_CAPSULE)
     {
         Ref<CapsuleMesh> mesh;
         mesh.instantiate();

@@ -81,7 +81,7 @@ public:
         for (std::size_t i = 0; i < w.objects.size(); ++i)
         {
             const auto& o = w.objects[i];
-            if (o.kind != SIM_OBJECT_PROP || o.shape != SIM_SHAPE_BOX)
+            if (o.kind != SIM_OBJECT_PROP || (o.shape != SIM_SHAPE_BOX && o.shape != SIM_SHAPE_CYLINDER))
                 continue;
             const auto a = o.position - o.extents;
             const auto b = o.position + o.extents;
@@ -91,6 +91,13 @@ public:
                 {
                     if ((x + 0.5f) * edge < a.x || (z + 0.5f) * edge < a.z || b.y >= bounds.y)
                         continue;
+                    if (o.shape == SIM_SHAPE_CYLINDER)
+                    {
+                        const float dx = (x + 0.5f) * edge - o.position.x;
+                        const float dz = (z + 0.5f) * edge - o.position.z;
+                        if (dx * dx + dz * dz > o.extents.x * o.extents.x)
+                            continue;
+                    }
                     auto& h = heights[z * width + x];
                     h = std::max(h, b.y);
                 }

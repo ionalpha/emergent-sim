@@ -188,11 +188,11 @@ writes nothing back. A value outside its range is refused with an error naming t
 - `water`: colour, roughness and density (g/cm3) of the drawn water. Its depth is the measured water
   (`holder:pan`, mg) over the pan's inner floor area.
 - `vessel_look` and `hob_look` (metres, colours 0..1): the drawn pan (floor, walls, rim, handle) and the
-  hob's element ring and warm light. These are visual-only meshes, sized from the collision boxes in
-  `content/props/pan` and `content/props/hob`; the original box for the pan is hidden. The ring glows
+  hob's element ring and warm light. These are visual-only meshes, sized from the collision shapes in
+  `content/props/pan` and `content/props/hob`; the original cylinder for the pan is hidden. The ring glows
   with the hob's switch, eased per step.
 
 Shot files may also set `spawn` (the character's start), `segments` (`steps_per_frame` from a step on, to
 compress long stretches; Movie Maker ignores `Engine.time_scale`, so the physics tick rate is raised),
 `lights` (`{"step", "node", "on"}`) and `gif_windows` (`{"from", "to"}` steps that go into the GIF). The
-E key (hob on or off) is delivered as an input like any other. `shots/steam.json` is the pan shot. Its visible windows run at 60 simulation steps per second. Accelerate only between cuts to avoid aliasing the fan sweep. The 50 mm high pan's 188 mm square interior fits 1.5 L below the lip.
+E key (hob on or off) is delivered as an input like any other. `shots/steam.json` is the pan shot. Its visible windows run at 60 simulation steps per second. Accelerate only between cuts to avoid aliasing the fan sweep. The 50 mm high pan's 213.676 mm diameter interior fits 1.5 L below the lip.

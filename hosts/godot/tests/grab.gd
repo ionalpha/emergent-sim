@@ -27,6 +27,12 @@ func _trial(charge: int) -> float:
     while room.step_count() < 30:
         await physics_frame
     var pan := room.prop_node("pan") as Node3D
+    var decor := room.get_node("SteamPlume/PanDecor")
+    var water := decor.get_node("Water") as MeshInstance3D
+    assert(water.mesh is CylinderMesh, "pan water must be circular")
+    var rim := decor.get_node("Rim") as MeshInstance3D
+    assert(rim.mesh is TorusMesh and water.mesh.top_radius <= rim.mesh.outer_radius)
+    assert(PI * water.mesh.top_radius ** 2 * 0.0465 >= 0.0015)
     _look(160)
     _button(MOUSE_BUTTON_LEFT, true)
     for i in 12:
