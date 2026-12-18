@@ -2,7 +2,19 @@
 
 Everything the world is made of apart from code: scenes, building types, themes, props and materials. Hand-made and generated content use the same formats, so the loader never knows which it was given.
 
-Start with [the self-contained v1 room](scenes/room/scene.json). The [scene loader](../sim/scene/README.md) resolves materials inside this file. The multi-file formats below describe planned extensions. The v1 room runs without generators or external assets.
+The loader reads `scene.json`, `prop.json` and `material.json` (`sim/scene/`). `structures/` and `themes/` are formats for the generator, which does not exist yet. The README in each folder lists every field with its unit and valid range; change the README first when a format needs to change.
+
+## Adding an object
+
+1. A folder under `props/` with a `prop.json` (and, if it has a look, a `.glb` and a `SOURCE.md`).
+2. A line in a scene's `place`.
+3. A test that loads the scene and checks the object (see `tests/world/scene_tests.cpp`).
+
+A new material is a folder under `materials/` with a `material.json` that gives its `source` and `licence`. No C++ changes in either case.
+
+## Everything is data, and checked
+
+Every value that can change the simulation is in the scene or its content, never a constant in a system. Each is validated when the scene loads: a value outside its documented range, a NaN, a missing field or a key the format does not have is an error that names the field. Nothing is clamped silently. The world hashes all of it.
 
 ```
 content/

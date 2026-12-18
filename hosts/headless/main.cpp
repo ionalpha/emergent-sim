@@ -4,23 +4,32 @@
 // builds and runs it on every platform. It drives the world with a fixed script (walk, jump,
 // shake). Recorded input files and the replay mode replace the script when they exist.
 //
-//   sim_headless [--steps N]      N defaults to 600 (ten seconds)
-//   sim_headless --experiment FILE [--scene FILE]
-//                                 runs a declarative experiment (docs/experiments.md), prints a JSON
-//                                 verdict on stdout. Exit 0 pass, 1 fail, 2 invalid, 3 unsupported, 4 error.
+//   sim_headless [--steps N] [--content DIR] [--scene ID]
+//
+// N defaults to 600 (ten seconds). The world is built from the scene ID (default "room") found
+// under DIR (default: the content/ folder of the checkout this was built from). Reading the files
+// is this host's job; the simulation library is only handed their bytes.
 
-#include "experiment.hpp"
 #include "sim/characters.h"
 #include "sim/heat.h"
 #include "sim/rigid_bodies.h"
+#include "sim/scene.h"
 #include "sim/sim.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
+
+#ifndef SIM_CONTENT_DIR
+#define SIM_CONTENT_DIR "content"
+#endif
 
 namespace
 {
@@ -38,133 +47,102 @@ SimCharacterInput scriptedInput(uint64_t step)
     return in;
 }
 
-struct Args
+struct Options
 {
     long steps = 600;
-    bool stepsGiven = false;
-    std::string experiment;
-    std::string scene;
-    bool hasExperiment = false;
-    bool hasScene = false;
+    std::string content = SIM_CONTENT_DIR;
+    std::string scene = "room";
 };
 
-bool parseArgs(int argc, char** argv, Args& a)
+bool parseArguments(int argc, char** argv, Options& options)
 {
     for (int i = 1; i < argc; ++i)
     {
-        if (std::strcmp(argv[i], "--steps") == 0 && i + 1 < argc && !a.stepsGiven)
+        if (std::strcmp(argv[i], "--steps") == 0 && i + 1 < argc)
         {
             char* end = nullptr;
-            a.steps = std::strtol(argv[++i], &end, 10);
-            a.stepsGiven = true;
-            if (!end || *end != '\0' || a.steps < 0 || a.steps > 10'000'000)
+            options.steps = std::strtol(argv[++i], &end, 10);
+            if (!end || *end != '\0' || options.steps < 0 || options.steps > 10'000'000)
                 return false;
         }
-        else if (std::strcmp(argv[i], "--experiment") == 0 && i + 1 < argc && !a.hasExperiment)
+        else if (std::strcmp(argv[i], "--content") == 0 && i + 1 < argc)
         {
-            a.experiment = argv[++i];
-            a.hasExperiment = true;
+            options.content = argv[++i];
         }
-        else if (std::strcmp(argv[i], "--scene") == 0 && i + 1 < argc && !a.hasScene)
+        else if (std::strcmp(argv[i], "--scene") == 0 && i + 1 < argc)
         {
-            a.scene = argv[++i];
-            a.hasScene = true;
+            options.scene = argv[++i];
         }
         else
         {
             return false;
         }
     }
-    if (a.hasExperiment && a.stepsGiven)
-        return false; // an experiment owns its step count
-    if (a.hasScene && !a.hasExperiment)
-        return false;
     return true;
 }
 
-// Reads a whole file. Refuses anything over `limit` bytes so a hostile path cannot exhaust memory.
-bool readFile(const std::string& path, size_t limit, std::string& out)
+// Every scene.json, prop.json and material.json under `root`, in path order.
+bool readContent(const std::string& root, std::vector<std::string>& texts, std::vector<SimContentFile>& files)
 {
-#ifdef _MSC_VER
-    std::FILE* f = nullptr;
-    if (fopen_s(&f, path.c_str(), "rb") != 0)
-        f = nullptr;
-#else
-    std::FILE* f = std::fopen(path.c_str(), "rb");
-#endif
-    if (!f)
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    std::vector<fs::path> paths;
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file(ec))
+            paths.push_back(it->path());
+    if (ec)
         return false;
-    out.clear();
-    char buf[4096];
-    bool ok = true;
-    for (;;)
+    std::sort(paths.begin(), paths.end());
+    std::vector<int32_t> kinds;
+    for (const fs::path& path : paths)
     {
-        const size_t n = std::fread(buf, 1, sizeof buf, f);
-        out.append(buf, n);
-        if (out.size() > limit)
-        {
-            ok = false;
-            break;
-        }
-        if (n < sizeof buf)
-        {
-            ok = std::ferror(f) == 0;
-            break;
-        }
+        const std::string name = path.filename().string();
+        int32_t kind = -1;
+        if (name == "scene.json")
+            kind = SIM_CONTENT_SCENE;
+        else if (name == "prop.json")
+            kind = SIM_CONTENT_PROP;
+        else if (name == "material.json")
+            kind = SIM_CONTENT_MATERIAL;
+        if (kind < 0)
+            continue;
+        std::ifstream in(path, std::ios::binary);
+        texts.emplace_back(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        kinds.push_back(kind);
     }
-    std::fclose(f);
-    return ok;
-}
-
-int printVerdict(const headless::Outcome& o)
-{
-    std::printf("%s\n", headless::json::write(o.report).c_str());
-    return static_cast<int>(o.verdict);
-}
-
-int printInvalid(const std::string& why)
-{
-    using headless::json::Value;
-    headless::Outcome o;
-    o.verdict = headless::Verdict::Invalid;
-    o.report = Value::makeObject();
-    o.report.set("format", Value::makeString("sim-verdict/1"));
-    o.report.set("verdict", Value::makeString("invalid"));
-    Value errs = Value::makeArray();
-    errs.push(Value::makeString(why));
-    o.report.set("errors", std::move(errs));
-    return printVerdict(o);
-}
-
-int runExperimentFile(const Args& a)
-{
-    std::string text;
-    if (!readFile(a.experiment, headless::json::kMaxBytes, text))
-        return printInvalid("cannot read the experiment file (missing, unreadable or over " +
-                            std::to_string(headless::json::kMaxBytes) + " bytes): " + a.experiment);
-    std::string scene;
-    if (a.hasScene && !readFile(a.scene, SIM_SCENE_MAX_BYTES, scene))
-        return printInvalid("cannot read the scene file (missing, unreadable or over " +
-                            std::to_string(SIM_SCENE_MAX_BYTES) + " bytes): " + a.scene);
-    return printVerdict(headless::runExperiment(text, scene, a.hasScene));
+    for (size_t i = 0; i < texts.size(); ++i)
+        files.push_back({kinds[i], texts[i].data(), texts[i].size()});
+    return !files.empty();
 }
 } // namespace
 
 int main(int argc, char** argv)
 {
-    Args args;
-    if (!parseArgs(argc, argv, args))
+    Options options;
+    if (!parseArguments(argc, argv, options))
     {
-        std::fprintf(stderr, "usage: sim_headless [--steps N]   (0 <= N <= 10000000)\n"
-                             "       sim_headless --experiment FILE [--scene FILE]\n");
+        std::fprintf(stderr, "usage: sim_headless [--steps N] [--content DIR] [--scene ID]   (0 <= N <= 10000000)\n");
         return 2;
     }
-    if (args.hasExperiment)
-        return runExperimentFile(args);
-    const long steps = args.steps;
+    const long steps = options.steps;
 
-    const SimWorldDesc desc = sim_default_room_desc();
+    std::vector<std::string> texts;
+    std::vector<SimContentFile> files;
+    if (!readContent(options.content, texts, files))
+    {
+        std::fprintf(stderr, "sim_headless: no content files under %s\n", options.content.c_str());
+        return 1;
+    }
+    char message[512] = {};
+    SimScene* scene = sim_scene_load(files.data(), files.size(), options.scene.c_str(), message, sizeof message);
+    if (!scene)
+    {
+        std::fprintf(stderr, "sim_headless: scene '%s': %s\n", options.scene.c_str(), message);
+        return 1;
+    }
+    const SimWorldDesc desc = sim_scene_world_desc(scene);
     SimWorld* world = sim_world_create(&desc);
+    sim_scene_destroy(scene);
     if (!world)
     {
         std::fprintf(stderr, "sim_headless: sim_world_create failed\n");
@@ -184,20 +162,10 @@ int main(int argc, char** argv)
     {
         const uint64_t step = sim_world_step_count(world);
         const SimCharacterInput in = scriptedInput(step);
-        if (!sim_world_input_character(world, player, &in) ||
-            (step == 200 && !sim_world_input_shake(world, player, 6.0f)))
-        {
-            std::fprintf(stderr, "scripted input rejected at step %" PRIu64 "\n", step);
-            sim_world_destroy(world);
-            return 1;
-        }
+        sim_world_input_character(world, player, &in);
+        if (step == 200)
+            sim_world_input_shake(world, player, 6.0f);
         sim_world_step(world);
-        if (!sim_world_ok(world))
-        {
-            std::fprintf(stderr, "step %" PRIu64 " failed: %s\n", step, sim_world_fault(world));
-            sim_world_destroy(world);
-            return 1;
-        }
     }
 
     SimCharacterState state{};

@@ -1,89 +1,134 @@
 #pragma once
 
+#include "core/hash.hpp"
 #include "core/vec3.hpp"
 #include "sim/sim.h"
 
-#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
-namespace sim
+// The scene description: the resolved form of content/ that a world is created from. Hand-made
+// scenes and generator output both end up here, and systems read the parts they need while the
+// world is created. Nothing in this header knows about files; loader.cpp builds a Scene from the
+// bytes a host hands over. Every number a tuner might change lives here, never in a system.
+namespace sim::scene
 {
-// Limits a scene may not exceed. They bound parse time and every allocation a scene can ask for.
-constexpr std::size_t kMaxSceneBytes = SIM_SCENE_MAX_BYTES;
-constexpr std::size_t kMaxSceneProps = 512;
-constexpr std::size_t kMaxSceneMaterials = 64;
-constexpr std::int32_t kMaxSceneBodies = 4096;
-constexpr std::int64_t kMaxSceneCells = std::int64_t{1} << 24; // two int32 buffers: 128 MiB
-constexpr std::int32_t kMinHeatC = -100;                        // ambient and source limits, degrees C
-constexpr std::int32_t kMaxHeatC = 1000;
-constexpr std::int32_t kMaxSourceC = 100;                       // |source amount| per step, degrees C
-constexpr std::int64_t kMaxCapacityMg = 1000000000;             // 1 tonne of water per holder
+// Upper bound per axis. Keeps every cell index inside int32 with room to spare and bounds the
+// allocation a bad description can request.
+constexpr std::int32_t kMaxCellsPerAxis = 512;
+// The largest gravity component a scene may ask for, m/s^2.
+constexpr float kMaxGravity = 1000.0f;
 
-// What a thing is made of. Every value is an integer in a documented unit.
-struct MaterialDesc
+// What a thing is made of (material.json). Only the physical half is here; textures are the
+// host's.
+struct Material
 {
     std::string id;
-    std::int32_t densityKgM3 = 1000;
-    std::int32_t specificHeatJKgK = 1000;
-    std::int64_t capacityMg = 0;       // water it can hold; 0 means it holds none
-    std::int32_t rateMgPerStep = 0;    // most water it exchanges with the air per step
-    bool film = false;                 // a surface film that a wipe can take off (a pane)
-    bool wipes = false;                // takes water off films when wiped over them (a towel)
-    bool hasSurfaceC = false;          // surface held at a fixed temperature (glass against outdoors)
-    std::int32_t surfaceC = 0;         // whole degrees Celsius
+    float density = 0.0f;     // kg/m^3
+    float friction = 0.0f;    // dimensionless coefficient, 0..10
+    float restitution = 0.0f; // dimensionless, 0..1
+    // Measured values. A material without a measurement leaves them empty, and no system may
+    // invent a number for a missing one.
+    std::optional<float> conductivity;        // W/(m K)
+    std::optional<float> specificHeat;        // J/(kg K)
+    std::optional<float> ignitionTemperature; // K
+    std::optional<float> waterCapacity;       // kg of water held per kg of dry material
+    std::optional<float> waterReleaseRate;    // 1/s, fraction of the held water that can leave per second
+    std::string source;                       // where the numbers come from
+    std::string licence;                      // SPDX id of the licence the numbers are shared under
 };
 
-// One thing in the room: a collision shape, a material and the water it starts with.
-struct PropDesc
+// A prop that holds liquid water: a glass, a jug, a kettle. Water in the room is always held by
+// something like this, never a room-wide pool. The moisture system reads these when it exists;
+// until then they are carried and hashed so two peers with different data are told apart.
+struct Container
 {
-    std::string id; // stable instance id; also the order water transfers are settled in
-    SimObjectKind kind = SIM_OBJECT_PROP;
-    std::string material;
-    std::int32_t materialIndex = -1;
-    SimShape shape = SIM_SHAPE_BOX;
-    Vec3 extents;
-    bool isStatic = false;
-    Vec3 position;
-    Vec3 axis{0.0f, 1.0f, 0.0f};
-    float angle = 0.0f; // radians about `axis`; the rigid body system turns it into a rotation
-    std::int64_t waterMg = 0;
-    // Starting temperature in whole degrees C, -100..1000, for a prop that has one. INT32_MIN when
-    // the scene gives none, which means the prop starts at the room's ambient temperature.
-    std::int32_t initialC = INT32_MIN;
+    float capacityG = 0.0f; // grams of liquid water the container holds when full
+    float contentsG = 0.0f; // grams of liquid water in it when the scene starts, <= capacityG
+    Vec3 openingAt;         // m, centre of the opening in the prop's own frame (origin at the box centre)
+    Vec3 openingDir;        // unit vector pointing out of the opening, in the prop's own frame
 };
 
-// The in-memory form of a scene file: everything a world is created from.
+// One object kind (prop.json): its collision box, material and how it moves.
+struct Prop
+{
+    std::string id;
+    SimObjectKind kind = SIM_OBJECT_PROP;
+    std::uint32_t material = 0; // index into Scene::materials
+    bool isStatic = false;
+    bool continuous = false;    // dynamic only: sweep the motion so thin objects cannot tunnel
+    Vec3 half;                  // collision box half extents, m
+    float convexRadius = 0.0f;  // m, rounding of the box edges the collision engine uses, <= smallest half extent
+    std::optional<float> heatSource; // degrees Celsius added per step to the cell holding the centre
+    std::optional<Container> container; // present when the prop holds liquid water
+};
+
+struct Placement
+{
+    std::uint32_t prop = 0; // index into Scene::props
+    Vec3 at;                // centre of the collision box, m
+    Vec3 axis;              // unit vector the rotation turns about
+    float radians = 0.0f;   // rotation about `axis`, right-handed
+};
+
+// The room shell: a floor, ceiling and four walls around the grid.
+struct Shell
+{
+    std::uint32_t material = 0;
+    float thickness = 0.0f;    // m, outside the grid
+    float convexRadius = 0.0f; // m, as for Prop
+};
+
 struct Scene
 {
-    Scene();
-    std::int32_t latent;
-    std::int32_t absorbPermille;
-    std::int32_t exchangeDivisor;
-    std::int32_t airCapacity;
-    std::int32_t saturationAt20;
-    std::int32_t reachMm;
-    SimWorldDesc desc{};
-    std::int32_t maxBodies = 1024; // rigid body capacity, mirrors of characters included
-    std::int32_t humidityPermille = 0; // starting air vapour as a share of saturation
-    bool open = false;                 // vapour leaves the room
-    std::int32_t exportPermille = 0;   // share of the air's vapour that leaves per step when open
-    std::vector<MaterialDesc> materials;
-    std::vector<PropDesc> props;
-    std::uint64_t digest = 0; // hash of the canonical values above, set by finishScene()
+    std::string id;
+    std::int32_t cellsX = 0;
+    std::int32_t cellsY = 0;
+    std::int32_t cellsZ = 0;
+    float cellSize = 0.0f;         // m
+    std::int32_t ambientHeat = 0;  // 16.16 degrees Celsius
+    std::int32_t conductivity = 0; // heat kernel k
+    std::int32_t divisor = 0;      // heat kernel d
+    float gravity[3] = {0.0f, 0.0f, 0.0f}; // m/s^2
+    // Material of the kinematic bodies that stand in for objects other systems move (characters).
+    std::uint32_t foreignMaterial = 0;
+    std::optional<Shell> shell;
+
+    // Only what the scene places, in order of first use, so extra files in a bundle change nothing.
+    std::vector<Material> materials;
+    std::vector<Prop> props;
+    std::vector<Placement> placements; // in the order the objects are created, after the shell
+
+    // The one heat source: the cell holding the centre of the placed prop with a heat source.
+    std::int32_t sourceX = -1;
+    std::int32_t sourceY = -1;
+    std::int32_t sourceZ = -1;
+    std::int32_t sourceAmount = 0; // 16.16 degrees Celsius per step
+
+    // Number of objects a world gets from this scene: the shell (6) plus the placements.
+    std::size_t objectCount() const { return (shell ? 6u : 0u) + placements.size(); }
+    std::uint64_t hash() const;
+    // The numeric world description for this scene, with `scene` left null for the caller to set.
+    SimWorldDesc worldDesc() const;
 };
 
-// Parses and validates scene bytes. On failure returns false and `error` starts with a field path.
-bool parseScene(const char* bytes, std::size_t size, Scene& out, std::string& error);
+// One content file as the host read it.
+struct File
+{
+    std::int32_t kind; // SimContentKind
+    std::string_view text;
+};
 
-// Checks ranges, references and resource counts. Used for parsed scenes and for the scene built
-// from a SimWorldDesc.
-bool validateScene(Scene& scene, std::string& error);
+// Builds the scene `sceneId` from `files`. Every file is parsed and checked, used or not. Returns
+// false and says which file and field was wrong in `error`.
+bool load(const std::vector<File>& files, std::string_view sceneId, Scene& out, std::string& error);
+} // namespace sim::scene
 
-// The scene for a plain SimWorldDesc: the original room, furniture included.
-Scene sceneFromDesc(const SimWorldDesc& desc);
-
-// Hash of every simulation value, independent of key order, whitespace and visual data.
-std::uint64_t sceneDigest(const Scene& scene);
-} // namespace sim
+// The opaque handle behind the C API.
+struct SimScene
+{
+    sim::scene::Scene scene;
+};

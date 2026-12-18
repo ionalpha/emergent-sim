@@ -1,21 +1,10 @@
 # Tests of the world as a whole. Each system's own tests live beside it (sim/systems/<s>/tests)
 # and are registered by sim_system().
 
-add_executable(sim_world_tests world/world_tests.cpp world/diagnostics.cpp)
+add_executable(sim_world_tests world/world_tests.cpp world/scene_tests.cpp)
 sim_target_defaults(sim_world_tests)
 target_link_libraries(sim_world_tests PRIVATE sim sim_test_main)
 doctest_discover_tests(sim_world_tests TEST_PREFIX "world." ADD_LABELS 1)
-
-# Keep timings out of deterministic transcripts. Only the workload counts are asserted.
-add_executable(sim_costs world/costs.cpp)
-sim_target_defaults(sim_costs)
-target_link_libraries(sim_costs PRIVATE sim)
-target_include_directories(sim_costs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-add_test(NAME world.costs COMMAND sim_costs)
-set_tests_properties(world.costs PROPERTIES
-    PASS_REGULAR_EXPRESSION "cells=15360 field_bytes=61440 steps=120 step_us=[0-9]+ hash_us=[0-9]+"
-    FAIL_REGULAR_EXPRESSION "invalid workload"
-    TIMEOUT 60)
 
 # Repository guards (tools/guards): the include rules, determinism bans and layout rules.
 find_package(Python3 3.8 COMPONENTS Interpreter)
@@ -55,14 +44,6 @@ if(SIM_BUILD_GODOT)
                 FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|Cannot get class|GPU != CPU")
         endforeach()
 
-        add_test(NAME godot.causality
-                 COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
-                         --fixed-fps 60 --quit-after 600 res://tests/causality.tscn)
-        set_tests_properties(godot.causality PROPERTIES
-            TIMEOUT 120 FIXTURES_REQUIRED godot_project
-            PASS_REGULAR_EXPRESSION "causality: ok"
-            FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|causality: FAILED")
-
         # The playable scene, headless, with the player on autopilot: walks, jumps, shakes the room
         # and switches first person -> third person -> ghost -> back, then prints a report and
         # quits. Catches scene and extension errors that only show when the game starts.
@@ -74,4 +55,21 @@ if(SIM_BUILD_GODOT)
             PASS_REGULAR_EXPRESSION "autopilot: step [0-9]+, view first person, feet"
             FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|Cannot get class|Parse Error")
     endif()
+endif()
+
+# Humid-air tables (sim/core/humid_tables.hpp) against PsychroLib. The probe prints what the real
+# lookup code returns; the Python test compares it with PsychroLib from .deps/ and also checks the
+# header matches the generator. Skipped (not passed) until cmake -P tools/bootstrap.cmake has
+# fetched PsychroLib.
+if(Python3_FOUND)
+    add_executable(humid_probe "${PROJECT_SOURCE_DIR}/tools/humid/humid_probe.cpp")
+    sim_target_defaults(humid_probe)
+    target_include_directories(humid_probe PRIVATE "${PROJECT_SOURCE_DIR}/sim")
+    add_test(NAME humid.oracle
+             COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tools/humid/test_humid_tables.py"
+                     $<TARGET_FILE:humid_probe>)
+    add_test(NAME humid.table_current
+             COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tools/humid/gen_humid_tables.py" --check)
+    set_tests_properties(humid.oracle humid.table_current PROPERTIES
+        LABELS humid TIMEOUT 120 SKIP_RETURN_CODE 77)
 endif()

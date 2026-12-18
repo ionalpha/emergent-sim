@@ -25,7 +25,7 @@ sim/                      the simulation library. No engine code, ever.
     compute.h               the GPU interface a host implements
     <system>.h              a system's own inputs and reads (heat.h, rigid_bodies.h, ...)
   core/                   maths, hashing, grid indexing. No simulation meaning.
-  scene/                  scene descriptions, validation and loading
+  scene/                  the scene description a world is created from, and the JSON loader
   world/                  what systems share: object table, inputs, pushes, collision queries
   systems/<name>/         one aspect of the simulation: system.cmake, README.md, code, tests/
   gen/<name>/             a deterministic generator that outputs a scene description (planned)
@@ -68,8 +68,7 @@ A system is a directory under `sim/systems/`. Nothing else lists systems: the bu
 2. `README.md` says, in this order: what the system simulates, its state, what it reads from and writes to the world, its inputs, how it steps, its invariants, how it behaves in multiplayer (a `- **Multiplayer:**` entry, see below), and its C API. Look at `sim/systems/heat/README.md`.
 3. `tests/` has at least one test that fails without the system.
 4. A public header, if the system takes inputs or exposes reads of its own, goes in `sim/include/sim/<name>.h`, never inside the system directory.
-5. Every byte of private state that can change a later step goes into `hashState`. Restore that same state in `restoreFrom` on a fresh system in an identical scene. Rebind any borrowed pointers to the destination.
-6. Declare shared resource ownership, producers and consumers in [the system contract](docs/contracts.md). Exercise the system in a snapshot test with live state and queued input. Compare hashes over subsequent steps.
+5. Every byte of private state that can change a later step goes into `hashState`.
 
 ## Determinism
 
@@ -106,9 +105,9 @@ A host never writes simulation state except through inputs, never reads anything
 
 To add an engine, add `hosts/<engine>/` with its own `CMakeLists.txt`, an `option(SIM_BUILD_<ENGINE>)` in the root `CMakeLists.txt`, and a test that runs a scripted session and prints the state hash. That hash must equal the headless host's for the same inputs.
 
-## Content, scenes and modes (planned)
+## Content, scenes and modes
 
-See [the room](content/scenes/room/scene.json) for the supported scene format. Hosts pass bytes to `sim_world_create_scene`. The descriptor API remains available for programmatic worlds. The generator layout below describes planned extensions.
+The loader exists (`sim/scene/`, `sim/include/sim/scene.h`); the first generator does not. A host reads the content files, hands the bytes to `sim_scene_load`, and creates the world from the scene. The room is `content/scenes/room/scene.json`. `content/README.md` and the README in each content folder give the formats and every field's unit and range.
 
 - **A scene** is a place (the room, the museum) in `content/scenes/<id>/scene.json`. It places props, runs generators, and may include other scenes, so each museum exhibit can also load and be tested alone.
 - **Generation** combines three independent choices: a structure type (`content/structures/`), a theme (`content/themes/`) and a seed. The generator in `sim/gen/` outputs roles (door, wall run, pipe); the theme fills each role with a prop. Never nest one choice inside another's folder.
@@ -134,7 +133,7 @@ Every value someone might want to tune is data. Code holds what determinism and 
 - **Refuse bad data; never clamp it.** A value outside its documented range, a NaN or an unknown key is refused with an error naming the field. Clamping hides the mistake.
 - **Defaults are data too.** A default lives in `content/`, so changing it is a data change a reviewer can see in the diff.
 - **Every field documents its unit and valid range** in the README of its format.
-- **Moving a constant into data is its own pull request.** Today `sim/systems/characters/characters.cpp` still holds walk speed, jump speed and gravity as constants, and `sim_default_room_desc()` holds the grid and the radiator. They move to data once the scene loader exists.
+- **Moving a constant into data is its own pull request.** The room's grid, gravity, heat settings, shell and radiator are in `content/` now. `sim/systems/characters/characters.cpp` still holds walk speed, jump speed and its own gravity as constants; they move to data in their own pull request.
 
 ## Tests and evidence
 
@@ -149,12 +148,12 @@ Every value someone might want to tune is data. Code holds what determinism and 
 
 | Rule | What it rejects |
 |---|---|
-| `engine-free` | an engine or third-party header in `sim/`, except a library in that system's `LINK`; anything but the standard library in `hosts/headless` |
+| `engine-free` | an engine or third-party header in `sim/`, except a library in that system's `LINK`; anything but the standard library in `hosts/headless` (which may also read files with `<filesystem>` and `<fstream>`; `sim/` may not) |
 | `layers` | an include that breaks the table above |
 | `no-cross-system` | a system or generator including another system or generator |
 | `hosts-public` | a host or test reaching past the public API |
 | `determinism` | `rand`, clocks, `getenv`, unordered containers, threads, transcendental maths, `fma`, `long double` in `sim/` code |
-| `system-layout` | a system without `system.cmake`, `README.md` or `tests/`, or whose README has no `- **Multiplayer:**` entry; a generator without `README.md` or `tests/`; a public header that names no system |
+| `system-layout` | a system without `system.cmake`, `README.md` or `tests/`, or whose README has no `- **Multiplayer:**` entry; a generator without `README.md` or `tests/`; a public header that names no system (`sim.h`, `compute.h` and `scene.h` excepted) |
 | `content-id` | a `.json` under `content/` without a well-formed `"id"`, or with one already used |
 | `content-files` | a binary under `content/` whose type is not stored with Git LFS, or with no `SOURCE.md` beside it |
 | `deferred-work` | `TODO`, `FIXME`, `XXX`, `HACK`. Open an issue instead. | <!-- guard: allow deferred-work (lists the markers) -->

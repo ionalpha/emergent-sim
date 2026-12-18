@@ -3,24 +3,38 @@
 #include "core/hash.hpp"
 
 #include <cmath>
-#include <cstring>
-#include <memory>
 #include <new>
-#include <string>
 
 namespace
 {
-// Upper bound per axis. Keeps every cell index inside int32 with room to spare and bounds the
-// allocation a bad description can request.
-constexpr std::int32_t kMaxCellsPerAxis = 512;
-
-bool gridValid(const SimWorldDesc& d)
+bool descValid(const SimWorldDesc& d)
 {
     for (std::int32_t n : {d.cells_x, d.cells_y, d.cells_z})
-        if (n <= 0 || n > kMaxCellsPerAxis)
+        if (n <= 0 || n > sim::scene::kMaxCellsPerAxis)
             return false;
-    return std::isfinite(d.cell_size) && d.cell_size > 0.0f &&
-           static_cast<std::int64_t>(d.cells_x) * d.cells_y * d.cells_z <= sim::kMaxSceneCells;
+    for (float g : d.gravity)
+        if (!std::isfinite(g) || g > SIM_MAX_GRAVITY || g < -SIM_MAX_GRAVITY)
+            return false;
+    return std::isfinite(d.cell_size) && d.cell_size > 0.0f;
+}
+
+// Every number the world was created from goes into the hash, so two peers created from
+// different data differ from the first hash they compare.
+void hashDesc(sim::Hasher& h, const SimWorldDesc& d)
+{
+    h.value(d.cells_x);
+    h.value(d.cells_y);
+    h.value(d.cells_z);
+    h.value(d.cell_size);
+    h.value(d.ambient_heat);
+    h.value(d.conductivity);
+    h.value(d.divisor);
+    h.value(d.source_x);
+    h.value(d.source_y);
+    h.value(d.source_z);
+    h.value(d.source_amount);
+    for (float g : d.gravity)
+        h.value(g);
 }
 
 const sim::Object* objectAt(const SimWorld* world, int32_t index)
@@ -36,23 +50,29 @@ bool finite3(const float v[3])
 }
 } // namespace
 
-namespace sim
+extern "C" {
+
+SimWorld* sim_world_create(const SimWorldDesc* desc)
 {
-SimWorld* createWorld(std::shared_ptr<const Scene> scene)
-{
-    if (!scene)
+    if (!desc || !descValid(*desc))
         return nullptr;
     auto* world = new (std::nothrow) SimWorld;
     if (!world)
         return nullptr;
-    world->state.desc = scene->desc;
-    world->state.scene = std::move(scene);
+    world->state.desc = *desc;
+    // The scene is only read here; the world keeps a hash of it and the prop ids, not the pointer.
+    world->state.desc.scene = nullptr;
+    world->sceneHash = desc->scene ? desc->scene->scene.hash() : 0;
+    const sim::scene::Scene* scene = desc->scene ? &desc->scene->scene : nullptr;
     try
     {
-        for (std::size_t i = 0; i < kSystemRegistryCount; ++i)
+        if (scene)
+            for (const sim::scene::Prop& p : scene->props)
+                world->state.propIds.push_back(p.id);
+        for (std::size_t i = 0; i < sim::kSystemRegistryCount; ++i)
         {
-            SystemContext context{world->state.desc, world->state, static_cast<SystemId>(i)};
-            std::unique_ptr<System> s = kSystemRegistry[i].create(context);
+            sim::SystemContext context{world->state.desc, world->state, static_cast<sim::SystemId>(i), scene};
+            std::unique_ptr<sim::System> s = sim::kSystemRegistry[i].create(context);
             if (!s)
             {
                 delete world;
@@ -68,142 +88,6 @@ SimWorld* createWorld(std::shared_ptr<const Scene> scene)
     }
     return world;
 }
-} // namespace sim
-
-extern "C" {
-
-SimWorldDesc sim_default_room_desc(void)
-{
-    SimWorldDesc d{};
-    d.cells_x = 16; // 4.0 m
-    d.cells_y = 10; // 2.5 m
-    d.cells_z = 12; // 3.0 m
-    d.cell_size = 0.25f;
-    d.ambient_heat = 16 * SIM_FIXED_ONE;
-    d.conductivity = 1;
-    d.divisor = 8;
-    d.source_x = 3; // the radiator's cell, against the back wall
-    d.source_y = 1;
-    d.source_z = 0;
-    d.source_amount = SIM_FIXED_ONE / 2;
-    return d;
-}
-
-SimWorld* sim_world_create(const SimWorldDesc* desc)
-{
-    if (!desc || !gridValid(*desc))
-        return nullptr;
-    try
-    {
-        return sim::createWorld(std::make_shared<const sim::Scene>(sim::sceneFromDesc(*desc)));
-    }
-    catch (const std::bad_alloc&)
-    {
-        return nullptr;
-    }
-}
-
-SimWorld* sim_world_create_scene(const char* bytes, size_t size)
-{
-    try
-    {
-        sim::Scene scene;
-        std::string error;
-        if (!sim::parseScene(bytes, size, scene, error))
-            return nullptr;
-        return sim::createWorld(std::make_shared<const sim::Scene>(std::move(scene)));
-    }
-    catch (const std::bad_alloc&)
-    {
-        return nullptr;
-    }
-}
-
-int sim_scene_validate(const char* bytes, size_t size, char* error, size_t error_size)
-{
-    std::string message;
-    bool ok = false;
-    try
-    {
-        sim::Scene scene;
-        ok = sim::parseScene(bytes, size, scene, message);
-    }
-    catch (const std::bad_alloc&)
-    {
-        message = "scene: out of memory";
-    }
-    if (!ok && error && error_size > 0)
-    {
-        const std::size_t n = message.size() < error_size - 1 ? message.size() : error_size - 1;
-        std::memcpy(error, message.data(), n);
-        error[n] = '\0';
-    }
-    return ok ? 1 : 0;
-}
-
-int sim_world_ok(const SimWorld* world)
-{
-    return world && world->state.fault.empty() ? 1 : 0;
-}
-
-const char* sim_world_fault(const SimWorld* world)
-{
-    return world ? world->state.fault.c_str() : "";
-}
-
-int sim_world_wipe(SimWorld* world, SimObjectId actor)
-{
-    if (!world || !world->state.fault.empty())
-        return 0;
-    const sim::Object* o = world->state.objects.find(actor);
-    if (!o || o->kind != SIM_OBJECT_CHARACTER)
-        return 0;
-    // Whether a towel and a wet pane are in reach is decided when the step applies the wipe.
-    world->state.wipeActor = actor;
-    return 1;
-}
-
-int64_t sim_world_measure(const SimWorld* world, const char* key)
-{
-    if (!world || !key)
-        return INT64_MIN;
-    for (const auto& s : world->systems)
-    {
-        const std::int64_t v = s->measure(key);
-        if (v != INT64_MIN)
-            return v;
-    }
-    return INT64_MIN;
-}
-
-SimWorld* sim_world_clone(const SimWorld* source)
-{
-    if (!source)
-        return nullptr;
-    try
-    {
-        std::unique_ptr<SimWorld, decltype(&sim_world_destroy)> copy(sim::createWorld(source->state.scene),
-                                                                     sim_world_destroy);
-        if (!copy)
-            return nullptr;
-        copy->state.steps = source->state.steps;
-        copy->state.objects = source->state.objects;
-        copy->state.inputs = source->state.inputs;
-        copy->state.pushes = source->state.pushes;
-        copy->state.fault = source->state.fault;
-        copy->state.wipeActor = source->state.wipeActor;
-        for (std::size_t i = 0; i < copy->systems.size(); ++i)
-            if (!copy->systems[i]->restoreFrom(*source->systems[i]))
-                return nullptr;
-        if (sim_world_state_hash(copy.get()) != sim_world_state_hash(source))
-            return nullptr;
-        return copy.release();
-    }
-    catch (const std::bad_alloc&)
-    {
-        return nullptr;
-    }
-}
 
 void sim_world_destroy(SimWorld* world)
 {
@@ -217,18 +101,13 @@ void sim_world_destroy(SimWorld* world)
 
 void sim_world_step(SimWorld* world)
 {
-    if (!world || !world->state.fault.empty())
+    if (!world)
         return;
     world->state.objects.rememberPoses();
     for (auto& s : world->systems)
-    {
         s->step(world->state);
-        if (!world->state.fault.empty())
-            return; // a faulted world stops here; nothing past this point looks like a good step
-    }
     world->state.inputs.clear();
     world->state.pushes.clear();
-    world->state.wipeActor = SIM_NO_OBJECT;
     ++world->state.steps;
 }
 
@@ -237,37 +116,14 @@ uint64_t sim_world_step_count(const SimWorld* world)
     return world ? world->state.steps : 0;
 }
 
-const char* sim_world_system_name(const SimWorld* world, size_t index)
-{
-    return world && index < world->systems.size() ? sim::kSystemRegistry[index].name : nullptr;
-}
-
-uint64_t sim_world_system_hash(const SimWorld* world, const char* name)
-{
-    if (!world || !name)
-        return 0;
-    for (std::size_t i = 0; i < world->systems.size(); ++i)
-    {
-        if (std::strcmp(name, sim::kSystemRegistry[i].name) == 0)
-        {
-            sim::Hasher h;
-            world->systems[i]->hashState(h);
-            return h.result();
-        }
-    }
-    return 0;
-}
-
 uint64_t sim_world_state_hash(const SimWorld* world)
 {
     if (!world)
         return 0;
     sim::Hasher h;
     h.value(world->state.steps);
-    h.value(world->state.scene ? world->state.scene->digest : std::uint64_t{0});
-    h.value(world->state.wipeActor);
-    h.bytes(world->state.fault.data(), world->state.fault.size());
-    h.value(static_cast<std::uint64_t>(world->state.fault.size()));
+    hashDesc(h, world->state.desc);
+    h.value(world->sceneHash);
     world->state.objects.hashState(h);
     world->state.inputs.hashState(h);
     world->state.pushes.hashState(h);
@@ -296,6 +152,16 @@ int32_t sim_world_object_info(const SimWorld* world, int32_t index, SimObjectInf
     info.is_static = o->isStatic ? 1 : 0;
     *out_info = info;
     return 1;
+}
+
+const char* sim_world_object_prop(const SimWorld* world, int32_t index)
+{
+    const sim::Object* o = objectAt(world, index);
+    if (!o)
+        return nullptr;
+    if (o->prop == 0 || o->prop > world->state.propIds.size())
+        return "";
+    return world->state.propIds[o->prop - 1].c_str();
 }
 
 int32_t sim_world_object_pose(const SimWorld* world, int32_t index, float out_position[3], float out_rotation[4])

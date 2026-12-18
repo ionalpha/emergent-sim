@@ -1,14 +1,37 @@
-# Scene format v1
+# scene
 
-Start with [the room](../../content/scenes/room/scene.json). Hosts pass at most 65,536 bytes to `sim_scene_validate` for a field-specific error or `sim_world_create_scene` to build a world. The simulation never opens a file.
+The scene description: the in-memory form of `content/` that a world is created from, and the parser that builds it from bytes a host hands over.
 
-A scene names its grid, heat settings, air, limits, materials and props. Material references are local to the file. Give every prop a stable ID. Keep array order fixed when comparing physics replays because it sets body creation order.
+- Hand-made scenes and generator output use this one type.
+- `world/` and systems read it when a world is created; each system takes what it needs (heat reads the grid, rigid bodies read collision, shape and material values).
+- It includes only `core/` and the public API, so generators can produce it without seeing the world.
 
-- `grid.cells` gives three counts, each 1 to 512 and at most 16,777,216 cells together. `cell_size_m` gives the edge length.
-- `heat.ambient_c` sets initial air temperature. A source specifies its cell and degrees added per tick. Conductivity and divisor are kernel coefficients.
-- `air.humidity_permille` gives the initial fraction of saturation in thousandths. An open boundary removes `export_permille` thousandths of vapour per step.
-- Up to 64 materials can supply density, specific heat and [water properties](../systems/moisture/README.md).
-- Up to 512 props supply a material, centre `at` and shape dimensions `half` in metres. Boxes use half extents. Capsules use radius and cylinder half-height. Optional `initial_c` and `water_mg` set the starting state.
-- `limits.max_bodies` includes runtime character mirrors. Check `sim_world_ok` after stepping and use `sim_world_fault` for diagnostics.
+The formats and every field's unit and range are in `content/README.md` and the README of each content folder. This file is about the code.
 
-To test a new absorbent object, copy the photograph prop, give it a different ID and position, and change its material. Read `holder:<id>` through `sim_world_measure` before and after stepping.
+## Files
+
+| File | What it holds |
+|---|---|
+| `json.hpp`, `json.cpp` | A small JSON reader. Strict: duplicate keys, bad escapes, control characters, numbers outside the JSON grammar and nesting deeper than 32 are errors. Errors carry a line and column. |
+| `scene.hpp` | `Material`, `Prop`, `Container`, `Placement`, `Shell`, `Scene`, and `load()`. `SimScene` (the C handle) wraps a `Scene`. |
+| `loader.cpp` | Turns the files into a `Scene`: reads each field with its range, refuses unknown keys, resolves ids, hashes the result. |
+| `scene_api.cpp` | The C functions in `sim/include/sim/scene.h`. |
+
+## How loading works
+
+1. The host passes every `scene.json`, `prop.json` and `material.json` it found as bytes. `sim/` never opens a file.
+2. Every file is parsed and checked, whether or not the scene uses it, so a broken prop fails the load even if nobody placed it. Ids must be well formed and unique within their kind.
+3. The scene is resolved: each placement names a prop by id, each prop names a material by id. The first use of a material or prop fixes its index, so adding an unused file changes nothing.
+4. `Scene::hash()` folds every resolved number that reaches the simulation (not the file text) into one FNV-1a value. The world adds it to its state hash, so two machines with different content differ at the first hash check.
+
+## Why a hand-rolled JSON reader
+
+`AGENTS.md` asks for a reason before any dependency, and none of the existing ones parse JSON. The formats need objects, arrays, strings, booleans and numbers. A reader of about 400 lines that rejects everything ambiguous is easier to audit for determinism than a library whose number parsing and duplicate-key handling differ between versions. Numbers go through `std::from_chars`, which does not read the locale.
+
+## Validation
+
+Every numeric field has a documented range. A value outside it, a NaN, an infinity, a wrong type, a missing required key or a key the format does not have is an error naming the file's id and the field. Nothing is clamped and nothing is ignored.
+
+## Not yet supported
+
+`generate` and `exhibits` in `scene.json` (the generators and scene includes), compound or offset collision shapes (a prop has exactly one box), and any system reading a material's thermal or water values or a prop's container. These are carried, validated and hashed so that a later system can read them without a format change.
