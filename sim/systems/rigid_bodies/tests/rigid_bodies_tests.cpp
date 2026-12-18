@@ -54,9 +54,9 @@ TEST_CASE("loose bodies settle inside the room")
         CHECK(pos[2] > 0.0f);
         CHECK(pos[2] < depth);
     }
-    // Towel, photograph, six crates, pan, the fan's base, head and rotor, eight chain links and the
+    // Towel, photograph, six crates, pan, the fan's base, head and rotor, three chain links and the
     // lamp; the blind's five slats and their ten cord links; the fan's sixteen cord links and its plug.
-    CHECK(dynamicBodies == 53);
+    CHECK(dynamicBodies == 48);
 }
 
 TEST_CASE("the radiator sits on the heat source cell")
@@ -271,16 +271,16 @@ TEST_CASE("the room's lamp hangs at rest from its chain")
     World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     const Chain c = findChain(w);
-    REQUIRE(c.links.size() == 8);
+    REQUIRE(c.links.size() == 3);
     REQUIRE(c.lamp >= 0);
     for (int i = 0; i < 300; ++i)
         sim_world_step(w.ptr);
     const Pose lamp = poseOf(w, c.lamp);
     CHECK(lamp.p[0] == doctest::Approx(kAnchor[0]).epsilon(0.001));
     CHECK(lamp.p[2] == doctest::Approx(kAnchor[2]).epsilon(0.001));
-    // Eight links of 0.1 m plus the lamp's own half height below the anchor, less the stretch of
+    // Three links of 0.1 m plus the lamp's own half height below the anchor, less the stretch of
     // the joints under its weight.
-    CHECK(lamp.p[1] == doctest::Approx(kAnchor[1] - 0.8f - kLampHalf).epsilon(0.005));
+    CHECK(lamp.p[1] == doctest::Approx(kAnchor[1] - 0.3f - kLampHalf).epsilon(0.005));
     CHECK(largestJointGap(w, c) < 0.002f);
 }
 
@@ -325,13 +325,36 @@ TEST_CASE("a shaken room swings the lamp, the chain keeps its length, and the la
     CHECK(largestJointGap(w, c) < 0.002f);
 }
 
-TEST_CASE("a character walking into the lamp pushes it aside")
+TEST_CASE("a character walks under the lamp without touching it")
 {
     World w(simtest::roomDesc());
     REQUIRE(w.ptr != nullptr);
     const Chain c = findChain(w);
     REQUIRE(c.lamp >= 0);
-    const float feet[3] = {kAnchor[0] - 1.5f, 0.05f, kAnchor[2]};
+    const float feet[3] = {kAnchor[0], 0.05f, kAnchor[2] + 1.0f};
+    const SimObjectId who = sim_world_add_character(w.ptr, feet);
+    REQUIRE(who != SIM_NO_OBJECT);
+    for (int i = 0; i < 65; ++i)
+    {
+        const SimCharacterInput walk{0.0f, -1.0f, 0.0f, 0u};
+        REQUIRE(sim_world_input_character(w.ptr, who, &walk) == 1);
+        sim_world_step(w.ptr);
+        const Pose lamp = poseOf(w, c.lamp);
+        CHECK(lamp.p[1] - kLampHalf > SIM_CHARACTER_HEIGHT + 0.25f);
+        CHECK(std::fabs(lamp.p[2] - kAnchor[2]) < 0.01f);
+    }
+    SimCharacterState player{};
+    REQUIRE(sim_world_character_state(w.ptr, who, &player));
+    CHECK(player.feet[2] < kAnchor[2] - 0.35f);
+}
+
+TEST_CASE("a character jumping into the lamp pushes it aside")
+{
+    World w(simtest::roomDesc());
+    REQUIRE(w.ptr != nullptr);
+    const Chain c = findChain(w);
+    REQUIRE(c.lamp >= 0);
+    const float feet[3] = {kAnchor[0], 0.05f, kAnchor[2] + 1.0f};
     const SimObjectId who = sim_world_add_character(w.ptr, feet);
     REQUIRE(who != SIM_NO_OBJECT);
     for (int i = 0; i < 60; ++i)
@@ -340,10 +363,10 @@ TEST_CASE("a character walking into the lamp pushes it aside")
     float widest = 0.0f;
     for (int i = 0; i < 300; ++i)
     {
-        const SimCharacterInput walk{1.0f, 0.0f, 0.0f, 0u};
+        const SimCharacterInput walk{0.0f, -1.0f, 0.0f, i == 7 ? SIM_MOVE_JUMP : 0u};
         REQUIRE(sim_world_input_character(w.ptr, who, &walk) == 1);
         sim_world_step(w.ptr);
-        widest = std::fmax(widest, std::fabs(poseOf(w, c.lamp).p[0] - before.p[0]));
+        widest = std::fmax(widest, std::fabs(poseOf(w, c.lamp).p[2] - before.p[2]));
     }
     CHECK(widest > 0.05f);
     CHECK(largestJointGap(w, c) < 0.01f);
