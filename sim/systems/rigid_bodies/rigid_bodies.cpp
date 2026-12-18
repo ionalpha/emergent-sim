@@ -93,8 +93,9 @@ struct RigidBodiesSystem::Impl
     WorldState* world = nullptr;
     std::vector<BodyRecord> bodies; // in creation order
     std::size_t objectsSeen = 0;    // object table entries already considered for mirroring
+    bool ready = false;             // the scene's room was built in full
 
-    Impl()
+    explicit Impl(std::int32_t maxBodies)
     {
         broadPhaseLayers.MapObjectToBroadPhaseLayer(Layers::Static, JPH::BroadPhaseLayer(0));
         broadPhaseLayers.MapObjectToBroadPhaseLayer(Layers::Moving, JPH::BroadPhaseLayer(1));
@@ -102,7 +103,9 @@ struct RigidBodiesSystem::Impl
         objectPairs.EnableCollision(Layers::Moving, Layers::Moving);
         objectVsBroadPhase = std::make_unique<JPH::ObjectVsBroadPhaseLayerFilterTable>(
             broadPhaseLayers, 2, objectPairs, Layers::Count);
-        system.Init(1024, 0, 1024, 1024, broadPhaseLayers, *objectVsBroadPhase, objectPairs);
+        const JPH::uint capacity = static_cast<JPH::uint>(maxBodies);
+        const JPH::uint pairs = std::max<JPH::uint>(1024u, capacity);
+        system.Init(capacity, 0, pairs, pairs, broadPhaseLayers, *objectVsBroadPhase, objectPairs);
         system.SetGravity(JPH::Vec3(0.0f, -9.81f, 0.0f));
     }
 
@@ -130,15 +133,31 @@ struct RigidBodiesSystem::Impl
         settings.mUserData = o.id;
         const JPH::BodyID id = system.GetBodyInterface().CreateAndAddBody(
             settings, isStatic ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
+        // Jolt hands back an invalid id when it is out of bodies. Keeping going would leave an
+        // object with no body, so the world faults instead.
+        if (id.IsInvalid())
+        {
+            if (world->fault.empty())
+                world->fault = "rigid_bodies: out of body capacity (limits.max_bodies " +
+                               std::to_string(system.GetMaxBodies()) + ")";
+            return id;
+        }
         bodies.push_back({id, objectIndex, motion != JPH::EMotionType::Kinematic});
         return id;
     }
 
-    void addBox(SimObjectKind kind, Vec3 half, Vec3 position, Quat rotation, bool isStatic)
+    // Adds the scene prop to the object table and gives it a body.
+    bool addProp(const PropDesc& p)
     {
-        world->objects.add(self, kind, SIM_SHAPE_BOX, half, isStatic, position, rotation);
+        Quat rotation;
+        if (p.angle != 0.0f)
+            rotation = fromJolt(JPH::Quat::sRotation(toJolt(p.axis).Normalized(), p.angle));
+        world->objects.add(self, p.kind, p.shape, p.extents, p.isStatic, p.position, rotation);
         const std::size_t index = world->objects.size() - 1;
-        createBody(world->objects[index], index, isStatic ? JPH::EMotionType::Static : JPH::EMotionType::Dynamic);
+        world->propIds.push_back(world->objects[index].id);
+        world->propIndices.push_back(index);
+        createBody(world->objects[index], index, p.isStatic ? JPH::EMotionType::Static : JPH::EMotionType::Dynamic);
+        return world->fault.empty();
     }
 
     JPH::BodyID bodyOf(SimObjectId object) const
@@ -240,52 +259,14 @@ struct RigidBodiesSystem::Impl
         }
     }
 
-    // The room's furniture. This is content, and moves to the room data file when rooms are
-    // loaded from data; the radiator already follows the heat source cell so the two cannot
-    // disagree.
-    void buildRoom(const SimWorldDesc& desc)
+    // The room: every prop of the scene, in scene order, so ids and body order follow the data.
+    bool buildRoom(const Scene& scene)
     {
-        const float cell = desc.cell_size;
-        const float width = static_cast<float>(desc.cells_x) * cell;
-        const float height = static_cast<float>(desc.cells_y) * cell;
-        const float depth = static_cast<float>(desc.cells_z) * cell;
-        const float wall = 0.1f;
-        const float hw = width * 0.5f;
-        const float hh = height * 0.5f;
-        const float hd = depth * 0.5f;
-        const Quat identity;
-
-        // Shell: floor, ceiling, four walls.
-        addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, -wall, hd}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, height + wall, hd}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {-wall, hh, hd}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {width + wall, hh, hd}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, -wall}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, depth + wall}, identity, true);
-
-        // Radiator, centred on the heat source cell.
-        if (desc.source_x >= 0)
-        {
-            const Vec3 centre{(static_cast<float>(desc.source_x) + 0.5f) * cell,
-                              (static_cast<float>(desc.source_y) + 0.5f) * cell,
-                              (static_cast<float>(desc.source_z) + 0.5f) * cell};
-            addBox(SIM_OBJECT_RADIATOR, {0.4f, 0.3f, 0.05f}, centre, identity, true);
-        }
-
-        // Loose objects, dropped from fixed poses so every run starts identically.
-        addBox(SIM_OBJECT_TOWEL, {0.35f, 0.02f, 0.25f}, {1.0f, 1.4f, 0.6f},
-               fromJolt(JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), 0.3f)), false);
-        addBox(SIM_OBJECT_PHOTOGRAPH, {0.1f, 0.01f, 0.075f}, {2.6f, 1.2f, 0.8f},
-               fromJolt(JPH::Quat::sRotation(JPH::Vec3::sAxisX(), 0.5f)), false);
-        for (int i = 0; i < 6; ++i)
-        {
-            const float x = 1.6f + 0.35f * static_cast<float>(i % 3);
-            const float y = 0.4f + 0.3f * static_cast<float>(i); // top crate at 1.9 m, under the 2.5 m ceiling
-            const float z = 1.4f + 0.2f * static_cast<float>(i % 2);
-            addBox(SIM_OBJECT_CRATE, {0.15f, 0.15f, 0.15f}, {x, y, z},
-                   fromJolt(JPH::Quat::sRotation(JPH::Vec3::sAxisY(), 0.4f * static_cast<float>(i))), false);
-        }
+        for (const PropDesc& p : scene.props)
+            if (!addProp(p))
+                return false;
         system.OptimizeBroadPhase();
+        return true;
     }
 
     // Normal at a point on a body, pointing out of it.
@@ -306,10 +287,16 @@ struct RigidBodiesSystem::Impl
 RigidBodiesSystem::RigidBodiesSystem(SystemContext& context)
 {
     ensureJoltRegistered();
-    m = std::make_unique<Impl>();
+    const Scene* scene = context.world.scene.get();
+    m = std::make_unique<Impl>(scene ? scene->maxBodies : 1024);
     m->self = context.id;
     m->world = &context.world;
-    m->buildRoom(context.desc);
+    if (!scene)
+        return;
+    // Preflight: a scene that needs more bodies than it allows never gets a world.
+    if (scene->props.size() > static_cast<std::size_t>(scene->maxBodies))
+        return;
+    m->ready = m->buildRoom(*scene);
     m->objectsSeen = context.world.objects.size();
     context.world.collision = this;
 }
@@ -326,12 +313,25 @@ RigidBodiesSystem::~RigidBodiesSystem()
     }
 }
 
+bool RigidBodiesSystem::ready() const
+{
+    return m->ready;
+}
+
 void RigidBodiesSystem::step(WorldState& world)
 {
     m->applyShakes(world.inputs);
     m->followForeignObjects(SIM_STEP_SECONDS);
     m->applyPushes(world.pushes);
-    m->system.Update(SIM_STEP_SECONDS, 1, &m->tempAllocator, &m->jobs);
+    if (!world.fault.empty())
+        return;
+    const JPH::EPhysicsUpdateError error = m->system.Update(SIM_STEP_SECONDS, 1, &m->tempAllocator, &m->jobs);
+    if (error != JPH::EPhysicsUpdateError::None)
+    {
+        world.fault = "rigid_bodies: physics update failed (error flags " +
+                      std::to_string(static_cast<unsigned>(error)) + ")";
+        return;
+    }
     m->publishPoses();
 }
 
@@ -421,7 +421,10 @@ bool RigidBodiesSystem::castCapsule(const Vec3& centre, float radius, float half
 
 std::unique_ptr<System> createSystem_rigid_bodies(SystemContext& context)
 {
-    return std::make_unique<RigidBodiesSystem>(context);
+    auto system = std::make_unique<RigidBodiesSystem>(context);
+    if (!system->ready())
+        return nullptr;
+    return system;
 }
 } // namespace sim
 

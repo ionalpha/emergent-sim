@@ -8,10 +8,12 @@
 
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
+#include <godot_cpp/classes/canvas_layer.hpp>
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/node_path.hpp>
+#include <godot_cpp/variant/string.hpp>
 
 #include <memory>
 #include <vector>
@@ -46,6 +48,11 @@ public:
     void set_test_steps(int steps) { m_testSteps = steps; }
     int get_test_steps() const { return m_testSteps; }
 
+    void set_scene_path(const godot::String& path) { m_scenePath = path; }
+    godot::String get_scene_path() const { return m_scenePath; }
+    void set_test_causality(bool on) { m_testCausality = on; }
+    bool get_test_causality() const { return m_testCausality; }
+
     bool has_world() const { return m_world != nullptr; }
 
     // Inputs. `actor` is the acting character's id, 0 for the world itself.
@@ -56,6 +63,19 @@ public:
     // Reads. Empty dictionary when the id or world is invalid.
     godot::Dictionary character_state(int64_t id) const;
     godot::Dictionary raycast(const godot::Vector3& origin, const godot::Vector3& displacement, int64_t ignore) const;
+
+    // Queues a wipe by a character: the nearest towel takes water off wet panes within reach.
+    // False if nothing was queued (not a character, or no towel and wet pane in reach).
+    bool wipe(int64_t actor);
+
+    // The bounded causality inspector: exact measurements, the last transfers with the reason for
+    // each, and the fault if the world stopped. Reading it never changes the simulation.
+    godot::Dictionary measurements() const;
+    godot::String inspector_text() const;
+    void toggle_inspector();
+    bool world_ok() const;
+    godot::String fault_text() const;
+    godot::String scene_error() const { return m_sceneError; }
 
     // Shows or hides the mesh mirroring an object (a first-person player hides their own body).
     void set_object_visible(int64_t id, bool visible);
@@ -73,11 +93,25 @@ private:
     void updateHeatSlice();
     void updateLabel();
     void runTest();
+    void runCausalityTest();
+    bool createWorld();
+    void sampleTrace();
     void shutdown();
 
     godot::NodePath m_statusLabel;
     bool m_gpuCheck = true;
     int m_testSteps = 0;
+
+    godot::String m_scenePath = "res://content/room/scene.json";
+    bool m_testCausality = false;
+    godot::String m_sceneError; // empty when the room came from the scene file
+    bool m_faultReported = false;
+    std::vector<godot::String> m_trace; // newest last, at most kTraceLines
+    uint64_t m_lastSampledStep = 0;
+    godot::CanvasLayer* m_inspectorLayer = nullptr;
+    godot::Label* m_inspector = nullptr;
+    int m_cellsX = 0, m_cellsZ = 0;
+    float m_cellSize = 0.25f;
 
     SimWorld* m_world = nullptr;
     std::unique_ptr<RdCompute> m_compute;

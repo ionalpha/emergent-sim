@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 using simtest::World;
@@ -30,7 +31,9 @@ void referenceStep(const SimHeatParams& p, const std::int32_t* cur, std::int32_t
                     const int nx = x + o[0], ny = y + o[1], nz = z + o[2];
                     if (nx < 0 || ny < 0 || nz < 0 || nx >= p.size_x || ny >= p.size_y || nz >= p.size_z)
                         continue;
-                    delta += ((cur[at(nx, ny, nz)] - self) * p.conductivity) / p.divisor;
+                    // int64 so a wrap in the int32 kernel shows up as a difference, not as agreement
+                    delta += static_cast<std::int32_t>(
+                        ((std::int64_t(cur[at(nx, ny, nz)]) - self) * p.conductivity) / p.divisor);
                 }
                 next[i] = self + delta + (i == p.source_index ? p.source_amount : 0);
             }
@@ -265,4 +268,489 @@ TEST_CASE("gpu mirror: incomplete hosts and null worlds are refused")
     CHECK(sim_heat_gpu_step(nullptr) == 0);
     CHECK(sim_heat_gpu_matches(nullptr, w.ptr) == -1);
     sim_heat_gpu_destroy(nullptr);
+}
+
+// ---- Overflow safety --------------------------------------------------------------------------
+
+namespace
+{
+std::vector<std::int32_t> worldField(const SimWorld* w)
+{
+    size_t n = 0;
+    const std::int32_t* c = sim_world_heat_cells(w, &n);
+    return std::vector<std::int32_t>(c, c + n);
+}
+
+std::vector<std::int32_t> chunkField(const SimHeatChunks* c)
+{
+    std::vector<std::int32_t> out(8 * 8 * 8 * 64 * 4); // large enough for every grid below
+    const size_t n = sim_heat_chunks_read(c, out.data(), out.size());
+    out.resize(n);
+    return out;
+}
+
+SimHeatChunksDesc chunkDesc(int edge, int cx, int cy, int cz)
+{
+    SimHeatChunksDesc d{};
+    d.chunk_cells = edge;
+    d.chunks_x = cx;
+    d.chunks_y = cy;
+    d.chunks_z = cz;
+    d.ambient_heat = 16 * SIM_FIXED_ONE;
+    d.conductivity = 1;
+    d.divisor = 8;
+    d.source_x = d.source_y = d.source_z = -1;
+    d.source_amount = 0;
+    return d;
+}
+
+struct Chunks
+{
+    explicit Chunks(const SimHeatChunksDesc& d) : ptr(sim_heat_chunks_create(&d)) {}
+    ~Chunks() { sim_heat_chunks_destroy(ptr); }
+    Chunks(const Chunks&) = delete;
+    Chunks& operator=(const Chunks&) = delete;
+    SimHeatChunks* ptr;
+};
+} // namespace
+
+TEST_CASE("overflow: descriptions with values the kernel cannot hold are rejected")
+{
+    const SimWorldDesc base = sim_default_room_desc();
+    SUBCASE("ambient above the cell limit")
+    {
+        SimWorldDesc d = base;
+        d.ambient_heat = SIM_HEAT_MAX_ABS + 1;
+        CHECK(World(d).ptr == nullptr);
+    }
+    SUBCASE("ambient below the negative cell limit")
+    {
+        SimWorldDesc d = base;
+        d.ambient_heat = -SIM_HEAT_MAX_ABS - 1;
+        CHECK(World(d).ptr == nullptr);
+    }
+    SUBCASE("source amount above the limit")
+    {
+        SimWorldDesc d = base;
+        d.source_amount = SIM_HEAT_MAX_ABS + 1;
+        CHECK(World(d).ptr == nullptr);
+    }
+    SUBCASE("cells so large their energy could overflow")
+    {
+        SimWorldDesc d = base;
+        d.cell_size = 10.0f;
+        CHECK(World(d).ptr == nullptr);
+    }
+    SUBCASE("the limits themselves are accepted")
+    {
+        SimWorldDesc d = base;
+        d.ambient_heat = -SIM_HEAT_MAX_ABS;
+        d.source_amount = SIM_HEAT_MAX_ABS;
+        d.conductivity = SIM_HEAT_MAX_CONDUCTIVITY;
+        d.divisor = 6 * SIM_HEAT_MAX_CONDUCTIVITY + 1;
+        CHECK(World(d).ptr != nullptr);
+    }
+}
+
+TEST_CASE("overflow: a step that would pass the cell limit faults and changes nothing")
+{
+    SimWorldDesc d = sim_default_room_desc();
+    d.ambient_heat = SIM_HEAT_MAX_ABS - 10;
+    d.source_amount = 100;
+    World w(d);
+    REQUIRE(w.ptr != nullptr);
+    const std::vector<std::int32_t> before = worldField(w.ptr);
+    const std::uint64_t hash = sim_world_state_hash(w.ptr);
+    CHECK(sim_world_ok(w.ptr) == 1);
+
+    sim_world_step(w.ptr);
+    CHECK(sim_world_ok(w.ptr) == 0);
+    CHECK(std::string(sim_world_fault(w.ptr)).find("heat") != std::string::npos);
+    CHECK(worldField(w.ptr) == before);
+    CHECK(sim_world_step_count(w.ptr) == 0);
+    CHECK(sim_world_measure(w.ptr, "source_mj") == 0);
+
+    sim_world_step(w.ptr); // a faulted world stays put
+    CHECK(worldField(w.ptr) == before);
+    CHECK(sim_world_state_hash(w.ptr) != hash); // the fault text is part of the state
+}
+
+TEST_CASE("overflow: the largest accepted differences match an int64 reference on cpu and gpu")
+{
+    SimHeatChunksDesc d = chunkDesc(4, 2, 2, 2);
+    d.ambient_heat = -SIM_HEAT_MAX_ABS;
+    d.conductivity = SIM_HEAT_MAX_CONDUCTIVITY;
+    d.divisor = 6 * SIM_HEAT_MAX_CONDUCTIVITY + 1;
+    Chunks c(d);
+    REQUIRE(c.ptr != nullptr);
+    REQUIRE(sim_heat_chunks_add(c.ptr, 3, 3, 3, 2 * SIM_HEAT_MAX_ABS) == 1); // that cell is now +max
+
+    FakeGpu fake;
+    const SimComputeHost host = fake.host();
+    SimHeatGpu* gpu = sim_heat_chunks_gpu_create(c.ptr, &host);
+    REQUIRE(gpu != nullptr);
+
+    SimHeatParams p{};
+    p.size_x = p.size_y = p.size_z = 8;
+    p.conductivity = d.conductivity;
+    p.divisor = d.divisor;
+    p.source_index = -1;
+    std::vector<std::int32_t> ref = chunkField(c.ptr);
+    std::vector<std::int32_t> next(ref.size());
+    for (int i = 0; i < 100; ++i)
+    {
+        referenceStep(p, ref.data(), next.data());
+        ref.swap(next);
+        REQUIRE(sim_heat_gpu_step(gpu) == 1);
+        REQUIRE(sim_heat_chunks_step(c.ptr) == 1);
+        INFO("step ", i);
+        REQUIRE(chunkField(c.ptr) == ref);
+        REQUIRE(sim_heat_chunks_gpu_matches(gpu, c.ptr) == 1);
+    }
+    sim_heat_gpu_destroy(gpu);
+}
+
+TEST_CASE("overflow: a chunked step past the limit faults and leaves the field as it was")
+{
+    SimHeatChunksDesc d = chunkDesc(4, 2, 1, 1);
+    d.ambient_heat = SIM_HEAT_MAX_ABS - 10;
+    d.source_x = 1;
+    d.source_y = 1;
+    d.source_z = 1;
+    d.source_amount = 100;
+    Chunks c(d);
+    REQUIRE(c.ptr != nullptr);
+    const std::vector<std::int32_t> before = chunkField(c.ptr);
+    CHECK(sim_heat_chunks_step(c.ptr) == 0);
+    CHECK(std::string(sim_heat_chunks_fault(c.ptr)).find("heat") != std::string::npos);
+    CHECK(chunkField(c.ptr) == before);
+    CHECK(sim_heat_chunks_step(c.ptr) == 0);
+
+    SimHeatChunksDesc ok = chunkDesc(4, 1, 1, 1);
+    Chunks e(ok);
+    REQUIRE(e.ptr != nullptr);
+    CHECK(sim_heat_chunks_add(e.ptr, 0, 0, 0, SIM_HEAT_MAX_ABS) == 0); // 16 C + max passes the limit
+    CHECK(sim_heat_chunks_add(e.ptr, 4, 0, 0, 1) == 0);                // outside the grid
+    CHECK(sim_heat_chunks_add(e.ptr, 0, 0, 0, 1) == 1);
+    CHECK(sim_heat_chunks_fault(e.ptr)[0] == '\0');
+}
+
+// ---- Measurements, mean and restore -----------------------------------------------------------
+
+TEST_CASE("measure: grid energy and source energy are exact millijoules")
+{
+    World w(sim_default_room_desc());
+    REQUIRE(w.ptr != nullptr);
+    // 0.25 m cells: 0.015625 m^3 * 1,206,000 mJ/(m^3 K) = 18843.75, rounded to 18844 mJ per degree.
+    const std::int64_t start = 1920LL * 16 * 18844; // 1920 cells at 16 C
+    CHECK(sim_world_measure(w.ptr, "grid_energy_mj") == start);
+    CHECK(sim_world_measure(w.ptr, "source_mj") == 0);
+    CHECK(sim_world_measure(w.ptr, "no_such_key") == INT64_MIN);
+    CHECK(sim_world_measure(nullptr, "grid_energy_mj") == INT64_MIN);
+
+    for (int i = 0; i < 600; ++i)
+        sim_world_step(w.ptr);
+    // 600 steps of half a degree is 300 C-cells, which is 300 * 18844 mJ.
+    CHECK(sim_world_measure(w.ptr, "source_mj") == 300LL * 18844);
+    CHECK(sim_world_measure(w.ptr, "grid_energy_mj") == start + 300LL * 18844);
+}
+
+TEST_CASE("measure: the published air temperature is the grid mean rounded down")
+{
+    World w(sim_default_room_desc());
+    REQUIRE(w.ptr != nullptr);
+    CHECK(sim_world_heat_mean(w.ptr) == 16 * SIM_FIXED_ONE);
+    for (int i = 0; i < 40; ++i)
+        sim_world_step(w.ptr);
+    const std::int64_t total = sim_world_heat_total(w.ptr);
+    CHECK(sim_world_heat_mean(w.ptr) == total / 1920); // positive, so division rounds down
+    CHECK(sim_world_heat_mean(w.ptr) > 16 * SIM_FIXED_ONE);
+    CHECK(sim_world_heat_mean(nullptr) == 0);
+
+    SimWorldDesc cold = sim_default_room_desc();
+    cold.ambient_heat = -5 * SIM_FIXED_ONE - 1;
+    cold.source_x = cold.source_y = cold.source_z = -1;
+    cold.source_amount = 0;
+    World c(cold);
+    REQUIRE(c.ptr != nullptr);
+    CHECK(sim_world_heat_mean(c.ptr) == cold.ambient_heat); // exact, not rounded toward zero
+}
+
+TEST_CASE("restore: a clone keeps the field and the energy account and then steps identically")
+{
+    World w(sim_default_room_desc());
+    REQUIRE(w.ptr != nullptr);
+    for (int i = 0; i < 123; ++i)
+        sim_world_step(w.ptr);
+    SimWorld* copy = sim_world_clone(w.ptr);
+    REQUIRE(copy != nullptr);
+    CHECK(worldField(copy) == worldField(w.ptr));
+    CHECK(sim_world_measure(copy, "source_mj") == sim_world_measure(w.ptr, "source_mj"));
+    CHECK(sim_world_measure(copy, "source_mj") > 0);
+    CHECK(sim_world_heat_mean(copy) == sim_world_heat_mean(w.ptr));
+    CHECK(sim_world_system_hash(copy, "heat") == sim_world_system_hash(w.ptr, "heat"));
+    for (int i = 0; i < 200; ++i)
+    {
+        sim_world_step(w.ptr);
+        sim_world_step(copy);
+    }
+    CHECK(sim_world_state_hash(copy) == sim_world_state_hash(w.ptr));
+    CHECK(sim_world_measure(copy, "source_mj") == sim_world_measure(w.ptr, "source_mj"));
+    sim_world_destroy(copy);
+}
+
+// ---- Chunk boundaries, sleeping and the GPU ---------------------------------------------------
+
+TEST_CASE("chunks: two adjacent chunks equal one continuous grid across the shared face")
+{
+    SimWorldDesc wd = sim_default_room_desc();
+    wd.cells_x = 16;
+    wd.cells_y = 8;
+    wd.cells_z = 8;
+    wd.source_x = 7; // the last cell of chunk 0, so heat has to cross into chunk 1
+    wd.source_y = 4;
+    wd.source_z = 4;
+    World w(wd);
+    REQUIRE(w.ptr != nullptr);
+
+    SimHeatChunksDesc cd = chunkDesc(8, 2, 1, 1);
+    cd.ambient_heat = wd.ambient_heat;
+    cd.conductivity = wd.conductivity;
+    cd.divisor = wd.divisor;
+    cd.source_x = 7;
+    cd.source_y = 4;
+    cd.source_z = 4;
+    cd.source_amount = wd.source_amount;
+    Chunks c(cd);
+    REQUIRE(c.ptr != nullptr);
+    CHECK(sim_heat_chunks_count(c.ptr) == 2);
+
+    for (int i = 0; i < 200; ++i)
+    {
+        sim_world_step(w.ptr);
+        REQUIRE(sim_heat_chunks_step(c.ptr) == 1);
+        INFO("step ", i);
+        REQUIRE(chunkField(c.ptr) == worldField(w.ptr));
+    }
+    CHECK(sim_heat_chunks_total(c.ptr) == sim_world_heat_total(w.ptr));
+    // The far cells of chunk 1 really did warm, so the comparison covered the exchange.
+    CHECK(chunkField(c.ptr)[(4 * 8 + 4) * 16 + 15] != 16 * SIM_FIXED_ONE);
+}
+
+TEST_CASE("chunks: sleeping chunks skip work and still equal the continuous grid")
+{
+    SimWorldDesc wd = sim_default_room_desc();
+    wd.cells_x = 32;
+    wd.cells_y = 8;
+    wd.cells_z = 8;
+    wd.source_x = 2;
+    wd.source_y = 3;
+    wd.source_z = 3;
+    World w(wd);
+    REQUIRE(w.ptr != nullptr);
+
+    SimHeatChunksDesc cd = chunkDesc(8, 4, 1, 1);
+    cd.ambient_heat = wd.ambient_heat;
+    cd.conductivity = wd.conductivity;
+    cd.divisor = wd.divisor;
+    cd.source_x = 2;
+    cd.source_y = 3;
+    cd.source_z = 3;
+    cd.source_amount = wd.source_amount;
+    Chunks sleeping(cd);
+    Chunks awake(cd);
+    REQUIRE(sleeping.ptr != nullptr);
+    REQUIRE(awake.ptr != nullptr);
+    sim_heat_chunks_set_sleep(awake.ptr, 0);
+
+    int fewest = 4;
+    for (int i = 0; i < 400; ++i)
+    {
+        sim_world_step(w.ptr);
+        REQUIRE(sim_heat_chunks_step(sleeping.ptr) == 1);
+        REQUIRE(sim_heat_chunks_step(awake.ptr) == 1);
+        INFO("step ", i);
+        REQUIRE(sim_heat_chunks_active(awake.ptr) == 4);
+        REQUIRE(chunkField(awake.ptr) == worldField(w.ptr));
+        REQUIRE(chunkField(sleeping.ptr) == worldField(w.ptr));
+        if (sim_heat_chunks_active(sleeping.ptr) < fewest)
+            fewest = sim_heat_chunks_active(sleeping.ptr);
+    }
+    CHECK(fewest < 4); // the far chunks slept before the warmth reached them
+}
+
+TEST_CASE("chunks: quiet chunks sleep entirely and wake exactly when heat arrives")
+{
+    SimHeatChunksDesc cd = chunkDesc(8, 2, 2, 2);
+    Chunks sleeping(cd);
+    SimHeatChunksDesc one = chunkDesc(16, 1, 1, 1); // one chunk is the continuous grid
+    Chunks continuous(one);
+    REQUIRE(sleeping.ptr != nullptr);
+    REQUIRE(continuous.ptr != nullptr);
+    sim_heat_chunks_set_sleep(continuous.ptr, 0);
+
+    for (int i = 0; i < 5; ++i)
+    {
+        REQUIRE(sim_heat_chunks_step(sleeping.ptr) == 1);
+        REQUIRE(sim_heat_chunks_step(continuous.ptr) == 1);
+    }
+    CHECK(sim_heat_chunks_active(sleeping.ptr) == 0); // nothing is happening, so nothing is computed
+    CHECK(chunkField(sleeping.ptr) == chunkField(continuous.ptr));
+
+    // A warm cell on the corner where all eight chunks meet.
+    REQUIRE(sim_heat_chunks_add(sleeping.ptr, 7, 7, 7, 4096) == 1);
+    REQUIRE(sim_heat_chunks_add(continuous.ptr, 7, 7, 7, 4096) == 1);
+    REQUIRE(sim_heat_chunks_step(sleeping.ptr) == 1);
+    REQUIRE(sim_heat_chunks_step(continuous.ptr) == 1);
+    CHECK(sim_heat_chunks_active(sleeping.ptr) == 4); // the touched chunk and the three that share a face with it
+    CHECK(chunkField(sleeping.ptr) == chunkField(continuous.ptr));
+
+    int most = 0;
+    for (int i = 0; i < 1500; ++i)
+    {
+        REQUIRE(sim_heat_chunks_step(sleeping.ptr) == 1);
+        REQUIRE(sim_heat_chunks_step(continuous.ptr) == 1);
+        INFO("step ", i);
+        REQUIRE(chunkField(sleeping.ptr) == chunkField(continuous.ptr));
+        if (sim_heat_chunks_active(sleeping.ptr) > most)
+            most = sim_heat_chunks_active(sleeping.ptr);
+    }
+    CHECK(most == 8);                                 // the warmth reached every chunk
+    CHECK(sim_heat_chunks_active(sleeping.ptr) == 0); // and then it settled and everything slept
+    CHECK(sim_heat_chunks_total(sleeping.ptr) == sim_heat_chunks_total(continuous.ptr));
+}
+
+TEST_CASE("chunks: a clone made while chunks sleep continues exactly like the original")
+{
+    SimHeatChunksDesc cd = chunkDesc(8, 2, 2, 1);
+    cd.source_x = 9;
+    cd.source_y = 3;
+    cd.source_z = 3;
+    cd.source_amount = SIM_FIXED_ONE / 4;
+    Chunks a(cd);
+    REQUIRE(a.ptr != nullptr);
+    for (int i = 0; i < 60; ++i)
+        REQUIRE(sim_heat_chunks_step(a.ptr) == 1);
+    SimHeatChunks* b = sim_heat_chunks_clone(a.ptr);
+    REQUIRE(b != nullptr);
+    CHECK(chunkField(b) == chunkField(a.ptr));
+    CHECK(sim_heat_chunks_active(b) == sim_heat_chunks_active(a.ptr));
+    SimHeatChunksDesc ref = chunkDesc(8, 2, 2, 1);
+    ref.source_x = cd.source_x;
+    ref.source_y = cd.source_y;
+    ref.source_z = cd.source_z;
+    ref.source_amount = cd.source_amount;
+    Chunks fresh(ref);
+    sim_heat_chunks_set_sleep(fresh.ptr, 0);
+    for (int i = 0; i < 60; ++i)
+        REQUIRE(sim_heat_chunks_step(fresh.ptr) == 1);
+    for (int i = 0; i < 200; ++i)
+    {
+        REQUIRE(sim_heat_chunks_step(a.ptr) == 1);
+        REQUIRE(sim_heat_chunks_step(b) == 1);
+        REQUIRE(sim_heat_chunks_step(fresh.ptr) == 1);
+        INFO("step ", i);
+        REQUIRE(chunkField(b) == chunkField(a.ptr));
+        REQUIRE(chunkField(b) == chunkField(fresh.ptr));
+    }
+    sim_heat_chunks_destroy(b);
+    CHECK(sim_heat_chunks_clone(nullptr) == nullptr);
+}
+
+TEST_CASE("chunks: the gpu mirror of a sleeping chunked field stays equal across the boundary")
+{
+    SimHeatChunksDesc cd = chunkDesc(8, 2, 1, 1);
+    cd.source_x = 7;
+    cd.source_y = 4;
+    cd.source_z = 4;
+    cd.source_amount = SIM_FIXED_ONE / 2;
+    Chunks c(cd);
+    REQUIRE(c.ptr != nullptr);
+    FakeGpu fake;
+    const SimComputeHost host = fake.host();
+    SimHeatGpu* gpu = sim_heat_chunks_gpu_create(c.ptr, &host);
+    REQUIRE(gpu != nullptr);
+    CHECK(sim_heat_chunks_gpu_matches(gpu, c.ptr) == 1);
+    for (int i = 0; i < 100; ++i)
+    {
+        REQUIRE(sim_heat_gpu_step(gpu) == 1);
+        REQUIRE(sim_heat_chunks_step(c.ptr) == 1);
+        INFO("step ", i);
+        REQUIRE(sim_heat_chunks_gpu_matches(gpu, c.ptr) == 1);
+    }
+    CHECK(fake.lastGroups[0] == 4u); // one dispatch over the whole 16 x 8 x 8 grid
+    CHECK(fake.lastGroups[1] == 2u);
+    CHECK(fake.lastGroups[2] == 2u);
+    REQUIRE(sim_heat_chunks_add(c.ptr, 0, 0, 0, 1000) == 1);
+    CHECK(sim_heat_chunks_gpu_matches(gpu, c.ptr) == 0); // a change the GPU has not seen is reported
+    CHECK(sim_heat_chunks_gpu_matches(nullptr, c.ptr) == -1);
+    CHECK(sim_heat_chunks_gpu_create(nullptr, &host) == nullptr);
+    sim_heat_gpu_destroy(gpu);
+}
+
+TEST_CASE("chunks: bad descriptions and null objects are refused")
+{
+    SimHeatChunksDesc d = chunkDesc(8, 2, 1, 1);
+    SUBCASE("edge too small")
+    {
+        d.chunk_cells = 0;
+        CHECK(Chunks(d).ptr == nullptr);
+    }
+    SUBCASE("no chunks")
+    {
+        d.chunks_y = 0;
+        CHECK(Chunks(d).ptr == nullptr);
+    }
+    SUBCASE("grid too large")
+    {
+        d.chunk_cells = 64;
+        d.chunks_x = 9;
+        CHECK(Chunks(d).ptr == nullptr);
+    }
+    SUBCASE("512^3 chunks of one cell are refused before any allocation")
+    {
+        d.chunk_cells = 1;
+        d.chunks_x = d.chunks_y = d.chunks_z = 512; // 512^3 halo-padded cells would be 3.6e9
+        d.source_x = d.source_y = d.source_z = -1;
+        CHECK(Chunks(d).ptr == nullptr);
+    }
+    SUBCASE("a full 512^3 grid of 64-cell chunks is refused")
+    {
+        d.chunk_cells = 64;
+        d.chunks_x = d.chunks_y = d.chunks_z = 8;
+        d.source_x = d.source_y = d.source_z = -1;
+        CHECK(Chunks(d).ptr == nullptr);
+    }
+    SUBCASE("unstable divisor")
+    {
+        d.divisor = 6 * d.conductivity;
+        CHECK(Chunks(d).ptr == nullptr);
+    }
+    SUBCASE("source outside the grid")
+    {
+        d.source_x = 16;
+        d.source_y = 0;
+        d.source_z = 0;
+        CHECK(Chunks(d).ptr == nullptr);
+    }
+    SUBCASE("ambient past the limit")
+    {
+        d.ambient_heat = SIM_HEAT_MAX_ABS + 1;
+        CHECK(Chunks(d).ptr == nullptr);
+    }
+    CHECK(sim_heat_chunks_create(nullptr) == nullptr);
+    sim_heat_chunks_destroy(nullptr);
+    sim_heat_chunks_set_sleep(nullptr, 1);
+    CHECK(sim_heat_chunks_step(nullptr) == 0);
+    CHECK(sim_heat_chunks_add(nullptr, 0, 0, 0, 1) == 0);
+    CHECK(sim_heat_chunks_active(nullptr) == 0);
+    CHECK(sim_heat_chunks_count(nullptr) == 0);
+    CHECK(sim_heat_chunks_total(nullptr) == 0);
+    CHECK(sim_heat_chunks_read(nullptr, nullptr, 0) == 0);
+    CHECK(std::string(sim_heat_chunks_fault(nullptr)).empty());
+    SimHeatChunksDesc ok = chunkDesc(2, 2, 1, 1);
+    Chunks c(ok);
+    REQUIRE(c.ptr != nullptr);
+    std::int32_t tiny[3];
+    CHECK(sim_heat_chunks_read(c.ptr, tiny, 3) == 0); // 4 x 2 x 2 cells do not fit
 }

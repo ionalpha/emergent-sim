@@ -5,11 +5,14 @@
 #include "world/inputs.hpp"
 #include "world/objects.hpp"
 #include "world/pushes.hpp"
+#include "scene/scene.hpp"
 #include "world/queries.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace sim
 {
@@ -18,12 +21,29 @@ namespace sim
 struct WorldState
 {
     SimWorldDesc desc{};
+    std::int32_t airTemperatureFixed = 0; // Heat publishes the current grid mean in 16.16 Celsius.
     std::uint64_t steps = 0;
     ObjectTable objects;
     InputQueue inputs;
     PushQueue pushes; // made and applied within one step
     // Set by the one system that answers collision queries; null if no such system is built.
     const CollisionQueries* collision = nullptr;
+
+    // The scene this world was created from. Never null in a created world. Systems read it and
+    // never write it; a clone is created from the same pointer.
+    std::shared_ptr<const Scene> scene;
+    // Object id of every scene prop, parallel to scene->props. Filled by the system that creates
+    // the bodies, so a system that holds a prop's state can find its object without knowing who
+    // moves it. Derived from the scene at creation, so it is not hashed.
+    std::vector<SimObjectId> propIds;
+    // Object table index of every scene prop, parallel to scene->props and propIds. Not hashed.
+    std::vector<std::size_t> propIndices;
+    // Empty while the world is healthy. A system that cannot continue (out of physics capacity, a
+    // failed physics update, a value out of range) writes why; the world then stops stepping.
+    std::string fault;
+    // The character whose wipe the next step applies, or SIM_NO_OBJECT. Cleared at the end of the
+    // step. Several wipes queued in one step are one wipe.
+    SimObjectId wipeActor = SIM_NO_OBJECT;
 };
 
 // One aspect of the simulation (heat, rigid bodies, characters, ...). A system owns its private
@@ -45,6 +65,15 @@ public:
     // Feeds every byte of private state that can affect a later step into `hasher`. Objects and
     // inputs are hashed by the world. Two worlds whose systems hash equal must step identically.
     virtual void hashState(Hasher& hasher) const = 0;
+
+    // Answers a measurement key (sim_world_measure) this system knows, in the unit the key
+    // documents. INT64_MIN means "not mine"; the world asks every system in step order and returns
+    // the first answer. Must not change state.
+    virtual std::int64_t measure(const char* key) const
+    {
+        (void)key;
+        return INT64_MIN;
+    }
 };
 
 struct SystemContext

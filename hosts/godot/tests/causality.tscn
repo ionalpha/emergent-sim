@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[node name="Causality" type="SimRoom"]
+gpu_check = false
+test_causality = true

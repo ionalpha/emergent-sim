@@ -16,6 +16,11 @@ struct SimWorld
 
 namespace sim
 {
+// Creates a world from a scene: the shared state, then one instance of every registered system.
+// The scene must already be valid. Returns nullptr if a system refuses it or memory runs out.
+// A clone is made by calling this with the source's scene.
+SimWorld* createWorld(std::shared_ptr<const Scene> scene);
+
 // The system of type T in `world`, or nullptr if the world is null or has no such system.
 // A system's C API functions use this to reach their own state. Reaching another system's
 // type would need its header, which the include guard forbids.

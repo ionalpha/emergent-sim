@@ -2,7 +2,7 @@
 
 Everything the world is made of apart from code: scenes, building types, themes, props and materials. Hand-made and generated content use the same formats, so the loader never knows which it was given.
 
-The loader does not exist yet. The formats in each folder's README are the intended ones; change the README first when a format needs to change.
+Start with [the self-contained v1 room](scenes/room/scene.json). The [scene loader](../sim/scene/README.md) resolves materials inside this file. The multi-file formats below describe planned extensions. The v1 room runs without generators or external assets.
 
 ```
 content/

@@ -19,4 +19,8 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   is simulated and never sent; the snapshot is the same Jolt `SaveState` bytes the hash covers,
   restored with `RestoreState`. Bodies are created in the same order on every machine, so object
   ids and Jolt body ids agree.
+- **Shake budget.** All actors share a maximum combined strength of 20 per step.
+  An input above the remaining budget is refused without changing the queue.
+  Compare `sim_world_system_hash(world, "rigid_bodies")` after stepping to isolate
+  physics differences. The whole-world hash also covers unconsumed inputs.
 - **C API:** `sim/rigid_bodies.h` (shake). Poses are read through the object functions in `sim/sim.h`.

@@ -80,6 +80,7 @@ private:
     godot::Vector3 m_ghostPosition;
     bool m_jumpQueued = false;
     bool m_shakeQueued = false;
+    bool m_wipeQueued = false;
 
     bool m_autopilot = false;
     int m_autopilotTick = 0;

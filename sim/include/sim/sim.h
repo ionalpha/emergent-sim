@@ -29,8 +29,7 @@ typedef struct SimWorld SimWorld;
 typedef uint32_t SimObjectId; /* 1 and up, never reused */
 #define SIM_NO_OBJECT 0u
 
-/* The room description. Rooms will be loaded from data files; until then this struct is the
- * whole description, and each system reads the fields it needs. */
+/* Grid and heat settings for a programmatic room. Use sim_world_create_scene for authored props. */
 typedef struct SimWorldDesc
 {
     int32_t cells_x;       /* grid size per axis, 1..512 */
@@ -71,17 +70,19 @@ void sim_world_destroy(SimWorld* world);
 SimWorld* sim_world_clone(const SimWorld* source);
 
 /* 1 while the world is healthy. 0 once a step found a fault (physics out of capacity, a failed
- * physics update, a value out of range). A faulted world stops stepping and its state stays as it
- * was at the last good step, so a host never draws an apparently successful frame. Also 0 for a
- * null world. */
+ * physics update, a value out of range). A fault stops the world. The failed step may have partially
+ * applied. Hosts must discard that frame and restore a healthy snapshot or start over.
+ * Also 0 for a null world. */
 int sim_world_ok(const SimWorld* world);
 
 /* Why the world faulted, or an empty string while it is healthy. Valid until the next step. */
 const char* sim_world_fault(const SimWorld* world);
 
-/* Queues a wipe by `actor` (a character), applied by the next step: the nearest towel within reach
- * takes water off the wet panes within reach. Returns 1 if queued. Returns 0, changing nothing, if
- * the actor is not a character or no towel and wet pane are both within SIM_WIPE_REACH metres. */
+/* Queues an attempted wipe by `actor` (a character), applied by the next step. The attempt takes
+ * water off wet panes within SIM_WIPE_REACH metres only if a towel is also in reach; the world cannot
+ * know that when the call is made, so a return of 1 means the attempt was queued, not that water moved.
+ * The last valid actor wins this step. Returns 0 for a null or faulted world, an unknown id, or an
+ * object that is not a character. */
 #define SIM_WIPE_REACH 2.0f
 int sim_world_wipe(SimWorld* world, SimObjectId actor);
 
@@ -91,7 +92,11 @@ int sim_world_wipe(SimWorld* world, SimObjectId actor);
  *   glass_mg      water held by every film holder (material "film", a pane)
  *   water_mg      air + every holder
  *   exported_mg   water that left through an open boundary
- *   energy_mj     thermal energy of the air grid relative to 0 C, in millijoules
+ *   energy_mj     sensible energy of air and props plus latent energy of vapour, in mJ
+ *   exported_mj   latent energy carried out by exported vapour
+ *   boundary_mj   signed energy from grid heating and fixed surfaces
+ *   air_mc, temperature_mc:<id>   air or prop temperature in millidegrees Celsius
+ *   evaporated_mg, condensed_mg, absorbed_mg, wiped_mg   last step's transfer amounts
  *   holder:<id>   water held by the scene prop with this id
  * Water is in milligrams. Measuring never changes the simulation. */
 int64_t sim_world_measure(const SimWorld* world, const char* key);

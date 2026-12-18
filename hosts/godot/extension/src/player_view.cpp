@@ -171,6 +171,8 @@ void PlayerView::_unhandled_input(const Ref<InputEvent>& event)
     case KEY_V: toggle_person(); break;
     case KEY_SPACE: m_jumpQueued = true; break;
     case KEY_F: m_shakeQueued = true; break;
+    case KEY_X: m_wipeQueued = true; break;
+    case KEY_F1: m_room->toggle_inspector(); break;
     default: return;
     }
     get_viewport()->set_input_as_handled();
@@ -193,6 +195,7 @@ void PlayerView::sendInput()
     {
         m_jumpQueued = false;
         m_shakeQueued = false;
+        m_wipeQueued = false;
         return;
     }
     Vector2 move;
@@ -218,8 +221,11 @@ void PlayerView::sendInput()
     m_room->input_character(m_character, move, m_yaw, m_jumpQueued, sprint);
     if (m_shakeQueued)
         m_room->shake(kShakeStrength, m_character);
+    if (m_wipeQueued)
+        m_room->wipe(m_character);
     m_jumpQueued = false;
     m_shakeQueued = false;
+    m_wipeQueued = false;
 }
 
 void PlayerView::_process(double delta)
@@ -286,7 +292,7 @@ void PlayerView::updateHelp()
     if (m_mode == Mode::Ghost)
         text += "WASD fly, Space/E up, Ctrl/Q down, Shift fast\nG back to your body";
     else
-        text += "WASD move, Space jump, Shift sprint, F shake the room\nV first/third person, G ghost";
+        text += "WASD move, Space jump, Shift sprint, F shake the room, X wipe\nV first/third person, G ghost, F1 inspector";
     text += "\nclick to capture the mouse, Esc to release";
     m_help->set_text(text);
 }
@@ -308,6 +314,8 @@ void PlayerView::runAutopilot()
         m_jumpQueued = true;
     if (m_autopilotTick == 100)
         m_shakeQueued = true;
+    if (m_autopilotTick == 110)
+        m_wipeQueued = true; // refused cleanly when no towel and wet pane are in reach
     if (m_autopilotTick == 200)
     {
         const Dictionary s = m_room->character_state(m_character);

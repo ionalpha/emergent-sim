@@ -31,6 +31,18 @@ set_target_properties(simgame PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "$<1:${SIM_GAME_BIN}>"
     PDB_OUTPUT_DIRECTORY "$<1:${SIM_GAME_BIN}>")
 
+# The room comes from data. Copy the scene into the Godot project on every build so the editor,
+# the tests and an export read the same bytes as the headless host. The copy is generated and
+# ignored by git (hosts/godot/.gitignore); export_presets.cfg includes it in packages.
+set(SIM_ROOM_SCENE "${PROJECT_SOURCE_DIR}/content/scenes/room/scene.json")
+set(SIM_ROOM_SCENE_COPY "${PROJECT_SOURCE_DIR}/hosts/godot/content/room/scene.json")
+add_custom_target(simgame_room_scene ALL
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROJECT_SOURCE_DIR}/hosts/godot/content/room"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SIM_ROOM_SCENE}" "${SIM_ROOM_SCENE_COPY}"
+    COMMENT "Copying the room scene into the Godot project"
+    VERBATIM)
+add_dependencies(simgame simgame_room_scene)
+
 if(MSVC)
     target_compile_options(simgame PRIVATE /W4 /permissive-)
 endif()

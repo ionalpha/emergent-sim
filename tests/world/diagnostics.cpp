@@ -41,6 +41,14 @@ TEST_CASE("native snapshot resumes contact and queued inputs for 600 steps")
     CHECK(sim_world_step_count(copy.get()) == 690);
 }
 
+TEST_CASE("scene validation rejects a grid the heat system would refuse")
+{
+    constexpr char scene[] = R"({"id":"large","grid":{"cells":[1,1,1],"cell_size_m":10},"materials":[],"props":[]})";
+    char error[128]{};
+    CHECK(sim_scene_validate(scene, sizeof(scene) - 1, error, sizeof(error)) == 0);
+    CHECK(std::string(error).find("grid.cell_size_m") == 0);
+}
+
 TEST_CASE("registered names expose each system once and stop at the end")
 {
     simtest::World w(sim_default_room_desc());

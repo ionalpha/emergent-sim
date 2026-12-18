@@ -30,6 +30,10 @@ public:
     void hashState(Hasher& hasher) const override;
     bool restoreFrom(const System& source) override;
 
+    // False if the scene's room did not fit (more props than limits.max_bodies). The factory then
+    // refuses to create the system.
+    bool ready() const;
+
     bool raycast(const Vec3& origin, const Vec3& displacement, SimObjectId ignore, QueryHit& out) const override;
     bool castCapsule(const Vec3& centre, float radius, float halfHeight, const Vec3& displacement,
                      SimObjectId ignore, QueryHit& out) const override;

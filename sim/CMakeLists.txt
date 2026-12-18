@@ -35,6 +35,8 @@ add_library(sim STATIC
     core/grid.hpp
     core/hash.hpp
     core/vec3.hpp
+    scene/scene.hpp
+    scene/scene.cpp
     world/inputs.hpp
     world/kernel_cpu.hpp
     world/kernel_registry.hpp

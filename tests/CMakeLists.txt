@@ -55,6 +55,14 @@ if(SIM_BUILD_GODOT)
                 FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|Cannot get class|GPU != CPU")
         endforeach()
 
+        add_test(NAME godot.causality
+                 COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                         --fixed-fps 60 --quit-after 600 res://tests/causality.tscn)
+        set_tests_properties(godot.causality PROPERTIES
+            TIMEOUT 120 FIXTURES_REQUIRED godot_project
+            PASS_REGULAR_EXPRESSION "causality: ok"
+            FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|causality: FAILED")
+
         # The playable scene, headless, with the player on autopilot: walks, jumps, shakes the room
         # and switches first person -> third person -> ghost -> back, then prints a report and
         # quits. Catches scene and extension errors that only show when the game starts.
