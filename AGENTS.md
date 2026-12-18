@@ -144,7 +144,7 @@ When you add a rule, add a selftest for it in `tools/guards/test_check.py` that 
 ## Pull requests
 
 - One change per pull request. A rename, a refactor and a feature are three.
-- The description says what was wrong or missing, what the change does, and how you tested it. A reviewer should not need anything outside the repository to follow it.
+- The description follows the template: **What** the change does, **Why** (what was wrong or missing), and **How to verify** it, as commands a reviewer can run and what they should see. A reviewer should not need anything outside the repository to follow it.
 - Commit messages: a short imperative subject (`heat: conduct into objects`), then a body if the why is not obvious.
 - No generated-by or co-authored-by lines for tools.
 

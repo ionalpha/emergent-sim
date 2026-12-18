@@ -1,10 +1,14 @@
-## What was wrong or missing
+## What
 
-## What this changes
+<!-- What this pull request changes. -->
 
-## How it was tested
+## Why
 
-<!-- Name the tests you added. For a bug fix, say that the new test failed before the fix. -->
+<!-- What was wrong or missing, and why this is the fix. -->
+
+## How to verify
+
+<!-- Commands a reviewer can run and what they should see. Name the tests you added. For a bug fix, say that the new test failed before the fix. -->
 
 ## Checklist
 
