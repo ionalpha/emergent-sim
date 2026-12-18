@@ -1,0 +1,89 @@
+{
+  "name": "gallery_boil",
+  "fps": 30,
+  "warmup_steps": 60,
+  "end_step": 9910,
+  "spawn": [
+    3.15,
+    0.05,
+    1.2
+  ],
+  "segments": [
+    {
+      "step": 0,
+      "steps_per_frame": 2
+    },
+    {
+      "step": 270,
+      "steps_per_frame": 48
+    },
+    {
+      "step": 9120,
+      "steps_per_frame": 2
+    }
+  ],
+  "gif_windows": [
+    {
+      "from": 160,
+      "to": 270
+    },
+    {
+      "from": 9300,
+      "to": 9530
+    },
+    {
+      "from": 9760,
+      "to": 9910
+    }
+  ],
+  "stills": [
+    {
+      "name": "cold",
+      "step": 170
+    },
+    {
+      "name": "boiling",
+      "step": 9850
+    }
+  ],
+  "camera": [
+    {
+      "step": 0,
+      "eye": [
+        3.41,
+        1.26,
+        0.83
+      ],
+      "look": [
+        3.15,
+        1.03,
+        0.3
+      ],
+      "fov": 39
+    },
+    {
+      "step": 9910,
+      "eye": [
+        3.41,
+        1.26,
+        0.83
+      ],
+      "look": [
+        3.15,
+        1.03,
+        0.3
+      ],
+      "fov": 39
+    }
+  ],
+  "inputs": [
+    {
+      "step": 240,
+      "press": "E"
+    },
+    {
+      "step": 241,
+      "release": "E"
+    }
+  ]
+}
