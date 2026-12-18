@@ -3,6 +3,8 @@
 #   include/sim/   the whole public C API: sim.h for the world, <system>.h for each system that
 #                  has inputs or state of its own, compute.h for hosts that run GPU kernels
 #   core/          maths, hashing, grid indexing. No simulation meaning; depends on nothing here.
+#   scene/         the scene description and the loader that builds it from content files.
+#                  Depends on core/.
 #   world/         the shared model: object table, inputs, collision query interface, step
 #                  order, state hash, kernel dispatch. Depends on core/.
 #   systems/<s>/   one aspect of the simulation each (heat, rigid_bodies, characters, ...).
@@ -35,6 +37,11 @@ add_library(sim STATIC
     core/grid.hpp
     core/hash.hpp
     core/vec3.hpp
+    scene/json.cpp
+    scene/json.hpp
+    scene/loader.cpp
+    scene/scene.hpp
+    scene/scene_api.cpp
     world/inputs.hpp
     world/kernel_cpu.hpp
     world/kernel_registry.hpp
@@ -54,5 +61,7 @@ if(SIM_BUILD_TESTS)
     add_library(sim_test_main STATIC "${PROJECT_SOURCE_DIR}/tests/support/doctest_main.cpp")
     target_link_libraries(sim_test_main PUBLIC doctest::doctest)
     target_include_directories(sim_test_main PUBLIC "${PROJECT_SOURCE_DIR}/tests")
+    # Tests read the shipped content (content/) as a host would and hand the bytes to the library.
+    target_compile_definitions(sim_test_main PUBLIC SIM_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content")
     sim_add_system_tests()
 endif()

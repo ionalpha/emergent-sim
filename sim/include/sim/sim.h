@@ -23,11 +23,14 @@ extern "C" {
 
 #define SIM_FIXED_ONE 65536
 #define SIM_STEP_SECONDS (1.0f / 60.0f)
+#define SIM_MAX_GRAVITY 1000.0f
 
 typedef struct SimWorld SimWorld;
+typedef struct SimScene SimScene; /* sim/scene.h */
 
-/* The room description. Rooms will be loaded from data files; until then this struct is the
- * whole description, and each system reads the fields it needs. */
+/* What a world is created from: the grid and heat settings, and the scene that supplies the
+ * objects. Fill it with sim_scene_world_desc (sim/scene.h) and edit the copy to try a variation;
+ * the systems read the numeric fields, so those are what a variation changes. */
 typedef struct SimWorldDesc
 {
     int32_t cells_x;       /* grid size per axis, 1..512 */
@@ -41,12 +44,12 @@ typedef struct SimWorldDesc
     int32_t source_y;
     int32_t source_z;
     int32_t source_amount; /* heat added to the radiator cell per step (16.16) */
+    float gravity[3];      /* m/s^2, each finite and at most SIM_MAX_GRAVITY in size; Y is up */
+    const SimScene* scene; /* props to place; NULL for a bare grid with no objects. Only read during create. */
 } SimWorldDesc;
 
-/* The room used by the first scene: 4 x 2.5 x 3 m at 0.25 m cells, radiator near one wall. */
-SimWorldDesc sim_default_room_desc(void);
-
-/* Returns NULL if the description is invalid (see the ranges above) or memory runs out. */
+/* Returns NULL if the description is invalid (see the ranges above) or memory runs out. The world
+ * copies what it needs from the scene, so the scene may be destroyed afterwards. */
 SimWorld* sim_world_create(const SimWorldDesc* desc);
 void sim_world_destroy(SimWorld* world);
 
@@ -70,7 +73,8 @@ typedef enum SimObjectKind
     SIM_OBJECT_TOWEL = 2,
     SIM_OBJECT_PHOTOGRAPH = 3,
     SIM_OBJECT_CRATE = 4,
-    SIM_OBJECT_CHARACTER = 5
+    SIM_OBJECT_CHARACTER = 5,
+    SIM_OBJECT_PROP = 6 /* any prop whose prop.json names no more specific kind */
 } SimObjectKind;
 
 typedef enum SimShape
@@ -102,6 +106,10 @@ int32_t sim_world_object_previous_pose(const SimWorld* world, int32_t index, flo
                                        float out_rotation[4]);
 /* Index of the object with this id, or -1. */
 int32_t sim_world_object_index(const SimWorld* world, SimObjectId id);
+/* The id of the prop (prop.json) an object was placed from, so a host can find its mesh. An empty
+ * string for the room shell and for objects no prop made (a character), NULL for a bad index. The
+ * pointer stays valid for the life of the world. */
+const char* sim_world_object_prop(const SimWorld* world, int32_t index);
 
 /* ---- Queries: asking never changes the simulation ------------------------------------------- */
 

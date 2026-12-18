@@ -1,0 +1,12 @@
+{
+  "id": "radiator",
+  "name": "Radiator",
+  "tags": ["heat"],
+  "kind": "radiator",
+  "material": "default_solid",
+  "static": true,
+  "continuous": false,
+  "collision": [{ "box": { "half": [0.4, 0.3, 0.05] } }],
+  "convex_radius": 0.01,
+  "heat_source": { "degrees_per_step": 0.5 }
+}

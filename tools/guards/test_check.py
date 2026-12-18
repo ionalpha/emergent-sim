@@ -103,6 +103,12 @@ class GuardTests(unittest.TestCase):
         problems = self.run_tree({"hosts/headless/main.cpp": "#include <godot_cpp/godot.hpp>\n"})
         self.assertRule(problems, "engine-free", "hosts/headless/main.cpp:1")
 
+    def test_file_reading_is_the_hosts_job(self):
+        include = "#include <filesystem>\n#include <fstream>\n"
+        self.assertEqual(self.run_tree({"hosts/headless/main.cpp": include}), [])
+        self.assertRule(self.run_tree({"sim/systems/heat/heat.cpp": include}), "engine-free",
+                        "sim/systems/heat/heat.cpp:1")
+
     def test_determinism_bans(self):
         for code in ("int r = rand();", "auto t = std::chrono::steady_clock::now();",
                      "std::unordered_map<int, int> m;", "float s = std::sin(x);", "float p = powf(a, b);",
@@ -131,6 +137,8 @@ class GuardTests(unittest.TestCase):
         self.assertRule(self.run_tree({"sim/systems/heat/include/sim/heat.h": "\n"}), "system-layout",
                         "sim/systems/heat")
         self.assertRule(self.run_tree({"sim/include/sim/stray.h": "\n"}), "system-layout", "stray.h")
+        # scene.h is the loader's public header, the one header that is neither a system's nor sim.h.
+        self.assertEqual(self.run_tree({"sim/include/sim/scene.h": "\n"}), [])
 
     def test_system_readme_covers_multiplayer(self):
         for text in ("# heat\n", "# heat\n\n- **Multiplayer:**\n", "# heat\n\nMultiplayer: later.\n"):

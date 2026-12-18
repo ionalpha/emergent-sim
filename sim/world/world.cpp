@@ -7,16 +7,34 @@
 
 namespace
 {
-// Upper bound per axis. Keeps every cell index inside int32 with room to spare and bounds the
-// allocation a bad description can request.
-constexpr std::int32_t kMaxCellsPerAxis = 512;
-
-bool gridValid(const SimWorldDesc& d)
+bool descValid(const SimWorldDesc& d)
 {
     for (std::int32_t n : {d.cells_x, d.cells_y, d.cells_z})
-        if (n <= 0 || n > kMaxCellsPerAxis)
+        if (n <= 0 || n > sim::scene::kMaxCellsPerAxis)
+            return false;
+    for (float g : d.gravity)
+        if (!std::isfinite(g) || g > SIM_MAX_GRAVITY || g < -SIM_MAX_GRAVITY)
             return false;
     return std::isfinite(d.cell_size) && d.cell_size > 0.0f;
+}
+
+// Every number the world was created from goes into the hash, so two peers created from
+// different data differ from the first hash they compare.
+void hashDesc(sim::Hasher& h, const SimWorldDesc& d)
+{
+    h.value(d.cells_x);
+    h.value(d.cells_y);
+    h.value(d.cells_z);
+    h.value(d.cell_size);
+    h.value(d.ambient_heat);
+    h.value(d.conductivity);
+    h.value(d.divisor);
+    h.value(d.source_x);
+    h.value(d.source_y);
+    h.value(d.source_z);
+    h.value(d.source_amount);
+    for (float g : d.gravity)
+        h.value(g);
 }
 
 const sim::Object* objectAt(const SimWorld* world, int32_t index)
@@ -34,36 +52,26 @@ bool finite3(const float v[3])
 
 extern "C" {
 
-SimWorldDesc sim_default_room_desc(void)
-{
-    SimWorldDesc d{};
-    d.cells_x = 16; // 4.0 m
-    d.cells_y = 10; // 2.5 m
-    d.cells_z = 12; // 3.0 m
-    d.cell_size = 0.25f;
-    d.ambient_heat = 16 * SIM_FIXED_ONE;
-    d.conductivity = 1;
-    d.divisor = 8;
-    d.source_x = 3; // the radiator's cell, against the back wall
-    d.source_y = 1;
-    d.source_z = 0;
-    d.source_amount = SIM_FIXED_ONE / 2;
-    return d;
-}
-
 SimWorld* sim_world_create(const SimWorldDesc* desc)
 {
-    if (!desc || !gridValid(*desc))
+    if (!desc || !descValid(*desc))
         return nullptr;
     auto* world = new (std::nothrow) SimWorld;
     if (!world)
         return nullptr;
     world->state.desc = *desc;
+    // The scene is only read here; the world keeps a hash of it and the prop ids, not the pointer.
+    world->state.desc.scene = nullptr;
+    world->sceneHash = desc->scene ? desc->scene->scene.hash() : 0;
+    const sim::scene::Scene* scene = desc->scene ? &desc->scene->scene : nullptr;
     try
     {
+        if (scene)
+            for (const sim::scene::Prop& p : scene->props)
+                world->state.propIds.push_back(p.id);
         for (std::size_t i = 0; i < sim::kSystemRegistryCount; ++i)
         {
-            sim::SystemContext context{*desc, world->state, static_cast<sim::SystemId>(i)};
+            sim::SystemContext context{world->state.desc, world->state, static_cast<sim::SystemId>(i), scene};
             std::unique_ptr<sim::System> s = sim::kSystemRegistry[i].create(context);
             if (!s)
             {
@@ -114,6 +122,8 @@ uint64_t sim_world_state_hash(const SimWorld* world)
         return 0;
     sim::Hasher h;
     h.value(world->state.steps);
+    hashDesc(h, world->state.desc);
+    h.value(world->sceneHash);
     world->state.objects.hashState(h);
     world->state.inputs.hashState(h);
     world->state.pushes.hashState(h);
@@ -142,6 +152,16 @@ int32_t sim_world_object_info(const SimWorld* world, int32_t index, SimObjectInf
     info.is_static = o->isStatic ? 1 : 0;
     *out_info = info;
     return 1;
+}
+
+const char* sim_world_object_prop(const SimWorld* world, int32_t index)
+{
+    const sim::Object* o = objectAt(world, index);
+    if (!o)
+        return nullptr;
+    if (o->prop == 0 || o->prop > world->state.propIds.size())
+        return "";
+    return world->state.propIds[o->prop - 1].c_str();
 }
 
 int32_t sim_world_object_pose(const SimWorld* world, int32_t index, float out_position[3], float out_rotation[4])

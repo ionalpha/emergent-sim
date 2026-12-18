@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/hash.hpp"
+#include "scene/scene.hpp"
 #include "sim/sim.h"
 #include "world/inputs.hpp"
 #include "world/objects.hpp"
@@ -10,6 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace sim
 {
@@ -24,6 +27,9 @@ struct WorldState
     PushQueue pushes; // made and applied within one step
     // Set by the one system that answers collision queries; null if no such system is built.
     const CollisionQueries* collision = nullptr;
+    // Ids of the props the world was created from, indexed by Object::prop - 1. Hosts use them to
+    // find a mesh (sim_world_object_prop); no step reads them.
+    std::vector<std::string> propIds;
 };
 
 // One aspect of the simulation (heat, rigid bodies, characters, ...). A system owns its private
@@ -48,6 +54,9 @@ struct SystemContext
     const SimWorldDesc& desc;
     WorldState& world;
     SystemId id; // this system's owner id for the object table
+    // The scene the world is created from, or null for a bare grid. Valid only while the system
+    // is created: copy what you need, never keep the pointer.
+    const scene::Scene* scene;
 };
 
 // Returns nullptr if the description is invalid for this system; world creation then fails.

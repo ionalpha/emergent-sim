@@ -4,24 +4,52 @@ A scene is a place a session can load: the room, the museum. One folder per scen
 
 ```json
 {
-  "id": "museum",
-  "name": "The Museum",
+  "id": "room",
+  "name": "The room",
+  "grid": { "cells": [16, 10, 12], "cell_size": 0.25 },
+  "heat": { "ambient": 16.0, "conductivity": 1, "divisor": 8 },
+  "physics": { "gravity": [0.0, -9.81, 0.0], "foreign_material": "default_solid" },
+  "shell": { "material": "default_solid", "thickness": 0.1, "convex_radius": 0.01 },
   "place": [
-    { "prop": "bench_oak", "at": [2.0, 0.0, 4.5], "yaw": 90 }
-  ],
-  "generate": [
-    { "structure": "gallery_wing", "theme": "industrial", "seed": 7, "at": [0, 0, 20] }
-  ],
-  "exhibits": [
-    { "id": "exhibit_heat", "scene": "exhibit_heat", "at": [10, 0, 0] }
+    { "prop": "radiator", "at": [0.875, 0.375, 0.125] },
+    { "prop": "towel", "at": [1.0, 1.4, 0.6], "rotation": { "axis": [0, 0, 1], "radians": 0.3 } }
   ]
 }
 ```
 
-- `place` lists authored props by id with a position (metres) and yaw (degrees).
-- `generate` runs a generator with a structure type, a theme and a seed. Its output is the same kind of placement list.
-- A scene may include other scenes by id (the museum's exhibits), so each exhibit can also be loaded and tested on its own.
+`content/scenes/room/scene.json` is the shipped room, in full. A new object in a scene is a new prop folder (`prop.json`, a mesh with `SOURCE.md`) and one line in `place`, with a test; no C++ changes.
 
-The world hashes the scene description it was created from. Two machines with different content diverge at the first hash check, not silently later.
+Unknown keys are refused, not ignored. A value outside its range is refused with the field named, never clamped. Every number below reaches the simulation and is part of the world's state hash, so two machines with different content differ at the first hash check, not silently later.
+
+## Fields
+
+| Field | Unit | Valid range | Required |
+|---|---|---|---|
+| `id` | | lowercase letters, digits, underscores; starts with a letter; unique | yes |
+| `name`, `tags` | | a string, an array of strings | no |
+| `grid.cells` | cells on x, y, z | three whole numbers, 1 to 512 each | yes |
+| `grid.cell_size` | m, edge of a heat cell | above 0 to 100 | yes |
+| `heat.ambient` | degrees Celsius | -273.15 to 5000 (stored in 16.16 fixed point) | yes |
+| `heat.conductivity` | heat kernel k, whole number | 0 to `SIM_HEAT_MAX_CONDUCTIVITY` | yes |
+| `heat.divisor` | heat kernel divisor, whole number | 1 and up, and more than 6 times `conductivity` or the kernel is unstable | yes |
+| `physics.gravity` | m/s², x, y, z | each from -1000 to 1000 | yes |
+| `physics.foreign_material` | | the id of a material, used for the body that stands in for a character | yes |
+| `shell.material` | | the id of a material | yes, if `shell` is given |
+| `shell.thickness` | m, wall thickness | above 0 to 10 | yes, if `shell` is given |
+| `shell.convex_radius` | m | 0 to 10, and no more than the smallest half extent of a shell box | yes, if `shell` is given |
+| `place` | | at most 4096 entries | yes (may be empty) |
+| `place[].prop` | | the id of a prop | yes |
+| `place[].at` | m, world position of the prop's centre | each from -1000 to 1000. A prop with a `heat_source` must be inside the grid; its cell becomes the heat source. | yes |
+| `place[].rotation.axis` | direction, normalised when read | three numbers from -1000 to 1000, not all zero | yes, if `rotation` is given |
+| `place[].rotation.radians` | radians about `axis` | -64 to 64 | yes, if `rotation` is given |
+
+`shell` is optional: the room's six walls, floor and ceiling as boxes around the grid. Objects appear in the world's object table in this order: the shell boxes, then the entries of `place` in file order, then characters as they are added.
+
+## Not supported yet
+
+- `generate`: run a generator with a structure type, a theme and a seed. Its output will be the same kind of placement list.
+- `exhibits`: include other scenes by id, so each museum exhibit can also be loaded and tested on its own.
+
+Both are refused as unknown keys until they exist, so a file cannot appear to work while ignoring them.
 
 How a session runs (play, spectate, replay, benchmark) is a mode, not part of the scene.

@@ -3,9 +3,12 @@
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/box_mesh.hpp>
 #include <godot_cpp/classes/capsule_mesh.hpp>
+#include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/plane_mesh.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -44,6 +47,53 @@ Color heatColor(int32_t cell)
 String hex64(uint64_t v)
 {
     return String::num_uint64(v, 16).lpad(16, "0");
+}
+
+// Every scene.json, prop.json and material.json under `dir`, read into `files` (path order).
+// The simulation never opens a file; this host reads them and hands over the bytes.
+void collectContent(const String& dir, std::vector<PackedByteArray>& bytes, std::vector<int32_t>& kinds)
+{
+    PackedStringArray names = DirAccess::get_files_at(dir);
+    names.sort();
+    for (const String& name : names)
+    {
+        int32_t kind = -1;
+        if (name == "scene.json")
+            kind = SIM_CONTENT_SCENE;
+        else if (name == "prop.json")
+            kind = SIM_CONTENT_PROP;
+        else if (name == "material.json")
+            kind = SIM_CONTENT_MATERIAL;
+        if (kind < 0)
+            continue;
+        bytes.push_back(FileAccess::get_file_as_bytes(dir.path_join(name)));
+        kinds.push_back(kind);
+    }
+    PackedStringArray folders = DirAccess::get_directories_at(dir);
+    folders.sort();
+    for (const String& folder : folders)
+        collectContent(dir.path_join(folder), bytes, kinds);
+}
+
+// Loads the scene `sceneId` from the content/ folder of the checkout. The caller creates the world
+// from it, then destroys it with sim_scene_destroy.
+SimScene* loadScene(const String& sceneId, String& error)
+{
+    const String dir = ProjectSettings::get_singleton()->globalize_path("res://").path_join("../../content");
+    std::vector<PackedByteArray> bytes;
+    std::vector<int32_t> kinds;
+    collectContent(dir, bytes, kinds);
+    std::vector<SimContentFile> files;
+    for (size_t i = 0; i < bytes.size(); ++i)
+        files.push_back({kinds[i], reinterpret_cast<const char*>(bytes[i].ptr()), static_cast<size_t>(bytes[i].size())});
+    char message[512] = {};
+    SimScene* scene = sim_scene_load(files.data(), files.size(), sceneId.utf8().get_data(), message, sizeof message);
+    if (!scene)
+    {
+        error = String("scene '") + sceneId + "' from " + dir + ": " + message;
+        return nullptr;
+    }
+    return scene;
 }
 
 Ref<StandardMaterial3D> material(const Color& c, float roughness)
@@ -128,13 +178,23 @@ void SimRoom::_ready()
     if (Engine::get_singleton()->is_editor_hint())
         return;
 
-    const SimWorldDesc desc = sim_default_room_desc();
-    m_world = sim_world_create(&desc);
+    String sceneError;
+    SimScene* scene = loadScene("room", sceneError);
+    if (!scene)
+    {
+        UtilityFunctions::push_error("SimRoom: ", sceneError);
+        return;
+    }
+    m_desc = sim_scene_world_desc(scene);
+    m_world = sim_world_create(&m_desc);
+    sim_scene_destroy(scene);
+    m_desc.scene = nullptr;
     if (!m_world)
     {
         UtilityFunctions::push_error("SimRoom: sim_world_create failed");
         return;
     }
+    const SimWorldDesc& desc = m_desc;
     m_sliceY = std::max(0, desc.source_y);
 
     if (m_gpuCheck || m_testSteps > 0)
@@ -319,7 +379,7 @@ void SimRoom::_physics_process(double)
 
 void SimRoom::buildHeatSlice()
 {
-    const SimWorldDesc desc = sim_default_room_desc();
+    const SimWorldDesc& desc = m_desc;
     m_heatImage = Image::create_empty(desc.cells_x, desc.cells_z, false, Image::FORMAT_RGB8);
     m_heatTexture = ImageTexture::create_from_image(m_heatImage);
 

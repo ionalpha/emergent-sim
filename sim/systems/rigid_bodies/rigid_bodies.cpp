@@ -18,6 +18,7 @@
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/StateRecorderImpl.h>
@@ -26,6 +27,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -71,6 +73,17 @@ Quat fromJolt(JPH::QuatArg q)
     return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()};
 }
 
+// What a scene says about one body. Values come from material.json and prop.json; nothing here
+// has a default of its own.
+struct BodyParams
+{
+    float density;      // kg/m^3
+    float friction;
+    float restitution;
+    float convexRadius; // m
+    bool continuous;    // sweep the motion so thin objects cannot tunnel
+};
+
 // A Jolt body and the object it stands for.
 struct BodyRecord
 {
@@ -93,6 +106,9 @@ struct RigidBodiesSystem::Impl
     WorldState* world = nullptr;
     std::vector<BodyRecord> bodies; // in creation order
     std::size_t objectsSeen = 0;    // object table entries already considered for mirroring
+    // Settings for the kinematic mirrors of other systems' objects. Absent without a scene, and
+    // the mirrors then use the collision engine's own values.
+    std::optional<BodyParams> foreign;
 
     Impl()
     {
@@ -103,10 +119,10 @@ struct RigidBodiesSystem::Impl
         objectVsBroadPhase = std::make_unique<JPH::ObjectVsBroadPhaseLayerFilterTable>(
             broadPhaseLayers, 2, objectPairs, Layers::Count);
         system.Init(1024, 0, 1024, 1024, broadPhaseLayers, *objectVsBroadPhase, objectPairs);
-        system.SetGravity(JPH::Vec3(0.0f, -9.81f, 0.0f));
     }
 
-    JPH::BodyID createBody(const Object& o, std::size_t objectIndex, JPH::EMotionType motion)
+    // `params` is null for a mirror made without a scene.
+    JPH::BodyID createBody(const Object& o, std::size_t objectIndex, JPH::EMotionType motion, const BodyParams* params)
     {
         JPH::Ref<JPH::Shape> shape;
         if (o.shape == SIM_SHAPE_CAPSULE)
@@ -116,17 +132,23 @@ struct RigidBodiesSystem::Impl
         else
         {
             const JPH::Vec3 half = toJolt(o.extents);
-            // Jolt needs the convex radius to be no more than the smallest half extent.
-            shape = new JPH::BoxShape(half, std::min(0.01f, 0.5f * half.ReduceMin()));
+            // Jolt needs the convex radius to be no more than the smallest half extent; the
+            // scene loader checks it, and a mirror without a scene takes the largest that fits.
+            const float radius = params ? params->convexRadius : 0.0f;
+            shape = new JPH::BoxShape(half, std::min(radius, half.ReduceMin()));
         }
+        if (params)
+            static_cast<JPH::ConvexShape*>(shape.GetPtr())->SetDensity(params->density);
         const bool isStatic = motion == JPH::EMotionType::Static;
         JPH::BodyCreationSettings settings(shape, JPH::RVec3(toJolt(o.position)), toJolt(o.rotation), motion,
                                            isStatic ? Layers::Static : Layers::Moving);
-        settings.mFriction = 0.6f;
-        settings.mRestitution = 0.1f;
-        // Thin objects (towel, photograph) would tunnel through the floor with discrete collision.
-        settings.mMotionQuality =
-            motion == JPH::EMotionType::Dynamic ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+        if (params)
+        {
+            settings.mFriction = params->friction;
+            settings.mRestitution = params->restitution;
+            if (motion == JPH::EMotionType::Dynamic && params->continuous)
+                settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
+        }
         settings.mUserData = o.id;
         const JPH::BodyID id = system.GetBodyInterface().CreateAndAddBody(
             settings, isStatic ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
@@ -134,11 +156,13 @@ struct RigidBodiesSystem::Impl
         return id;
     }
 
-    void addBox(SimObjectKind kind, Vec3 half, Vec3 position, Quat rotation, bool isStatic)
+    void addBox(SimObjectKind kind, Vec3 half, Vec3 position, Quat rotation, bool isStatic, std::uint32_t prop,
+                const BodyParams& params)
     {
-        world->objects.add(self, kind, SIM_SHAPE_BOX, half, isStatic, position, rotation);
+        world->objects.add(self, kind, SIM_SHAPE_BOX, half, isStatic, position, rotation, prop);
         const std::size_t index = world->objects.size() - 1;
-        createBody(world->objects[index], index, isStatic ? JPH::EMotionType::Static : JPH::EMotionType::Dynamic);
+        createBody(world->objects[index], index, isStatic ? JPH::EMotionType::Static : JPH::EMotionType::Dynamic,
+                   &params);
     }
 
     JPH::BodyID bodyOf(SimObjectId object) const
@@ -214,7 +238,7 @@ struct RigidBodiesSystem::Impl
         const ObjectTable& objects = world->objects;
         for (; objectsSeen < objects.size(); ++objectsSeen)
             if (objects[objectsSeen].owner != self)
-                createBody(objects[objectsSeen], objectsSeen, JPH::EMotionType::Kinematic);
+                createBody(objects[objectsSeen], objectsSeen, JPH::EMotionType::Kinematic, foreign ? &*foreign : nullptr);
 
         JPH::BodyInterface& bi = system.GetBodyInterface();
         for (const BodyRecord& b : bodies)
@@ -240,50 +264,43 @@ struct RigidBodiesSystem::Impl
         }
     }
 
-    // The room's furniture. This is content, and moves to the room data file when rooms are
-    // loaded from data; the radiator already follows the heat source cell so the two cannot
-    // disagree.
-    void buildRoom(const SimWorldDesc& desc)
+    static BodyParams paramsFor(const scene::Material& m, float convexRadius, bool continuous)
     {
-        const float cell = desc.cell_size;
-        const float width = static_cast<float>(desc.cells_x) * cell;
-        const float height = static_cast<float>(desc.cells_y) * cell;
-        const float depth = static_cast<float>(desc.cells_z) * cell;
-        const float wall = 0.1f;
-        const float hw = width * 0.5f;
-        const float hh = height * 0.5f;
-        const float hd = depth * 0.5f;
+        return {m.density, m.friction, m.restitution, convexRadius, continuous};
+    }
+
+    // Creates the scene's objects: the shell, then each placement in order. Every number comes
+    // from the scene; the box dimensions of the shell follow from the grid.
+    void buildScene(const scene::Scene& scene)
+    {
         const Quat identity;
-
-        // Shell: floor, ceiling, four walls.
-        addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, -wall, hd}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, height + wall, hd}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {-wall, hh, hd}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {width + wall, hh, hd}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, -wall}, identity, true);
-        addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, depth + wall}, identity, true);
-
-        // Radiator, centred on the heat source cell.
-        if (desc.source_x >= 0)
+        if (scene.shell)
         {
-            const Vec3 centre{(static_cast<float>(desc.source_x) + 0.5f) * cell,
-                              (static_cast<float>(desc.source_y) + 0.5f) * cell,
-                              (static_cast<float>(desc.source_z) + 0.5f) * cell};
-            addBox(SIM_OBJECT_RADIATOR, {0.4f, 0.3f, 0.05f}, centre, identity, true);
+            const scene::Material& material = scene.materials[scene.shell->material];
+            const BodyParams params = paramsFor(material, scene.shell->convexRadius, false);
+            const float cell = scene.cellSize;
+            const float width = static_cast<float>(scene.cellsX) * cell;
+            const float height = static_cast<float>(scene.cellsY) * cell;
+            const float depth = static_cast<float>(scene.cellsZ) * cell;
+            const float wall = scene.shell->thickness;
+            const float hw = width * 0.5f;
+            const float hh = height * 0.5f;
+            const float hd = depth * 0.5f;
+            // Floor, ceiling, left, right, back, front.
+            addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, -wall, hd}, identity, true, 0, params);
+            addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, height + wall, hd}, identity, true, 0, params);
+            addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {-wall, hh, hd}, identity, true, 0, params);
+            addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {width + wall, hh, hd}, identity, true, 0, params);
+            addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, -wall}, identity, true, 0, params);
+            addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, depth + wall}, identity, true, 0, params);
         }
-
-        // Loose objects, dropped from fixed poses so every run starts identically.
-        addBox(SIM_OBJECT_TOWEL, {0.35f, 0.02f, 0.25f}, {1.0f, 1.4f, 0.6f},
-               fromJolt(JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), 0.3f)), false);
-        addBox(SIM_OBJECT_PHOTOGRAPH, {0.1f, 0.01f, 0.075f}, {2.6f, 1.2f, 0.8f},
-               fromJolt(JPH::Quat::sRotation(JPH::Vec3::sAxisX(), 0.5f)), false);
-        for (int i = 0; i < 6; ++i)
+        for (const scene::Placement& placement : scene.placements)
         {
-            const float x = 1.6f + 0.35f * static_cast<float>(i % 3);
-            const float y = 0.4f + 0.3f * static_cast<float>(i); // top crate at 1.9 m, under the 2.5 m ceiling
-            const float z = 1.4f + 0.2f * static_cast<float>(i % 2);
-            addBox(SIM_OBJECT_CRATE, {0.15f, 0.15f, 0.15f}, {x, y, z},
-                   fromJolt(JPH::Quat::sRotation(JPH::Vec3::sAxisY(), 0.4f * static_cast<float>(i))), false);
+            const scene::Prop& prop = scene.props[placement.prop];
+            const BodyParams params = paramsFor(scene.materials[prop.material], prop.convexRadius, prop.continuous);
+            const Quat rotation =
+                fromJolt(JPH::Quat::sRotation(JPH::Vec3(placement.axis.x, placement.axis.y, placement.axis.z), placement.radians));
+            addBox(prop.kind, prop.half, placement.at, rotation, prop.isStatic, placement.prop + 1, params);
         }
         system.OptimizeBroadPhase();
     }
@@ -309,7 +326,14 @@ RigidBodiesSystem::RigidBodiesSystem(SystemContext& context)
     m = std::make_unique<Impl>();
     m->self = context.id;
     m->world = &context.world;
-    m->buildRoom(context.desc);
+    m->system.SetGravity(JPH::Vec3(context.desc.gravity[0], context.desc.gravity[1], context.desc.gravity[2]));
+    if (context.scene)
+    {
+        const scene::Scene& scene = *context.scene;
+        const scene::Material& material = scene.materials[scene.foreignMaterial];
+        m->foreign = Impl::paramsFor(material, 0.0f, false);
+        m->buildScene(scene);
+    }
     m->objectsSeen = context.world.objects.size();
     context.world.collision = this;
 }
