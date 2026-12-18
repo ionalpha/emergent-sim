@@ -1,6 +1,8 @@
 {
     "t_min_c": -30.0,
-    "t_max_c": 60.0,
-    "step_shift": 14,
-    "pressure_pa": 101325.0
+    "t_max_c": 95.0,
+    "step_shift": 12,
+    "pressure_pa": 101325.0,
+    "rel_tol": 1e-4,
+    "dew_tol_c": 0.01
 }

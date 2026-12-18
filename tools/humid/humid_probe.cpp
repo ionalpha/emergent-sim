@@ -3,7 +3,7 @@
 //
 // Output, one line each: "P <temp> <pressure> <density> <ratio>" for temperatures from 1 degree below the
 // table to 1 degree above it in steps of 1/64 degree C. Then, for every vapour pressure read from
-// standard input (one raw integer per line), "D <vapour pressure> <dew point>". All values are raw
+// standard input (one raw integer per line, in hPa), "D <vapour pressure> <dew point>". All values are raw
 // 16.16 integers.
 
 #include "core/humid_tables.hpp"
