@@ -1,26 +1,18 @@
-# Reality Sim
-
-**How much of reality can we simulate in one room?**
-
 ![The room as it runs today: a pan steams on the hob, then a shake bounces the crates and swings the ceiling lamp](https://media.githubusercontent.com/media/ionalpha/reality-sim/media/showcase/room.gif)
 
-Hang a wet towel over a radiator in winter. It dries, the air gets a little more humid and, if the window is cold enough, some of that water ends up on the glass. Wipe the window with the towel and you’ve got some of your water back.
+It begins with one room: four metres by three, with a ceiling 2.5 metres high. Even that much space is full of things to simulate. Heat spreads from the radiator into the air. A pan of water comes to the boil and its steam rises into the room. Water condenses on cold glass and soaks into whatever touches it. Crates topple when the room shakes, and the lamp swings on its chain. Each of these changes the others.
 
-We’d like to be able to follow that water all the way round. Then we want to crack the window open and see how much of it we lose.
-
-Reality Sim is an open-source game experiment. For now we’ve given ourselves four metres by three and a ceiling 2.5 metres high. Even in a room that small, we keep finding things we’ve missed.
+This is an open-source game experiment that simulates them together, using rules you can read and change. The same inputs always end in the same state on any machine, so several players can share one room and any run can be replayed exactly. The rules are the same in every place, so whatever the room gets right carries over to the next place we build.
 
 ## What you can try today
 
-In the default room you can walk around, shove the crates and watch heat spread from the radiator.
+In the default room you can walk around and shove the crates. Press **E** to switch on the hob and watch the pan boil, **F** to shake the room and set the lamp swinging, and **H** to see heat spreading from the radiator.
 
-To try the water experiment after building, open `main.tscn` in Godot, select **Room** and set **Scene Path** to `res://content/water_room/bundle.json`. Run the scene. Get close to the glass and the towel, press **X** to wipe the pane, then open the transfer inspector with **F1** to see where the water goes.
-
-The window has no idea what a towel is. Water collects on the cold glass. How much the cloth can pick up depends on how much it’s already holding.
+To try the water experiment after building, open `main.tscn` in Godot, select **Room** and set **Scene Path** to `res://content/water_room/bundle.json`. Run the scene. Get close to the window, press **X** to wipe the pane with the towel, then open the transfer inspector with **F1** to see where the water goes.
 
 ## Where did the water go?
 
-Our [wipe experiment](experiments/wipe.json) starts with 30 grams of water on the window. By the time you wipe it, another 0.02 grams have condensed. The towel picks up all 30.02 grams.
+Water and heat are amounts that move between places; the simulation never creates or deletes them. The [wipe experiment](experiments/wipe.json) starts with 30 grams of water on the window, and a little more condenses before the wipe.
 
 One step later there’s already water on the glass again.
 
@@ -88,7 +80,25 @@ See the [developer guide](docs/development.md) for a tour of the code and how to
 
 ## What’s next
 
-We want to see the cloth darken as it gets wet and watch drops run down the pane. Eventually we’d like two people to be able to argue over who left the window open. [Networked multiplayer](docs/multiplayer.md) is still in development.
+**In the room.** Open the window and follow the draught from the radiator to the sill. One air field will move everything that air should move: a draught swings the blinds, and anything moving fast pushes the lamp with its wake. Spills run downhill, pool against a threshold and soak into what they reach. Paper and cloth wick water upwards. Mist forms where humid air cools and clears in a draught. Surfaces keep a record of what happened to them (wet, charred, sooted, worn), and the room shows that record without a HUD: cloth darkens as it gets wet and drops run down the pane. Later you will be able to hear the difference between a splash and a drip.
+
+**More places, same rules.** Each new place is a folder of data:
+
+- a log cabin with a wood stove, a rain-wet porch and a draughty window;
+- a lab with a burner, glassware, a fume hood and a fridge that cycles;
+- a cave with dripping water, warm crystals and a cauldron, its odd rules set in its own data;
+- a museum of exhibit rooms, each one showing off and testing one simulation;
+- rooms generated from a seed, identical on every machine that uses the same seed.
+
+**Proof that it behaves like the world.** We'll check results against published measurements, run every seed through the same checks, replay recordings across platforms and compare the CPU and GPU builds byte for byte. Frame-time baselines will catch slowdowns.
+
+**Together.** Several people in one room, each on their own machine. Every machine runs the whole simulation, and they send each other only what each player did. Eventually two people will be able to argue over who left the window open. [Networked multiplayer](docs/multiplayer.md) is designed but doesn't run yet.
+
+### Stages
+
+1. **A playable room (now).** Move things, change the radiator, open the window, wipe the glass, and watch water and heat behave, with tests that prove nothing is lost and every run replays.
+2. **Open to contributors.** Issue templates, starter issues and playable builds on GitHub releases.
+3. **Deepen.** New materials, objects and phenomena, one at a time, guided by what people do with the room.
 
 ## Contributing
 
