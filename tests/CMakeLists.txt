@@ -79,6 +79,12 @@ if(SIM_BUILD_GODOT)
         set_tests_properties(godot.room_motion PROPERTIES TIMEOUT 30 FIXTURES_REQUIRED godot_project
             FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:")
 
+        add_test(NAME godot.pendant
+                 COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                         -s res://tests/pendant.gd)
+        set_tests_properties(godot.pendant PROPERTIES TIMEOUT 30 FIXTURES_REQUIRED godot_project
+            FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:")
+
         add_test(NAME godot.daylight
                  COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
                          -s res://tests/daylight.gd)

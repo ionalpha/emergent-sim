@@ -65,7 +65,7 @@
   ],
   "chains": [
     {
-      "anchor": [3.2, 2.5, 1.5],
+      "anchor": [2.0, 2.5, 1.5],
       "links": 3,
       "link_length": 0.1,
       "link_half_width": 0.01,

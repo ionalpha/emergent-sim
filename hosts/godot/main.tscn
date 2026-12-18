@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Environment" path="res://look/room_environment.tres" id="1_env"]
 
@@ -10,6 +10,7 @@
 
 [ext_resource type="Script" path="res://look/aquarium.gd" id="5_tank"]
 [ext_resource type="Script" path="res://look/daylight.gd" id="6_day"]
+[ext_resource type="Script" path="res://look/pendant.gd" id="7_lamp"]
 
 [ext_resource type="Script" path="res://look/curtains.gd" id="6_net"]
 
@@ -36,6 +37,9 @@ light_indirect_energy = 1.4
 [node name="Room" type="SimRoom" parent="."]
 status_label = NodePath("../HUD/Status")
 scene_id = "room"
+
+[node name="Pendant" type="Node3D" parent="."]
+script = ExtResource("7_lamp")
 
 [node name="Player" type="PlayerView" parent="."]
 room = NodePath("../Room")

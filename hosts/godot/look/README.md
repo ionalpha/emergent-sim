@@ -1,5 +1,9 @@
 # Room look
 
+## Ceiling pendant
+
+The room and net scenes suspend the lamp over the floor centre. The three 100 mm links and collision box still drive the fixture. pendant.gd turns profiles in millimetres for the shade, lining, brass fittings and fluted diffuser. The canopy stays at ceiling height. The prop owns light colour, power, range and offset. The glass follows the source visibility. Record shots/lamp.json to check the finish and swing.
+
 ## Interior daylight
 
 The HDR sky remains visible outside. Indoors, indirect sun comes from SDFGI.

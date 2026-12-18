@@ -342,7 +342,7 @@ namespace
 // The shipped room's chain, read through the object table: the links top to bottom, then the lamp.
 // The numbers repeat room/scene.json on purpose: a change to the chain's data should make this
 // test say so.
-constexpr float kAnchor[3] = {3.2f, 2.5f, 1.5f};
+constexpr float kAnchor[3] = {2.0f, 2.5f, 1.5f};
 constexpr float kLinkHalf = 0.05f; // half of link_length 0.1
 constexpr float kLampHalf = 0.08f;
 
@@ -494,6 +494,9 @@ TEST_CASE("a character walks under the lamp without touching it")
     REQUIRE(w.ptr != nullptr);
     const Chain c = findChain(w);
     REQUIRE(c.lamp >= 0);
+    // The centreline runs through the falling crates. Walk once they have landed.
+    for (int i = 0; i < 180; ++i)
+        sim_world_step(w.ptr);
     const float feet[3] = {kAnchor[0], 0.05f, kAnchor[2] + 1.0f};
     const SimObjectId who = sim_world_add_character(w.ptr, feet);
     REQUIRE(who != SIM_NO_OBJECT);
