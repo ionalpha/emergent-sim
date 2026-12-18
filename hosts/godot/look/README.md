@@ -3,11 +3,17 @@
 ## Interior daylight
 
 The HDR sky remains visible outside. Indoors, indirect sun comes from SDFGI.
-The 5 cm cells give the 10 cm shell two cells of thickness in the nearest cascade.
-Sky sampling inside SDFGI is off to limit leakage through the shell. The 8 m sun
+The nearest cascade uses 4 cm cells to keep indirect sunlight from bleeding
+through the 10 cm shell above the kitchen.
+Sky sampling inside SDFGI is off to limit leakage through the shell. The 6.5 m sun
 shadow distance covers the room diagonal. Revisit both distances for a larger scene.
 The sun's indirect energy affects bounce without increasing direct light on the blinds.
-Volumetric fog still catches the shafts and the candle keeps its local light.
+Keep ambient sky injection out of the fog. It produced a bright patch at the
+closed ceiling corner. Direct light and bounced light still illuminate the fog.
+
+The player and still captures use a 107.5 degree horizontal view at 16:9. Godot
+keeps the vertical angle at 75 degrees on other displays. Authored movie
+shots keep their own lenses. Tune highlights with `tonemap_agx_white` for AgX.
 
 Screen-space indirect lighting made the plaster change brightness as the camera
 turned. Keep SSAO local to contacts (18 cm radius). Run `ctest --preset windows -R godot.lighting`
@@ -59,8 +65,10 @@ Record the fan spinning up and sweeping with the fan.json shot in look/shots usi
 
 Air's exported defaults live in air.gd. counter_offset is a local displacement in metres.
 smoke_seconds and wake_seconds are positive lifetimes in seconds. rise_speed is positive in m/s
-and reach is a positive distance in metres beyond a body. flame_energy, smoke_density and
-wake_strength are nonnegative Godot light energy and fog density multipliers respectively.
+and reach is a positive distance in metres beyond a body. flame_energy and smoke_density
+set light energy and smoke density. wake_strength is the fraction of the initial room fog
+density that all overlapping wakes together can add. It defaults to 0.5. This keeps a walk
+through direct sunlight from producing a white cloud in front of the player.
 The window's blinds are simulation bodies (`blinds` in the room's scene.json), drawn like any
 other object, so they cast shadows into the sun shafts and swing when something hits them.
 

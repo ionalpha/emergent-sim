@@ -10,7 +10,7 @@ const FanView = preload("res://look/fan.gd")
 @export var rise_speed := 0.26
 @export var smoke_density := 0.52
 @export var wake_seconds := 0.65
-@export var wake_strength := 0.055
+@export_range(0.0, 1.0) var wake_strength := 0.5
 @export_range(0.0, 0.5) var mist_density := 0.12
 var _mist: FogVolume
 var _pan: Node3D
@@ -18,6 +18,8 @@ var _pan: Node3D
 
 const PUFFS := 28
 const WAKES := 16
+const LEADING_GAIN := 1.5
+var _density_per_wake := 0.0
 var _clock := 0.0
 var _forward := false
 var _light: OmniLight3D
@@ -46,6 +48,10 @@ func _ready() -> void:
     _build_candle()
     _build_smoke()
     if _forward:
+        # Even a full pool overlapping in sunlight should only redistribute a
+        # fraction of the room haze. Exclude steam added later by the pan.
+        var environment := ($"../Environment" as WorldEnvironment).environment
+        _density_per_wake = environment.volumetric_fog_density / (WAKES * LEADING_GAIN)
         _pan = room.prop_node("pan")
         if _pan:
             _mist = _fog(self)
@@ -191,7 +197,7 @@ func _process(delta: float) -> void:
             wake.visible = life > 0
             var strength: float = wake.get_meta("strength") * smoothstep(0, wake_seconds, life)
             wake.get_child(0).material.density = -strength
-            wake.get_child(1).material.density = strength * 1.5
+            wake.get_child(1).material.density = strength * LEADING_GAIN
     if not _forward:
         return
     if _mist:
@@ -226,10 +232,10 @@ func _stamp(start: Vector3, motion: Vector3, half_size: Vector3) -> void:
     _next = (_next + 1) % WAKES
     wake.global_position = start
     wake.set_meta("life", wake_seconds)
-    var strength := wake_strength * minf(1.0, motion.length() * 60.0)
+    var strength := _density_per_wake * wake_strength * minf(1.0, motion.length() * 60.0)
     wake.set_meta("strength", strength)
     wake.get_child(0).material.density = -strength
-    wake.get_child(1).material.density = strength * 1.5
+    wake.get_child(1).material.density = strength * LEADING_GAIN
     var span := Vector3(radius, half_size.y, radius) * 2.0 + Vector3.ONE * reach
     wake.get_child(0).size = span
     wake.get_child(1).size = span * 0.8

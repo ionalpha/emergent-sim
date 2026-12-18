@@ -1,0 +1,22 @@
+{
+  "name": "window-walk",
+  "scene": "room",
+  "fps": 30,
+  "warmup_steps": 60,
+  "end_step": 200,
+  "spawn": [2.65, 0.05, 1.65],
+  "segments": [{ "step": 0, "steps_per_frame": 2 }],
+  "gif_windows": [{ "from": 70, "to": 198 }],
+  "stills": [{ "name": "crossing", "step": 108 }],
+  "camera": [
+    { "step": 0, "eye": [2.65, 1.6, 1.65], "look": [3.65, 0.82, 1.65], "fov": 75 },
+    { "step": 92, "eye": [2.65, 1.6, 1.65], "look": [3.65, 0.82, 1.65], "fov": 75 },
+    { "step": 124, "eye": [3.68, 1.6, 1.65], "look": [4.68, 0.82, 1.65], "fov": 75 },
+    { "step": 200, "eye": [3.68, 1.6, 1.65], "look": [4.68, 0.82, 1.65], "fov": 75 }
+  ],
+  "inputs": [
+    { "step": 10, "mouse": [628.32, 225] },
+    { "step": 90, "press": "W" },
+    { "step": 148, "release": "W" }
+  ]
+}
