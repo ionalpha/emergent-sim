@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Environment" path="res://look/room_environment.tres" id="1_env"]
 
@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://look/reflections.gd" id="3_planes"]
 
 [ext_resource type="Script" path="res://look/dust.gd" id="4_dust"]
+
+[ext_resource type="Script" path="res://look/aquarium.gd" id="5_tank"]
 
 [node name="Main" type="Node3D"]
 
@@ -43,6 +45,10 @@ process_priority = 20
 [node name="Dust" type="MultiMeshInstance3D" parent="."]
 script = ExtResource("4_dust")
 process_priority = 11
+
+[node name="Aquarium" type="Node3D" parent="."]
+script = ExtResource("5_tank")
+process_priority = 12
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

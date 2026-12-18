@@ -1,0 +1,17 @@
+{
+  "id": "tank_glass",
+  "name": "Hollow glass vessel",
+  "tags": [
+    "glass"
+  ],
+  "source": "Room approximation for thin glass walls. Effective bulk density accounts for the hollow interior. Water mass is stored separately.",
+  "licence": "CC0-1.0",
+  "physical": {
+    "density": 225,
+    "friction": 0.55,
+    "restitution": 0.05,
+    "conductivity": 1,
+    "specific_heat": 840,
+    "air_coupling": 10
+  }
+}

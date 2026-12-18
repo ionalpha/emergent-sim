@@ -18,6 +18,7 @@ namespace sim
 // values and queue one of these. A system reads the kinds it understands and ignores the rest.
 enum class InputKind : std::uint32_t
 {
+    TankValve = 6,     // moisture: toggle the outlet of the room aquarium
     Shake = 1,         // rigid_bodies: values[0] = strength
     CharacterMove = 2, // characters: values[0..1] = wish direction x, z; values[2] = yaw; flags = SIM_MOVE_*
     HeaterSwitch = 3,  // heater: values[0] = the heater's object id (exact below 2^24); flags = 1 on, 0 off

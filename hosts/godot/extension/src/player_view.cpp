@@ -195,6 +195,10 @@ void PlayerView::_unhandled_input(const Ref<InputEvent>& event)
             return;
         m_hobQueued = true;
         break;
+    case KEY_L:
+        if (m_mode != Mode::Ghost)
+            m_room->toggle_tank(m_character);
+        break;
     case KEY_R:
         if (m_mode == Mode::Ghost)
             return;

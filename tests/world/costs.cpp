@@ -264,10 +264,11 @@ const Budget kBudgets[] = {
      "heat=5f15609a802159cc characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd "
      "power=cbf29ce484222325 heater=cbf29ce484222325 moisture=6913d5d4c7876efc "
      "air=cbf29ce484222325 particles=ee85fafd354b0935"},
-    {4, 0, "3b445e2a36e9a24f",
-     "heat=eb1f2f356f461827 characters=c82d54fe4a8d7051 rigid_bodies=a33cc9da6588956a "
-     "power=e82573b10ac9a7d4 heater=082f2207b4e88cc4 moisture=cdd855e2f6eb9d29 "
-     "air=cbf29ce484222325 particles=9fa8e21a0eacba74"},
+    // The static aquarium adds a body, a water reservoir and a dust support surface.
+    {4, 0, "baca9a600be14e5e",
+     "heat=eb1f2f356f461827 characters=b9728c50aae13f6a rigid_bodies=3f1bd200b0daf277 "
+     "power=e82573b10ac9a7d4 heater=082f2207b4e88cc4 moisture=5ba9701f3dfed151 "
+     "air=cbf29ce484222325 particles=1b6ab4a4a681dcef"},
     {4, 0, "34df8dc2bccf3cf6",
      "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 "
      "power=cbf29ce484222325 heater=cbf29ce484222325 moisture=2effe1226d883979 "

@@ -30,6 +30,10 @@ typedef struct SimSpillState
     int32_t wet[SIM_WICK];
 } SimSpillState;
 
+/* Toggle the aquarium leak next step. 1 if queued by the world or a nearby character,
+ * 0 on invalid actor, absent vessel, fault or null world. */
+int sim_tank_toggle(SimWorld* world, SimObjectId actor);
+
 /* Queue one host event per tick. Only SIM_NO_OBJECT is valid. The first input
  * fixes fill through paper_capacity. Clear the experiment by creating a fresh world.
  * Both calls return 1 on success. Reads fail before the first committed step. */

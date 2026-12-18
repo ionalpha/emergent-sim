@@ -1,5 +1,10 @@
 # Moisture
 
+## Fishless glass tank
+
+Press L within reach to toggle a side leak. sim_tank_toggle queues this for the character or world. Spectators never send it. The aquarium aspect requires a single static container. height_mm (1..2000) and outlet_mm (1..height-1) specify liquid column and aperture. area_mm2 (1..1000) is effective outlet area. evaporation_interval_steps (1..3600) spaces whole-milligram surface exchange. exchange_steps (1..1000000) relaxes dissolved oxygen towards atmospheric equilibrium from initial_ug_l (0..30000). The sea-level approximation interpolates [NC State's table](https://haywood.ces.ncsu.edu/dissolvedoxygensaturationinfreshwater/) between 0 and 30 C. The gas reservoir is external.
+Read tank_um, tank_pa, tank_open, tank_leak_mg (last step), tank_pool_mg and tank_oxygen_ug_l with sim_world_measure. Liquid and sensible heat move into a pooled store. Pressure and efflux assume a level free surface. The static collision envelope does not admit submerged bodies.
+
 - **Aspect:** owns `container` (`aspects.container` in a prop.json: capacity, starting contents, opening, evaporation). Fields and ranges are in [content/props/README.md](../../../content/props/README.md#container).
 
 ## Tabletop spill

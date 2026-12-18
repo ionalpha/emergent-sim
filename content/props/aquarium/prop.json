@@ -1,0 +1,51 @@
+{
+  "id": "aquarium",
+  "name": "Rimmed glass aquarium",
+  "tags": [
+    "glass"
+  ],
+  "material": "tank_glass",
+  "aspects": {
+    "body": {
+      "static": true,
+      "continuous": false,
+      "collision": [
+        {
+          "box": {
+            "half": [
+              0.24,
+              0.14,
+              0.125
+            ]
+          }
+        }
+      ],
+      "convex_radius": 0.004
+    },
+    "container": {
+      "capacity_g": 30000,
+      "contents_g": 0,
+      "evaporation_mg_per_step": 1,
+      "opening": {
+        "at": [
+          0,
+          0.135,
+          0
+        ],
+        "direction": [
+          0,
+          1,
+          0
+        ]
+      }
+    },
+    "aquarium": {
+      "height_mm": 260,
+      "outlet_mm": 90,
+      "area_mm2": 38,
+      "evaporation_interval_steps": 12,
+      "exchange_steps": 3600,
+      "initial_ug_l": 6500
+    }
+  }
+}

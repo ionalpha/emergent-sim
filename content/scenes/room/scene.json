@@ -23,7 +23,8 @@
     { "prop": "fan_base", "name": "fan_base", "at": [3.66, 0.97, 0.44] },
     { "prop": "fan_head", "name": "fan_head", "at": [3.63, 1.09, 0.44] },
     { "prop": "fan_rotor", "name": "fan_rotor", "at": [3.56, 1.09, 0.44] },
-    { "prop": "wall_socket", "at": [3.6, 1.15, 0.006] }
+    { "prop": "wall_socket", "at": [3.6, 1.15, 0.006] },
+    { "prop": "aquarium", "at": [0.35, 0.14, 1.32], "contents_g": 24000.0 }
   ],
   "joints": [
     {
