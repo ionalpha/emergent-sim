@@ -1,8 +1,8 @@
 #include "player_view.hpp"
 
+#include "host_window.hpp"
 #include "sim_room.hpp"
 
-#include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_event_key.hpp>
@@ -92,7 +92,8 @@ void PlayerView::_ready()
 
     const PackedStringArray args = OS::get_singleton()->get_cmdline_user_args();
     m_autopilot = args.has("--autopilot");
-    if (!m_autopilot && DisplayServer::get_singleton()->get_name() != "headless")
+    // Never capture the mouse in a run nobody is playing: its window is off screen.
+    if (!m_autopilot && HostWindow::is_interactive())
         Input::get_singleton()->set_mouse_mode(Input::MOUSE_MODE_CAPTURED);
 
     setMode(Mode::FirstPerson);

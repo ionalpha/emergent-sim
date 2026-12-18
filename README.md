@@ -49,8 +49,10 @@ ctest --preset windows
 Open `hosts/godot` in Godot 4.8 or launch the room directly on Windows.
 
 ```sh
-.deps/godot-4.8-stable/Godot_v4.8-stable_win64.exe --path hosts/godot
+.deps/godot-4.8-stable/Godot_v4.8-stable_win64.exe --path hosts/godot -- --play
 ```
+
+`--play` brings the window to the front. Without it, as in the tests and scripted runs, the window opens off screen and never takes focus, so automated runs don't interrupt whoever is at the machine. Running from the Godot editor counts as play.
 
 Click to capture the mouse and press Esc to release it. Use WASD to move, the mouse to look, Space to jump and Shift to sprint. Press V to switch between first and third person, G to leave your body and return, or F to shake the room. H shows or hides the heat overlay (hidden at start).
 

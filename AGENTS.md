@@ -16,6 +16,8 @@ build/windows/hosts/headless/Release/sim_headless --steps 600   # the simulation
 
 Run the full `ctest` before you open a pull request. CI runs the guards on every pull request. The Windows and Linux builds (all tests except the GPU ones, which need a graphics device, and the cross-platform hash check) run when started by hand from the Actions tab, so your local `ctest` is the build check for most pull requests.
 
+Godot runs that nobody plays (tests, scripted runs, screenshots, recordings) open their window off screen and never take focus: `HostWindow` in `hosts/godot/extension/src/host_window.hpp` does it. Prefer `--headless` when nothing needs rendering. Never pass `-- --play` from a script; it brings the window to the front and captures the mouse.
+
 ## Layout
 
 ```

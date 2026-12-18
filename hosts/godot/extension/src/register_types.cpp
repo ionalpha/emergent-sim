@@ -1,3 +1,4 @@
+#include "host_window.hpp"
 #include "player_view.hpp"
 #include "room_look.hpp"
 #include "sim_room.hpp"
@@ -15,6 +16,7 @@ void initialize_simgame(ModuleInitializationLevel level)
 {
     if (level != MODULE_INITIALIZATION_LEVEL_SCENE)
         return;
+    GDREGISTER_CLASS(HostWindow);
     GDREGISTER_CLASS(SimRoom);
     GDREGISTER_CLASS(PlayerView);
 }

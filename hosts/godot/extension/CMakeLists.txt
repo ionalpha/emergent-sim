@@ -1,6 +1,7 @@
 # The Godot side: a GDExtension that drives the simulation library through its C API and runs
 # the GPU backend on Godot's RenderingDevice. Output goes straight into hosts/godot/bin/.
 #
+#   HostWindow  keeps tests and scripted runs off screen and unfocused; only play takes focus
 #   SimRoom     owns the SimWorld, steps it, mirrors every object as a mesh, shows the heat slice
 #   room_look   materials and the shell's openings, read from hosts/godot/look/*.json and
 #               content/materials/ (presentation only; environment and lights live in main.tscn)
@@ -11,6 +12,8 @@
 
 add_library(simgame SHARED
     src/register_types.cpp
+    src/host_window.cpp
+    src/host_window.hpp
     src/room_look.cpp
     src/room_look.hpp
     src/sim_room.cpp
