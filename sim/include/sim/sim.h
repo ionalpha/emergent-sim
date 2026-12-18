@@ -73,7 +73,8 @@ SimWorld* sim_world_clone(const SimWorld* source);
 
 /* 1 while the world is healthy. 0 once a step found a fault (physics out of capacity, a failed
  * physics update, a value out of range). A fault stops the world. The failed step may have partially
- * applied. Hosts must discard that frame and restore a healthy snapshot or start over.
+ * applied. Inputs and character creation return 0 without changing a faulted world. Reads remain
+ * available for diagnostics. Hosts must discard that frame and restore a healthy snapshot or start over.
  * Also 0 for a null world. */
 int sim_world_ok(const SimWorld* world);
 

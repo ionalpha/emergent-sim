@@ -28,13 +28,21 @@ SimWorld* createWorld(std::shared_ptr<const Scene> scene, std::shared_ptr<const 
 // A system's C API functions use this to reach their own state. Reaching another system's
 // type would need its header, which the include guard forbids.
 template <typename T>
-T* findSystem(const SimWorld* world)
+const T* findSystem(const SimWorld* world)
 {
     if (!world)
         return nullptr;
     for (const auto& s : world->systems)
-        if (auto* typed = dynamic_cast<T*>(s.get()))
+        if (auto* typed = dynamic_cast<const T*>(s.get()))
             return typed;
     return nullptr;
+}
+
+// Public commands stop at the first fault. Reads still expose the failed frame for diagnostics.
+template <typename T>
+T* findWritableSystem(SimWorld* world)
+{
+    // The caller supplies a mutable world, so its system is mutable too.
+    return sim_world_ok(world) ? const_cast<T*>(findSystem<T>(world)) : nullptr;
 }
 } // namespace sim

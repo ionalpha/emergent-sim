@@ -434,7 +434,7 @@ std::unique_ptr<System> createSystem_moisture(SystemContext& context)
 
 int sim_world_spill(SimWorld* world, SimObjectId actor, const SimSpillInput* input)
 {
-    auto* m = sim::findSystem<sim::Moisture>(world);
+    auto* m = sim::findWritableSystem<sim::Moisture>(world);
     if (!m || actor != SIM_NO_OBJECT || !input)
         return 0;
     if (m->spill)

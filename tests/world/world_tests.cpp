@@ -1,5 +1,6 @@
 // Tests of the world as a whole: things no single system can show on its own.
 
+#include "sim/moisture.h"
 #include "sim/rigid_bodies.h"
 #include "sim/characters.h"
 #include "sim/sim.h"
@@ -348,11 +349,24 @@ TEST_CASE("running out of physics bodies faults the world instead of drawing a b
     CHECK(sim_world_ok(w.ptr) == 0);
     CHECK(std::string(sim_world_fault(w.ptr)).find("rigid_bodies") == 0);
     CHECK(sim_world_step_count(w.ptr) == steps);
-    // A faulted world stays put and refuses a wipe.
+    // Valid commands must not change the failed frame a host is inspecting.
+    SimCharacterInput move{};
+    move.move_x = 1.0f;
+    const SimSpillInput spill{1000, 0, 1, 1000, 100, 10, 0, 500, 10, 100};
+    const int32_t count = sim_world_object_count(w.ptr);
+    const std::string fault = sim_world_fault(w.ptr);
     const uint64_t hash = sim_world_state_hash(w.ptr);
     sim_world_step(w.ptr);
     CHECK(sim_world_state_hash(w.ptr) == hash);
     CHECK(sim_world_wipe(w.ptr, first) == 0);
+    CHECK(sim_world_input_character(w.ptr, first, &move) == 0);
+    CHECK(sim_world_input_shake(w.ptr, SIM_NO_OBJECT, 1.0f) == 0);
+    CHECK(sim_world_spill(w.ptr, SIM_NO_OBJECT, &spill) == 0);
+    CHECK(sim_world_add_character(w.ptr, a) == SIM_NO_OBJECT);
+    CHECK(sim_world_object_count(w.ptr) == count);
+    CHECK(sim_world_step_count(w.ptr) == steps);
+    CHECK(sim_world_fault(w.ptr) == fault);
+    CHECK(sim_world_state_hash(w.ptr) == hash);
     CHECK(sim_world_ok(nullptr) == 0);
     CHECK(std::string(sim_world_fault(nullptr)).empty());
 }
