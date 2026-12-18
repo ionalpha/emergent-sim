@@ -8,7 +8,7 @@
 
 ## Pictures
 
-<!-- If this changes what the room shows or does: before and after stills, and a GIF when something moves or toggles, hosted on the media branch (see AGENTS.md). Otherwise delete this section. -->
+<!-- If this changes what the room shows or does: before and after stills, and a GIF when something moves or toggles, attached here by dragging them into this description, never committed (see AGENTS.md). Otherwise delete this section. -->
 
 ## How to verify
 
