@@ -265,9 +265,10 @@ const Budget kBudgets[] = {
      "power=cbf29ce484222325 heater=cbf29ce484222325 moisture=6913d5d4c7876efc "
      "air=cbf29ce484222325 particles=ee85fafd354b0935"},
     // The shorter pendant removes five bodies and shifts the following object IDs.
-    {4, 0, "ef641d5b522152b5",
+    // The tap and floor film also contribute to the moisture snapshot.
+    {4, 0, "0813f75e53f0f567",
      "heat=eb1f2f356f461827 characters=02cb414e9a2ab42d rigid_bodies=8677c603bd89be70 "
-     "power=e82573b10ac9a7d4 heater=082f2207b4e88cc4 moisture=ac50e98bdaad7b17 "
+     "power=e82573b10ac9a7d4 heater=082f2207b4e88cc4 moisture=1ffc507a8c603b36 "
      "air=cbf29ce484222325 particles=92b7741a951c5b9a"},
     {4, 0, "34df8dc2bccf3cf6",
      "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 "
