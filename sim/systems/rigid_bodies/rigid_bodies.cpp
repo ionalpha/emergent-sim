@@ -21,6 +21,7 @@
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/Constraints/HingeConstraint.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
@@ -110,6 +111,7 @@ struct BodyParams
     float mass = 0.0f;  // kg; above 0 replaces the mass the density and box volume give
     float damping = -1.0f; // 1/s, linear and angular; below 0 keeps the collision engine's default
     JPH::CollisionGroup group; // bodies of one chain share a group so they do not collide with each other
+    bool allowSleeping = true; // false for a body a motor turns: a slow sweep would otherwise fall asleep
 };
 
 // Every constraint runs this many solver iterations whatever the world's own setting, so the
@@ -117,6 +119,20 @@ struct BodyParams
 // bodies and needs more than the engine's default of 10 and 2 to stay at its length.
 constexpr JPH::uint kJointVelocitySteps = 40;
 constexpr JPH::uint kJointPositionSteps = 10;
+
+// Collision group ids of bodies joined by scene joints start here, one id per set of joined bodies,
+// so they never share an id with a chain or blind (which use 0).
+constexpr JPH::CollisionGroup::GroupID kJointGroupBase = 1000;
+// Ids reach the step as a float input value, which is exact only below 2^24.
+constexpr SimObjectId kMaxEncodableId = 1u << 24;
+
+// A scene joint as built, and the motor row it drives (-1: no motor).
+struct HingeRecord
+{
+    JPH::Ref<JPH::HingeConstraint> constraint;
+    std::int32_t drive = -1;
+    std::optional<scene::Motor> motor;
+};
 
 // A Jolt body and the object it stands for.
 struct BodyRecord
@@ -144,6 +160,8 @@ struct RigidBodiesSystem::Impl
     // the mirrors then use the collision engine's own values.
     std::optional<BodyParams> foreign;
     bool ready = false; // the scene's room was built in full
+    std::vector<HingeRecord> hinges; // scene joints, in scene order
+    std::vector<std::size_t> driveHinge; // for each row of world->drives, its index in `hinges`
 
     explicit Impl(std::int32_t maxBodies)
     {
@@ -197,7 +215,10 @@ struct RigidBodiesSystem::Impl
             settings.mAngularDamping = params->damping;
         }
         if (params)
+        {
             settings.mCollisionGroup = params->group;
+            settings.mAllowSleeping = params->allowSleeping;
+        }
         settings.mUserData = o.id;
         const JPH::BodyID id = system.GetBodyInterface().CreateAndAddBody(
             settings, isStatic ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
@@ -375,6 +396,216 @@ struct RigidBodiesSystem::Impl
         }
     }
 
+    // Collision groups for placements joined by scene joints: every set of bodies joined to each
+    // other, directly or through other joints, gets one group id and its own filter in which none of
+    // them collide, so a hinge's two bodies never fight their own constraint. Placements in no joint
+    // keep the empty group. Also marks the bodies a motor turns as never sleeping.
+    void jointGroups(const scene::Scene& scene, std::vector<JPH::CollisionGroup>& groups, std::vector<bool>& driven) const
+    {
+        const std::size_t n = scene.placements.size();
+        groups.assign(n, JPH::CollisionGroup());
+        driven.assign(n, false);
+        if (scene.joints.empty())
+            return;
+        constexpr std::uint32_t kNone = scene::Joint::kWorld;
+        std::vector<std::uint32_t> label(n, kNone);
+        for (const scene::Joint& j : scene.joints)
+        {
+            label[j.b] = j.b;
+            if (j.a != scene::Joint::kWorld)
+                label[j.a] = j.a;
+            if (j.motor)
+                driven[j.b] = true;
+        }
+        // Each joined placement ends with the smallest index of its set as its label.
+        for (bool changed = true; changed;)
+        {
+            changed = false;
+            for (const scene::Joint& j : scene.joints)
+            {
+                if (j.a == scene::Joint::kWorld)
+                    continue;
+                const std::uint32_t low = std::min(label[j.a], label[j.b]);
+                if (label[j.a] != low || label[j.b] != low)
+                {
+                    label[j.a] = label[j.b] = low;
+                    changed = true;
+                }
+            }
+        }
+        JPH::CollisionGroup::GroupID next = kJointGroupBase;
+        for (std::size_t root = 0; root < n; ++root)
+        {
+            if (label[root] != root)
+                continue;
+            std::vector<std::size_t> members;
+            for (std::size_t i = root; i < n; ++i)
+                if (label[i] == root)
+                    members.push_back(i);
+            const auto count = static_cast<JPH::uint>(members.size());
+            JPH::Ref<JPH::GroupFilterTable> filter = new JPH::GroupFilterTable(count);
+            for (JPH::uint i = 0; i < count; ++i)
+                for (JPH::uint k = i + 1; k < count; ++k)
+                    filter->DisableCollision(i, k);
+            for (JPH::uint i = 0; i < count; ++i)
+                groups[members[i]] = JPH::CollisionGroup(filter, next, i);
+            ++next;
+        }
+    }
+
+    // The scene's joints, after every body: a hinge per joint, and a row in world->drives for each
+    // one with a motor.
+    void buildJoints(const scene::Scene& scene)
+    {
+        for (const scene::Joint& j : scene.joints)
+        {
+            const JPH::BodyID a = j.a == scene::Joint::kWorld ? JPH::BodyID() : placedBody(j.a);
+            const JPH::BodyID b = placedBody(j.b);
+            JPH::HingeConstraintSettings s;
+            s.mSpace = JPH::EConstraintSpace::WorldSpace;
+            s.mPoint1 = s.mPoint2 = JPH::RVec3(toJolt(j.at));
+            s.mHingeAxis1 = s.mHingeAxis2 = toJolt(j.axis);
+            s.mNormalAxis1 = s.mNormalAxis2 = toJolt(j.axis).GetNormalizedPerpendicular();
+            if (j.limited)
+            {
+                s.mLimitsMin = j.limitMin;
+                s.mLimitsMax = j.limitMax;
+            }
+            s.mMaxFrictionTorque = j.friction;
+            if (j.motor)
+                s.mMotorSettings.SetTorqueLimit(j.motor->maxTorque);
+            s.mNumVelocityStepsOverride = kJointVelocitySteps;
+            s.mNumPositionStepsOverride = kJointPositionSteps;
+            HingeRecord record;
+            record.constraint = static_cast<JPH::HingeConstraint*>(s.Create(bodyForJoint(a), bodyForJoint(b)));
+            system.AddConstraint(record.constraint);
+            if (j.motor)
+            {
+                const scene::Motor& motor = *j.motor;
+                Drive drive;
+                drive.body = world->objects[world->placedIndices[j.b]].id;
+                drive.target = motor.speed;
+                drive.on = motor.on ? 1 : 0;
+                if (motor.mode == scene::Motor::Mode::Sweep)
+                {
+                    // The body starts at angle 0; a range that does not hold 0 starts at its nearer end.
+                    drive.sweepTarget = std::min(std::max(0.0f, motor.sweepMin), motor.sweepMax);
+                    record.constraint->SetMotorState(JPH::EMotorState::Position);
+                    record.constraint->SetTargetAngle(drive.sweepTarget);
+                }
+                else
+                {
+                    record.constraint->SetTargetAngularVelocity(motor.speed);
+                    record.constraint->SetMotorState(motor.on ? JPH::EMotorState::Velocity : JPH::EMotorState::Off);
+                }
+                record.drive = static_cast<std::int32_t>(world->drives.rows.size());
+                record.motor = motor;
+                world->drives.rows.push_back(drive);
+                driveHinge.push_back(hinges.size());
+            }
+            hinges.push_back(std::move(record));
+        }
+    }
+
+    JPH::BodyID placedBody(std::uint32_t placement) const
+    {
+        const std::size_t index = world->placedIndices[placement];
+        for (const BodyRecord& r : bodies)
+            if (r.objectIndex == index)
+                return r.body;
+        return {};
+    }
+
+    // Switch inputs, in the order queued, so the last one for a motor counts. A world event
+    // (SIM_NO_OBJECT) may switch any motor; a character only one with a switch, from within its reach.
+    void applyDriveSwitches(const InputQueue& inputs)
+    {
+        for (const Input& in : inputs.pending())
+        {
+            if (in.kind != InputKind::DriveSwitch || (in.flags != 0 && in.flags != 1))
+                continue;
+            const auto id = static_cast<SimObjectId>(in.values[0]);
+            const int row = world->drives.find(id);
+            if (row < 0)
+                continue;
+            const HingeRecord& hinge = hinges[driveHinge[static_cast<std::size_t>(row)]];
+            if (in.actor != SIM_NO_OBJECT)
+            {
+                const Object* actor = world->objects.find(in.actor);
+                const Object* body = world->objects.find(id);
+                if (!actor || actor->kind != SIM_OBJECT_CHARACTER || !body || !(hinge.motor->switchReach > 0.0f) ||
+                    length(body->position - actor->position) > hinge.motor->switchReach)
+                    continue;
+            }
+            Drive& drive = world->drives.rows[static_cast<std::size_t>(row)];
+            if (drive.on == in.flags)
+                continue;
+            drive.on = static_cast<std::uint8_t>(in.flags);
+            // A motor switched on must wake what it turns, or a resting body would never feel it.
+            JPH::BodyInterface& bi = system.GetBodyInterface();
+            bi.ActivateBody(hinge.constraint->GetBody2()->GetID());
+            if (!hinge.constraint->GetBody1()->IsStatic())
+                bi.ActivateBody(hinge.constraint->GetBody1()->GetID());
+        }
+    }
+
+    // Sets every motor for the coming physics step from its row. A speed motor runs or is free to
+    // coast. A sweep moves its target by its rate (scaled by the geared motor's share of its own
+    // target speed) and turns back at each end of its range; switched off, it holds where it is.
+    void driveMotors()
+    {
+        for (std::size_t row = 0; row < world->drives.rows.size(); ++row)
+        {
+            Drive& drive = world->drives.rows[row];
+            HingeRecord& hinge = hinges[driveHinge[row]];
+            const scene::Motor& motor = *hinge.motor;
+            if (motor.mode == scene::Motor::Mode::Speed)
+            {
+                hinge.constraint->SetMotorState(drive.on ? JPH::EMotorState::Velocity : JPH::EMotorState::Off);
+                continue;
+            }
+            if (!drive.on)
+                continue;
+            float rate = drive.target;
+            if (motor.gearedTo >= 0)
+            {
+                const HingeRecord& gear = hinges[static_cast<std::size_t>(motor.gearedTo)];
+                const Drive& source = world->drives.rows[static_cast<std::size_t>(gear.drive)];
+                // A crank turns the sweep the same way whichever way the rotor spins.
+                rate *= std::fabs(source.speed / source.target);
+            }
+            float next = drive.sweepTarget + rate * SIM_STEP_SECONDS * static_cast<float>(drive.sweepDirection);
+            if (next >= motor.sweepMax)
+            {
+                next = motor.sweepMax;
+                drive.sweepDirection = -1;
+            }
+            else if (next <= motor.sweepMin)
+            {
+                next = motor.sweepMin;
+                drive.sweepDirection = 1;
+            }
+            drive.sweepTarget = next;
+            hinge.constraint->SetTargetAngle(next);
+        }
+    }
+
+    // After the physics step: each motor's angle and its body's speed about the hinge axis, both
+    // relative to the joint's other body.
+    void measureDrives()
+    {
+        for (std::size_t row = 0; row < world->drives.rows.size(); ++row)
+        {
+            const JPH::HingeConstraint& c = *hinges[driveHinge[row]].constraint;
+            const JPH::Body& a = *c.GetBody1();
+            const JPH::Body& b = *c.GetBody2();
+            const JPH::Vec3 axis = a.GetRotation() * c.GetLocalSpaceHingeAxis1();
+            Drive& drive = world->drives.rows[row];
+            drive.angle = c.GetCurrentAngle();
+            drive.speed = (b.GetAngularVelocity() - a.GetAngularVelocity()).Dot(axis);
+        }
+    }
+
     // Joins a hanging body to the one above it (an invalid `above` is the world): a ball joint, or
     // a swing-twist joint hanging straight down and limited to `swingLimit`.
     void join(bool swingTwist, float swingLimit, const JPH::BodyID& above, const JPH::BodyID& below, const Vec3& point)
@@ -486,7 +717,7 @@ struct RigidBodiesSystem::Impl
 
     static BodyParams paramsFor(const scene::Material& m, float convexRadius, bool continuous)
     {
-        BodyParams p{m.density, m.friction, m.restitution, convexRadius, continuous, 0.0f, -1.0f, JPH::CollisionGroup()};
+        BodyParams p{m.density, m.friction, m.restitution, convexRadius, continuous, 0.0f, -1.0f, JPH::CollisionGroup(), true};
         return p;
     }
 
@@ -515,10 +746,16 @@ struct RigidBodiesSystem::Impl
             addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, -wall}, identity, true, 0, params);
             addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, depth + wall}, identity, true, 0, params);
         }
-        for (const scene::Placement& placement : scene.placements)
+        std::vector<JPH::CollisionGroup> groups;
+        std::vector<bool> driven;
+        jointGroups(scene, groups, driven);
+        for (std::size_t p = 0; p < scene.placements.size(); ++p)
         {
+            const scene::Placement& placement = scene.placements[p];
             const scene::Prop& prop = scene.props[placement.prop];
-            const BodyParams params = paramsFor(scene.materials[prop.material], prop.convexRadius, prop.continuous);
+            BodyParams params = paramsFor(scene.materials[prop.material], prop.convexRadius, prop.continuous);
+            params.group = groups[p];
+            params.allowSleeping = !driven[p];
             const Quat rotation =
                 fromJolt(JPH::Quat::sRotation(JPH::Vec3(placement.axis.x, placement.axis.y, placement.axis.z), placement.radians));
             addBox(prop.kind, prop.half, placement.at, rotation, prop.isStatic, placement.prop + 1, params, true);
@@ -537,6 +774,7 @@ struct RigidBodiesSystem::Impl
             if (!world->fault.empty())
                 return false;
         }
+        buildJoints(scene);
         system.OptimizeBroadPhase();
         return world->fault.empty();
     }
@@ -606,10 +844,12 @@ RigidBodiesSystem::~RigidBodiesSystem()
 void RigidBodiesSystem::step(WorldState& world)
 {
     m->applyShakes(world.inputs);
+    m->applyDriveSwitches(world.inputs);
     m->followForeignObjects(SIM_STEP_SECONDS);
     m->applyPushes(world.pushes);
     if (!world.fault.empty())
         return;
+    m->driveMotors();
     const JPH::EPhysicsUpdateError error = m->system.Update(SIM_STEP_SECONDS, 1, &m->tempAllocator, &m->jobs);
     if (error != JPH::EPhysicsUpdateError::None)
     {
@@ -617,6 +857,7 @@ void RigidBodiesSystem::step(WorldState& world)
                       std::to_string(static_cast<unsigned>(error)) + ")";
         return;
     }
+    m->measureDrives();
     m->publishPoses();
 }
 
@@ -654,6 +895,9 @@ void RigidBodiesSystem::hashState(Hasher& hasher) const
     HashRecorder recorder(hasher);
     m->system.SaveState(recorder);
     hasher.value(static_cast<std::uint64_t>(m->objectsSeen));
+    // Only a world with motors hashes them, so one without keeps the hash it had before motors.
+    if (!m->world->drives.rows.empty())
+        m->world->drives.hashState(hasher);
 }
 
 bool RigidBodiesSystem::raycast(const Vec3& origin, const Vec3& displacement, SimObjectId ignore, QueryHit& out) const
@@ -737,5 +981,51 @@ extern "C" int32_t sim_world_input_shake(SimWorld* world, SimObjectId actor, flo
     in.kind = sim::InputKind::Shake;
     in.values[0] = strength;
     world->state.inputs.push(in);
+    return 1;
+}
+
+namespace sim
+{
+float RigidBodiesSystem::switchReach(int row) const
+{
+    if (row < 0 || static_cast<std::size_t>(row) >= m->driveHinge.size())
+        return 0.0f;
+    return m->hinges[m->driveHinge[static_cast<std::size_t>(row)]].motor->switchReach;
+}
+} // namespace sim
+
+extern "C" int32_t sim_world_input_drive(SimWorld* world, SimObjectId actor, SimObjectId body, int32_t on)
+{
+    const auto* system = world ? sim::findSystem<sim::RigidBodiesSystem>(world) : nullptr;
+    if (!system || !world->state.fault.empty() || (on != 0 && on != 1) || body >= sim::kMaxEncodableId)
+        return 0;
+    const int row = world->state.drives.find(body);
+    if (row < 0)
+        return 0;
+    if (actor != SIM_NO_OBJECT)
+    {
+        const sim::Object* who = world->state.objects.find(actor);
+        if (!who || who->kind != SIM_OBJECT_CHARACTER || !(system->switchReach(row) > 0.0f))
+            return 0;
+    }
+    sim::Input in;
+    in.actor = actor;
+    in.kind = sim::InputKind::DriveSwitch;
+    in.flags = static_cast<std::uint32_t>(on);
+    in.values[0] = static_cast<float>(body);
+    world->state.inputs.push(in);
+    return 1;
+}
+
+extern "C" int32_t sim_world_drive(const SimWorld* world, int32_t index, SimDrive* out)
+{
+    if (!world || !out || index < 0 || static_cast<std::size_t>(index) >= world->state.drives.rows.size())
+        return 0;
+    const sim::Drive& d = world->state.drives.rows[static_cast<std::size_t>(index)];
+    out->body = d.body;
+    out->on = d.on;
+    out->target = d.target;
+    out->angle = d.angle;
+    out->speed = d.speed;
     return 1;
 }

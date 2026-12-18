@@ -54,9 +54,9 @@ TEST_CASE("loose bodies settle inside the room")
         CHECK(pos[2] > 0.0f);
         CHECK(pos[2] < depth);
     }
-    // Towel, photograph, six crates, pan, eight chain links and the lamp; then the blind's five slats
-    // and their ten cord links.
-    CHECK(dynamicBodies == 33);
+    // Towel, photograph, six crates, pan, the fan's base, head and rotor, eight chain links and the
+    // lamp; then the blind's five slats and their ten cord links.
+    CHECK(dynamicBodies == 36);
 }
 
 TEST_CASE("the radiator sits on the heat source cell")

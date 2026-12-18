@@ -4,5 +4,6 @@ sim_system(
     ASPECTS body
     SOURCES rigid_bodies.cpp rigid_bodies.hpp aspects.cpp
     LINK    Jolt
+    OWNS    drives
     CONSUMES pushes
-    TESTS   tests/rigid_bodies_tests.cpp)
+    TESTS   tests/rigid_bodies_tests.cpp tests/drive_tests.cpp)

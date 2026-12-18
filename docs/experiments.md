@@ -117,8 +117,8 @@ Add `experiments/<id>.json` with `mechanism` and `provenance`. Intake (`tools/in
 | What | Tick | Time |
 |---|---|---|
 | first step the water boils (`boiling:pan` = 1, `water_mc:pan` = 100000) | 9089 | 151.5 s |
-| last step with water in the pan (`holder:pan` > 0) | 35640 | 594.0 s |
-| pan dry (`holder:pan` = 0) | 35641 | 594.0 s |
-| room humidity at that tick (`humidity_permille`) | 35641 | 1011, which is also the peak of the run (the moisture test samples every step) |
+| last step with water in the pan (`holder:pan` > 0) | 35641 | 594.0 s |
+| pan dry (`holder:pan` = 0) | 35642 | 594.0 s |
+| room humidity at that tick (`humidity_permille`) | 35642 | 1011, which is also the peak of the run (the moisture test samples every step) |
 
-The dry step moved from 35640 to 35641 when the window blind's wooden rail joined the room: like every placed prop it trades heat with the air, which delays the last milligram by one step. Without the rail the run still dries at 35640. A hand calculation gives 151.5 s to boil and about 425 s for the boil-off; the run takes about 442 s, within the 5% the test allows. Run it with `sim_headless --experiment experiments/boil_pan.json --content content --scene room`, or `ctest --preset windows -R "headless.boil_pan|moisture.boiling"`.
+The dry step moved from 35640 to 35641 when the window blind's wooden rail joined the room: like every placed prop it trades heat with the air, which delays the last milligram by one step. Without the rail the run still dries at 35640. It moved again, to 35642, when the desk fan became three steel bodies (base, head and rotor) for the same reason; the boil step and the peak humidity did not move. A hand calculation gives 151.5 s to boil and about 425 s for the boil-off; the run takes about 442 s, within the 5% the test allows. Run it with `sim_headless --experiment experiments/boil_pan.json --content content --scene room`, or `ctest --preset windows -R "headless.boil_pan|moisture.boiling"`.

@@ -44,6 +44,7 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | `place[].at` | m, world position of the prop's centre | each from -1000 to 1000. A prop with an air `heater` must be inside the grid; its cell becomes the heat source (at most one such prop per scene). | yes |
 | `place[].rotation.axis` | direction, normalised when read | three numbers from -1000 to 1000, not all zero | yes, if `rotation` is given |
 | `place[].rotation.radians` | radians about `axis` | -64 to 64 | yes, if `rotation` is given |
+| `place[].name` | what a joint calls this placement | lowercase letters, digits, underscores; starts with a letter; unique in the scene; not `world` | no |
 
 `chains` is optional: lamps hung from a fixed point on a chain of rigid links. Each entry makes `links` link bodies and one lamp body, created after every `place` entry, links top to bottom and then the lamp. They appear in the object table as `SIM_OBJECT_CHAIN_LINK` for each link and `SIM_OBJECT_PROP` for the lamp, which is an ordinary prop with a non-static `body`; a host lights it from its `light` aspect.
 
@@ -83,7 +84,36 @@ A chain whose lamp would hang at or below the floor is refused. A scene without 
 
 A blind whose bottom slat would reach the floor is refused. With `point` joints a slat turns freely about the line through its two cords, so a blind that should keep its tilt uses `swing_twist`. A scene without `blinds` hashes as it did before the field existed.
 
-`shell` is optional: the room's six walls, floor and ceiling as boxes around the grid. Objects appear in the world's object table in this order: the shell boxes, then the entries of `place` in file order, then characters as they are added.
+`joints` is optional: hinges between two named placements, or a placement and the world, each with an optional motor. Anything that turns under its own power (a fan's rotor, its oscillating head, a motorised valve or door) is placed bodies joined by hinges, and the physics moves it: a motor applies torque up to its limit, so a driven body spins up, coasts when switched off, and stalls when something is in its way. Joints are created after the blinds, in file order. Every set of bodies joined to each other, directly or through other joints, stops colliding with itself so a hinge's two bodies never fight their own constraint; they still collide with everything else.
+
+```json
+{ "type": "hinge", "a": "fan_head", "b": "fan_rotor", "at": [3.56, 1.09, 0.44], "axis": [-1, 0, 0],
+  "friction_n_m": 0.02,
+  "motor": { "mode": "speed", "speed_rad_s": 40, "max_torque_n_m": 0.06, "on": true, "switch": { "reach_m": 1.5 } } }
+```
+
+| Field | Unit | Valid | Required |
+|---|---|---|---|
+| `joints` | | at most 256 entries | no |
+| `joints[].type` | `hinge` | | yes |
+| `joints[].a` | the `name` of a placement, or `world` | | yes |
+| `joints[].b` | the `name` of a placement whose prop is not static; not `world`, not `a` | | yes |
+| `joints[].at` | m, a world point on the hinge axis, as placed | each from -1000 to 1000 | yes |
+| `joints[].axis` | direction in world space, normalised when read; `b` turns about it right-handed | three numbers from -1000 to 1000, not all zero | yes |
+| `joints[].limits_rad` | rad, `[lowest, highest]` turn of `b` from where it was placed | each from -pi to pi, lowest first | no; absent turns freely |
+| `joints[].friction_n_m` | N m, torque resisting the turn: what slows a coasting body | 0 to 1000 | no (0) |
+| `joints[].motor.mode` | `speed`: turn `b` at a set speed. `sweep`: swing `b` back and forth across a range | | yes, if `motor` is given |
+| `joints[].motor.speed_rad_s` | rad/s, the target speed | -47 to 47 (the physics engine caps a body's angular speed at about 47) | `speed` only |
+| `joints[].motor.rate_rad_s` | rad/s, how fast the sweep moves its target | above 0 to 47 | `sweep` only |
+| `joints[].motor.range_rad` | rad, `[lowest, highest]` the sweep turns between | inside `limits_rad`, which a sweep needs | `sweep` only |
+| `joints[].motor.geared_to` | the `name` of a placement turned by a `speed` motor. The sweep's rate is scaled by that motor's measured speed over its target, as a crank off a rotor would: no spin, no sweep. | | no; `sweep` only |
+| `joints[].motor.max_torque_n_m` | N m, the most the motor applies | above 0 to 1000 | yes, if `motor` is given |
+| `joints[].motor.on` | whether the motor runs as the world is created | `true` or `false` | yes, if `motor` is given |
+| `joints[].motor.switch.reach_m` | m: a character whose centre is this close to `b` may switch the motor with `sim_world_input_drive`. Absent: only a world event may. | above 0 to 100 | no |
+
+A body takes at most one motor. Switched off, a `speed` motor lets its body coast against `friction_n_m`; a `sweep` holds where it is. Each motor's measured angle and speed are read with `sim_world_drive` (`sim/rigid_bodies.h`). A scene without `joints` hashes as it did before the field existed.
+
+`shell` is optional: the room's six walls, floor and ceiling as boxes around the grid. Objects appear in the world's object table in this order: the shell boxes, then the entries of `place` in file order, then chains and blinds, then characters as they are added. Joints add no objects.
 
 ## Not supported yet
 

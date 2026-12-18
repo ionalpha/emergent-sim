@@ -2,38 +2,42 @@
 #include "sim/air.h"
 #include "world/world.hpp"
 
+#include <cmath>
+#include <string>
+
 namespace sim
 {
+// A fan rotor: the prop the jet blows from. Its speed comes from the motor that turns it.
 struct Fan
 {
-    Vec3 offset;
-    float speed, slope;
-    std::uint32_t period, rotor;
+    Vec3 outlet;      // unit vector in the prop's own frame: the way the air leaves
+    float speed;      // m/s at the outlet when the rotor turns at `rated`
+    float rated;      // rad/s
 };
 
-bool readBehavior(scene::AspectRead& in)
+bool readFan(scene::AspectRead& in)
 {
     scene::Reader r(in.block, in.where, in.error);
-    std::string kind;
-    if (r.text("kind", kind) && kind != "oscillating_fan")
-        r.fail("kind", "expected oscillating_fan");
-    double offset[3]{}, speed = 0, slope = 0;
-    std::int64_t period = 0, rotor = 0;
-    r.vec3("hub_m", -4, 4, false, offset);
+    double outlet[3]{}, speed = 0, rated = 0;
+    if (r.vec3("outlet", -1000, 1000, false, outlet))
+    {
+        const double len = std::sqrt(outlet[0] * outlet[0] + outlet[1] * outlet[1] + outlet[2] * outlet[2]);
+        if (!(len > 0.0))
+            r.fail("outlet", "must not be the zero vector");
+        for (double& c : outlet)
+            c /= len;
+    }
     r.number("speed_m_s", 0, 12, false, speed);
-    r.number("sweep_slope", 0, 3, false, slope);
-    r.integer("period_steps", 60, 36000, period);
-    r.integer("rotor_steps", 6, 3600, rotor);
+    r.number("rated_rad_s", 0, 47, true, rated);
     if (!r.finish())
         return false;
-    if (!in.prop.isStatic)
+    if (in.prop.isStatic)
     {
-        in.error = in.where + ": fan requires a static mount";
+        in.error = in.where + ": a fan rotor must be free to turn, not static";
         return false;
     }
-    const Fan fan{{static_cast<float>(offset[0]), static_cast<float>(offset[1]), static_cast<float>(offset[2])},
-                  static_cast<float>(speed), static_cast<float>(slope),
-                  static_cast<std::uint32_t>(period), static_cast<std::uint32_t>(rotor)};
+    const Fan fan{{static_cast<float>(outlet[0]), static_cast<float>(outlet[1]), static_cast<float>(outlet[2])},
+                  static_cast<float>(speed), static_cast<float>(rated)};
     scene::putAspect(in.bytes, fan);
     return true;
 }
@@ -41,8 +45,8 @@ bool readBehavior(scene::AspectRead& in)
 void registerAspects_air(scene::AspectRegistry& registry)
 {
     scene::AspectInfo info;
-    info.name = "behavior";
-    info.read = &readBehavior;
+    info.name = "fan";
+    info.read = &readFan;
     registry.add(info);
 }
 
@@ -59,30 +63,30 @@ public:
     struct Mount
     {
         Fan fan;
-        std::size_t index;
+        std::size_t index; // the rotor in the object table
+        std::size_t drive; // the row of world.drives whose motor turns it
     };
     std::vector<Mount> mounts;
 
-    // Only immutable scene data and the world clock drive the next step.
+    // Everything the jets and wakes come from (poses and the motors' measured speeds) is world
+    // state another system hashes, and the scene is hashed with the world.
     void hashState(Hasher&) const override {}
     bool restoreFrom(const System&) override { return true; }
 
-    void step(WorldState& world) override { publish(world, world.steps + 1); }
+    void step(WorldState& world) override { publish(world); }
 
-    void publish(WorldState& world, std::uint64_t tick) const
+    void publish(WorldState& world) const
     {
         auto& air = world.air;
         air.jets.clear();
-        for (const auto& [fan, index] : mounts)
+        for (const auto& [fan, index, drive] : mounts)
         {
             const Object& o = world.objects[index];
-            const float phase = static_cast<float>(tick % fan.period) / static_cast<float>(fan.period);
-            const float t = 1.0f - std::abs(2.0f * phase - 1.0f);
-            const float slope = fan.slope * (2.0f * t * t * (3.0f - 2.0f * t) - 1.0f);
-            const Vec3 axis = rotated(o.rotation, {-1.0f, 0.0f, slope});
-            const float turns = static_cast<float>(tick % fan.rotor) / static_cast<float>(fan.rotor);
-            air.jets.push_back({o.position + rotated(o.rotation, fan.offset), axis * (1.0f / length(axis)),
-                                fan.speed, fan.speed > 0 ? turns : 0.0f});
+            const float rotor = world.drives.rows[drive].speed;
+            // Air speed from a fan grows in step with its rotor speed, whichever way it turns.
+            const float speed = fan.speed * std::fabs(rotor) / fan.rated;
+            const Vec3 axis = rotated(o.rotation, fan.outlet);
+            air.jets.push_back({o.position, axis * (1.0f / length(axis)), speed, rotor});
         }
         air.wakes.clear();
         for (std::size_t i = 0; i < world.objects.size(); ++i)
@@ -103,7 +107,7 @@ public:
 std::unique_ptr<System> createSystem_air(SystemContext& context)
 {
     auto system = std::make_unique<AirSystem>();
-    constexpr auto id = scene::aspectId("behavior");
+    constexpr auto id = scene::aspectId("fan");
     const auto* list = context.scene ? context.scene->placementsWith(id) : nullptr;
     if (list)
     {
@@ -115,15 +119,25 @@ std::unique_ptr<System> createSystem_air(SystemContext& context)
             Fan fan{};
             if (!scene::aspectCopy(bytes, size, fan) || placement >= context.world.placedIndices.size())
             {
-                context.world.fault = "air: invalid behavior mount";
-                break;
+                context.world.fault = "air: invalid fan block";
+                return nullptr;
             }
-            system->mounts.push_back({fan, context.world.placedIndices[placement]});
+            const std::size_t index = context.world.placedIndices[placement];
+            const int drive = context.world.drives.find(context.world.objects[index].id);
+            if (drive < 0)
+            {
+                // Without a motor nothing turns the rotor, and a fan that cannot turn is a mistake
+                // in the scene, not still air.
+                context.world.fault = "air: the fan '" + prop.id + "' at placement " + std::to_string(placement) +
+                                      " is not turned by any joint's motor";
+                return nullptr;
+            }
+            system->mounts.push_back({fan, index, static_cast<std::size_t>(drive)});
         }
     }
     context.world.air.jets.reserve(system->mounts.size());
     context.world.air.wakes.reserve(context.world.objects.size());
-    system->publish(context.world, 0);
+    system->publish(context.world);
     return system;
 }
 
@@ -142,7 +156,8 @@ int sim_air_fan(const SimWorld* world, int index, SimFan* out)
     const auto& jet = world->state.air.jets[static_cast<std::size_t>(index)];
     sim::copyVector(out->hub, jet.hub);
     sim::copyVector(out->direction, jet.axis);
-    out->turns = jet.turns;
+    out->outlet_m_s = jet.speed;
+    out->rotor_rad_s = jet.rotor;
     return 1;
 }
 

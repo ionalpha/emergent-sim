@@ -1,0 +1,14 @@
+{
+  "id": "fan_head",
+  "name": "Desk fan motor housing",
+  "tags": ["kitchen", "appliance"],
+  "material": "painted_steel",
+  "aspects": {
+    "body": {
+      "static": false,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.05, 0.04, 0.04] } }],
+      "convex_radius": 0.005
+    }
+  }
+}
