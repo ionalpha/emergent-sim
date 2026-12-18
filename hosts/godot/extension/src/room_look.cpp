@@ -285,7 +285,9 @@ void addWindow(Node3D* root, const Opening& o, float thickness, float frame, con
     glass->set_albedo(colour(glassLook, "colour", Color(0.85f, 0.93f, 1.0f, 0.06f)));
     glass->set_roughness(static_cast<float>(number(glassLook, "roughness", 0.04)));
     glass->set_specular(0.9f);
-    root->add_child(box(Vector3(0.006f, o.size.y, o.size.z), o.centre, glass, false));
+    auto* pane = box(Vector3(0.006f, o.size.y, o.size.z), o.centre, glass, false);
+    pane->add_to_group("window_glass");
+    root->add_child(pane);
 
     const float bar = static_cast<float>(number(o.data, "mullion_width", 0.04));
     if (bar > 0.0f)

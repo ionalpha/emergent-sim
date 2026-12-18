@@ -1,8 +1,10 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Environment" path="res://look/room_environment.tres" id="1_env"]
 
 [ext_resource type="Script" path="res://look/air.gd" id="2_air"]
+
+[ext_resource type="Script" path="res://look/reflections.gd" id="3_planes"]
 
 [node name="Main" type="Node3D"]
 
@@ -30,6 +32,10 @@ spawn = Vector3(1, 0.05, 2.4)
 [node name="Air" type="Node3D" parent="."]
 script = ExtResource("2_air")
 process_priority = 10
+
+[node name="Reflections" type="Node3D" parent="."]
+script = ExtResource("3_planes")
+process_priority = 20
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
