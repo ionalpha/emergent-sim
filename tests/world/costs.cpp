@@ -267,10 +267,11 @@ const Budget kBudgets[] = {
     // The shorter pendant removes five bodies and shifts the following object IDs.
     // The tap and floor film also contribute to the moisture snapshot.
     // The deeper hollow pan changes its pose, contacts and dust support.
-    {4, 0, "92b1581fde708709",
-     "heat=eb1f2f356f461827 characters=cf79816392cb96b2 rigid_bodies=97ae9dc942133e8c "
+    // The central lamp changes the chain pose and the contacts beneath it.
+    {4, 0, "4d6c7d7dd28cf3a3",
+     "heat=eb1f2f356f461827 characters=97ba915230473703 rigid_bodies=a52dc8b4cbdae60a "
      "power=e82573b10ac9a7d4 heater=082f2207b4e88cc4 moisture=1ffc507a8c603b36 "
-     "air=cbf29ce484222325 particles=a60f881dbc199826"},
+     "air=cbf29ce484222325 particles=373e291f83339917"},
     {4, 0, "34df8dc2bccf3cf6",
      "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 "
      "power=cbf29ce484222325 heater=cbf29ce484222325 moisture=2effe1226d883979 "
