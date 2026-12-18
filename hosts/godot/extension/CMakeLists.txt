@@ -2,6 +2,8 @@
 # the GPU backend on Godot's RenderingDevice. Output goes straight into hosts/godot/bin/.
 #
 #   SimRoom     owns the SimWorld, steps it, mirrors every object as a mesh, shows the heat slice
+#   room_look   materials and the shell's openings, read from hosts/godot/look/*.json and
+#               content/materials/ (presentation only; environment and lights live in main.tscn)
 #   PlayerView  one local player: their character's input and the camera (first person, third
 #               person, ghost). Presentation only; the simulation never sees the camera.
 #   RdCompute   SimComputeHost on RenderingDevice: the only engine GPU code. The simulation
@@ -9,6 +11,8 @@
 
 add_library(simgame SHARED
     src/register_types.cpp
+    src/room_look.cpp
+    src/room_look.hpp
     src/sim_room.cpp
     src/sim_room.hpp
     src/player_view.cpp

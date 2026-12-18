@@ -1,0 +1,74 @@
+# Room look
+
+How the room looks in the Godot host. Presentation only: nothing here changes simulation state,
+and collision stays the simulation's solid boxes (a window or doorway stops a character like any
+other wall).
+
+| File | Holds |
+|---|---|
+| `room_environment.tres` | sky (HDRI choice), SDFGI, SSAO, SSIL, tonemapper and exposure, volumetric fog |
+| `../main.tscn` | the sun, the interior light, the bulb and cord (colours, energies, positions) |
+| `object_looks.json` | per prop id: texture tile scale, tint, roughness; where to find `prop.json` files |
+| `room_shell.json` | floor, wall, ceiling, trim and ground materials; window and door size and position |
+| `../../../content/props/<id>/prop.json` | which material a prop is made of (`material`) |
+| `../../../content/materials/<id>/` | `material.json` and its `visual` block: the PBR textures and their real-world size |
+| `../assets/sky/` | the outdoor HDRI and its `SOURCE.md` |
+
+To change a look, edit those files. `extension/src/room_look.cpp` reads them and builds the
+meshes; it holds no colours, energies or material ids.
+
+An object's material is not chosen by the host. The simulation reports which prop each object came
+from (`sim_world_object_prop`), the host reads that prop's `material` from `prop.json`, and takes
+the textures from the material's `visual` block (format in `content/materials/README.md`). A prop
+whose material has no textures is drawn as a flat colour from `object_looks.json`.
+
+A scene made from a bundle (`content/scenes/water_room/bundle.json`, set as the `scene_path` of
+`SimRoom`) has no prop files, so `sim_world_object_prop` returns an empty id for its objects. The
+host draws its shell with the same room look and every body with the `fallback` entry of
+`object_looks.json`, which has no material: a plain tinted surface, and one warning in the log. That
+includes the water room's glass pane, which therefore draws as an opaque slab over the window until
+the bundle names a prop or material the host can read.
+
+Still in code: the structure of a window (trim, glass pane, mullions) and a door (trim, leaf on a
+hinge), and the character's visor material in `sim_room.cpp`. Openings are supported on the `+x`
+wall (windows) and `+z` wall (doors).
+
+**Openings are a stand-in.** The simulation's collision does not open, so the host draws the door
+closed (`leaf_angle_deg` 0) and the window as glass: nothing looks passable that is not. Doors and
+windows belong to the simulation (they will let people, heat and air through), so they move to scene
+data once the scene loader lands, and the host will draw them from that. `room_shell.json`'s
+`openings` list goes away then.
+
+**Material ids are physical materials.** `plaster` (walls, ceiling), `oak_floorboards` (floor, trim,
+door leaf), `painted_steel` (radiator), `cotton_terry` (towel), `pine` (crates) and `grass` (the
+ground outside) each name a folder under `content/materials/`. The Poly Haven maps are that
+material's `visual` block and its `SOURCE.md` names the texture; measured thermal and water values
+will join the same `material.json`.
+
+**Heat overlay.** The translucent heat slice is a debug view. It starts hidden; `H` toggles it.
+
+## Pictures and a short film
+
+`tools/capture.gd` takes still pictures and the frame times (`<prefix>_window.png`, `_back.png`,
+`_door.png`, `_heat_overlay.png`):
+
+```
+Godot --path hosts/godot --resolution 1280x720 -s res://tools/capture.gd -- <output prefix>
+```
+
+`tools/movie.gd` plays a fixed 6 second shot with Godot's Movie Maker: a pan from the door to the
+window in daylight, then `H` is pressed twice to show and hide the heat overlay. The camera path is
+fixed and no player input is sent, so every run starts from the same room. The output directory
+must exist:
+
+```
+Godot --path hosts/godot --resolution 1280x720 --write-movie <dir>/frame.png --fixed-fps 30 -s res://tools/movie.gd
+python -I tools/media/make_gif.py <dir> room.gif
+```
+
+`make_gif.py` needs ffmpeg on PATH. It drops the 2 second warmup, scales to 800 px wide at 15 fps,
+builds a palette and fails if the file is 8 MB or more. It removes all metadata, so the GIF holds no
+timestamp or time zone. `python -I tools/media/strip_png.py <png>...` does the same for pictures.
+
+The pictures and the GIF are not kept in the repository: they are hosted with the pull request that
+shows them.

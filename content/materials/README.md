@@ -48,3 +48,14 @@ The optional values are measurements. A material without a measurement leaves th
 Physical values change how the world behaves, so a change to one is a simulation change and needs a test like any other.
 
 **Visual** paths are relative to this folder and read only by the host.
+
+The Godot host reads these `visual` keys. A key it does not use is ignored there, and every key is optional; a material with no `visual` block is drawn as a flat colour.
+
+| Key | Unit | Meaning |
+|---|---|---|
+| `albedo` | file | base colour texture (sRGB) |
+| `normal` | file | normal map, OpenGL convention |
+| `arm` | file | ambient occlusion in red, roughness in green, metalness in blue |
+| `tile_metres` | m | the real-world size one texture repeat covers, above 0; textures are projected in object space so they keep this size on any box |
+
+Texture files are binaries: they go through Git LFS and the folder carries a `SOURCE.md` with where they came from and their licence. A material's physical values and its look are separate halves; copying placeholder physical values from `default_solid` into a new material, as the Poly Haven ones do, is stated in its `source`.

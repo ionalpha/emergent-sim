@@ -1,5 +1,7 @@
 #include "sim_room.hpp"
 
+#include "room_look.hpp"
+
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/box_mesh.hpp>
 #include <godot_cpp/classes/capsule_mesh.hpp>
@@ -25,19 +27,6 @@ namespace
 {
 constexpr float kSliceMinC = 16.0f; // ambient: blue
 constexpr float kSliceMaxC = 40.0f; // red and above
-
-Color kindColor(int32_t kind)
-{
-    switch (kind)
-    {
-    case SIM_OBJECT_ROOM: return Color(0.62f, 0.60f, 0.56f);
-    case SIM_OBJECT_RADIATOR: return Color(0.85f, 0.85f, 0.88f);
-    case SIM_OBJECT_TOWEL: return Color(0.20f, 0.45f, 0.75f);
-    case SIM_OBJECT_PHOTOGRAPH: return Color(0.95f, 0.92f, 0.80f);
-    case SIM_OBJECT_CHARACTER: return Color(0.85f, 0.55f, 0.25f);
-    default: return Color(0.55f, 0.38f, 0.22f);
-    }
-}
 
 Color heatColor(int32_t cell)
 {
@@ -131,8 +120,14 @@ Ref<StandardMaterial3D> material(const Color& c, float roughness)
 
 // A mesh node for one sim object. A character gets a capsule with a visor, so which way it faces
 // reads from any angle.
-Node3D* makeObjectNode(const SimObjectInfo& info)
+Node3D* makeObjectNode(const SimObjectInfo& info, const String& propId, const Vector3& position,
+                       const Vector3& roomSize)
 {
+    if (info.kind == SIM_OBJECT_ROOM)
+    {
+        // Walls with openings, floor, ceiling.
+        return look::shellPiece(info, position, roomSize);
+    }
     auto* root = memnew(Node3D);
     root->set_name(String("Object") + String::num_uint64(info.id));
     auto* body = memnew(MeshInstance3D);
@@ -162,7 +157,7 @@ Node3D* makeObjectNode(const SimObjectInfo& info)
         mesh->set_size(Vector3(info.extents[0], info.extents[1], info.extents[2]) * 2.0f);
         body->set_mesh(mesh);
     }
-    body->set_material_override(material(kindColor(info.kind), info.kind == SIM_OBJECT_RADIATOR ? 0.35f : 0.9f));
+    look::styleMesh(body, info, propId);
     root->add_child(body);
     return root;
 }
@@ -188,6 +183,8 @@ void SimRoom::_bind_methods()
     ClassDB::bind_method(D_METHOD("character_state", "id"), &SimRoom::character_state);
     ClassDB::bind_method(D_METHOD("raycast", "origin", "displacement", "ignore"), &SimRoom::raycast, DEFVAL(0));
     ClassDB::bind_method(D_METHOD("set_object_visible", "id", "visible"), &SimRoom::set_object_visible);
+    ClassDB::bind_method(D_METHOD("set_heat_overlay", "on"), &SimRoom::set_heat_overlay);
+    ClassDB::bind_method(D_METHOD("get_heat_overlay"), &SimRoom::get_heat_overlay);
     ClassDB::bind_method(D_METHOD("set_scene_path", "path"), &SimRoom::set_scene_path);
     ClassDB::bind_method(D_METHOD("get_scene_path"), &SimRoom::get_scene_path);
     ClassDB::bind_method(D_METHOD("set_test_causality", "on"), &SimRoom::set_test_causality);
@@ -525,6 +522,20 @@ Dictionary SimRoom::raycast(const Vector3& origin, const Vector3& displacement, 
     return d;
 }
 
+void SimRoom::set_heat_overlay(bool on)
+{
+    if (!m_slice)
+        return;
+    m_slice->set_visible(on);
+    if (on)
+        updateHeatSlice(); // it was not redrawn while hidden
+}
+
+bool SimRoom::get_heat_overlay() const
+{
+    return m_slice && m_slice->is_visible();
+}
+
 void SimRoom::set_object_visible(int64_t id, bool visible)
 {
     syncObjects(); // the object may have been added since the last step
@@ -598,7 +609,7 @@ void SimRoom::_physics_process(double)
         UtilityFunctions::push_error("SimRoom: world fault: ", fault_text());
     }
     syncObjects();
-    if (sim_world_step_count(m_world) % 4 == 0)
+    if (m_slice && m_slice->is_visible() && sim_world_step_count(m_world) % 4 == 0)
         updateHeatSlice();
     updateLabel();
 }
@@ -624,6 +635,8 @@ void SimRoom::buildHeatSlice()
     plane->set_size(Vector2(w, d));
 
     auto* slice = memnew(MeshInstance3D);
+    m_slice = slice;
+    slice->set_visible(false); // a debug view: the player turns it on
     slice->set_name("HeatSlice");
     slice->set_mesh(plane);
     slice->set_material_override(mat);
@@ -637,11 +650,19 @@ void SimRoom::syncObjects()
     if (!m_world)
         return;
     const int32_t n = sim_world_object_count(m_world);
+    // The grid spans the room, so its cell counts and cell size give the shell its dimensions.
+    const SimHeatParams hp = sim_world_heat_params(m_world);
+    const Vector3 roomSize(static_cast<float>(m_cellsX) * m_cellSize, static_cast<float>(hp.size_y) * m_cellSize,
+                           static_cast<float>(m_cellsZ) * m_cellSize);
     for (int32_t i = static_cast<int32_t>(m_objects.size()); i < n; ++i)
     {
         SimObjectInfo info{};
         sim_world_object_info(m_world, i, &info);
-        Node3D* node = makeObjectNode(info);
+        float pos[3];
+        float rot[4];
+        sim_world_object_pose(m_world, i, pos, rot);
+        const char* prop = sim_world_object_prop(m_world, i);
+        Node3D* node = makeObjectNode(info, prop ? String::utf8(prop) : String(), Vector3(pos[0], pos[1], pos[2]), roomSize);
         add_child(node);
         m_objects.push_back(node);
         m_objectIds.push_back(info.id);

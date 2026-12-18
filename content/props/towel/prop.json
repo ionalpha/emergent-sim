@@ -3,7 +3,7 @@
   "name": "Towel",
   "tags": ["cloth"],
   "kind": "towel",
-  "material": "default_solid",
+  "material": "cotton_terry",
   "static": false,
   "continuous": true,
   "collision": [{ "box": { "half": [0.35, 0.02, 0.25] } }],

@@ -11,6 +11,7 @@
 #include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/canvas_layer.hpp>
 #include <godot_cpp/classes/label.hpp>
+#include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/node_path.hpp>
@@ -81,6 +82,10 @@ public:
     // Shows or hides the mesh mirroring an object (a first-person player hides their own body).
     void set_object_visible(int64_t id, bool visible);
 
+    // The translucent heat slice is a debug view: it starts hidden and is not redrawn while hidden.
+    void set_heat_overlay(bool on);
+    bool get_heat_overlay() const;
+
     godot::String state_hash() const;
     int64_t step_count() const;
 
@@ -124,6 +129,7 @@ private:
     std::vector<SimObjectId> m_objectIds;
     godot::Ref<godot::Image> m_heatImage;
     godot::Ref<godot::ImageTexture> m_heatTexture;
+    godot::MeshInstance3D* m_slice = nullptr;
     int m_sliceY = 0;
     godot::Label* m_label = nullptr;
 };

@@ -18,8 +18,8 @@ class SimRoom;
 //                 where it was, still simulated
 //
 // Keys: WASD move, mouse look, Space jump, Shift sprint, F shake the room, V first/third person,
-// G ghost on/off (in ghost: Space/E up, Ctrl/Q down, Shift fast). Click captures the mouse, Esc
-// releases it.
+// G ghost on/off (in ghost: Space/E up, Ctrl/Q down, Shift fast), H heat overlay on/off (starts
+// off). Click captures the mouse, Esc releases it.
 //
 // Pass `-- --autopilot` on the command line to have the player walk a square and cycle through
 // every view, printing where it got to, then quit. The headless smoke test uses this.

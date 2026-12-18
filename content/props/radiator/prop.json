@@ -3,7 +3,7 @@
   "name": "Radiator",
   "tags": ["heat"],
   "kind": "radiator",
-  "material": "default_solid",
+  "material": "painted_steel",
   "static": true,
   "continuous": false,
   "collision": [{ "box": { "half": [0.4, 0.3, 0.05] } }],

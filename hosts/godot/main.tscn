@@ -1,18 +1,55 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
-[sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
+[ext_resource type="Environment" path="res://look/room_environment.tres" id="1_env"]
 
-[sub_resource type="Sky" id="sky"]
-sky_material = SubResource("sky_mat")
+[sub_resource type="SphereMesh" id="SphereMesh_bulb"]
+radius = 0.05
+height = 0.1
 
-[sub_resource type="Environment" id="env"]
-background_mode = 2
-sky = SubResource("sky")
-ambient_light_source = 3
-ambient_light_energy = 0.6
-tonemap_mode = 2
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bulb"]
+shading_mode = 0
+albedo_color = Color(1, 0.9, 0.7, 1)
+emission_enabled = true
+emission = Color(1, 0.82, 0.55, 1)
+emission_energy_multiplier = 8.0
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cord"]
+top_radius = 0.006
+bottom_radius = 0.006
+height = 0.3
 
 [node name="Main" type="Node3D"]
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = ExtResource("1_env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.257, -0.561, 0.793, 0, 0.82, 0.581, -0.966, 0.149, -0.211, 0, 3, 0)
+light_color = Color(1, 0.97, 0.92, 1)
+light_energy = 3.0
+light_angular_distance = 0.5
+shadow_enabled = true
+directional_shadow_max_distance = 20.0
+
+[node name="RoomLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 2.25, 1.5)
+light_color = Color(1, 0.92, 0.82, 1)
+light_energy = 2.5
+light_volumetric_fog_energy = 1.0
+shadow_enabled = true
+omni_range = 8.0
+
+[node name="Bulb" type="MeshInstance3D" parent="RoomLight"]
+mesh = SubResource("SphereMesh_bulb")
+surface_material_override/0 = SubResource("StandardMaterial3D_bulb")
+gi_mode = 0
+cast_shadow = 0
+
+[node name="Cord" type="MeshInstance3D" parent="RoomLight"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+mesh = SubResource("CylinderMesh_cord")
+gi_mode = 0
+cast_shadow = 0
 
 [node name="Room" type="SimRoom" parent="."]
 status_label = NodePath("../HUD/Status")
@@ -21,20 +58,6 @@ status_label = NodePath("../HUD/Status")
 room = NodePath("../Room")
 help_label = NodePath("../HUD/Help")
 spawn = Vector3(1, 0.05, 2.4)
-
-[node name="RoomLight" type="OmniLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 2.1, 1.6)
-light_energy = 1.6
-shadow_enabled = true
-omni_range = 6.0
-
-[node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 4, 0)
-light_energy = 0.5
-shadow_enabled = true
-
-[node name="Environment" type="WorldEnvironment" parent="."]
-environment = SubResource("env")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

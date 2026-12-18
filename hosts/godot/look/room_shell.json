@@ -1,0 +1,62 @@
+{
+  "floor": {
+    "material": "oak_floorboards",
+    "tile": 1.0
+  },
+  "ceiling": {
+    "material": "plaster",
+    "tile": 1.0
+  },
+  "wall": {
+    "material": "plaster",
+    "tile": 1.0
+  },
+  "trim": {
+    "material": "oak_floorboards",
+    "tile": 3.0
+  },
+  "ground": {
+    "material": "grass",
+    "tile": 1.0,
+    "size": 120.0,
+    "tint": [
+      0.5,
+      0.62,
+      0.38
+    ]
+  },
+  "glass": {
+    "colour": [
+      0.85,
+      0.93,
+      1.0,
+      0.06
+    ],
+    "roughness": 0.04
+  },
+  "frame_width": 0.06,
+  "openings": [
+    {
+      "wall": "+x",
+      "type": "window",
+      "centre": 1.5,
+      "sill": 0.95,
+      "width": 1.4,
+      "height": 1.2,
+      "mullion_width": 0.04,
+      "crossbar_height": 0.7
+    },
+    {
+      "wall": "+z",
+      "type": "door",
+      "centre": 3.0,
+      "sill": -0.05,
+      "width": 0.9,
+      "height": 2.1,
+      "leaf_thickness": 0.045,
+      "leaf_angle_deg": 0.0,
+      "leaf_material": "oak_floorboards",
+      "leaf_tile": 1.0
+    }
+  ]
+}

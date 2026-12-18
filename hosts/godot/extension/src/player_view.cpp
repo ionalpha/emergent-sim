@@ -169,6 +169,10 @@ void PlayerView::_unhandled_input(const Ref<InputEvent>& event)
     case KEY_ESCAPE: input->set_mouse_mode(Input::MOUSE_MODE_VISIBLE); break;
     case KEY_G: toggle_ghost(); break;
     case KEY_V: toggle_person(); break;
+    case KEY_H:
+        m_room->set_heat_overlay(!m_room->get_heat_overlay());
+        updateHelp();
+        break;
     case KEY_SPACE: m_jumpQueued = true; break;
     case KEY_F: m_shakeQueued = true; break;
     case KEY_X: m_wipeQueued = true; break;
@@ -293,7 +297,8 @@ void PlayerView::updateHelp()
         text += "WASD fly, Space/E up, Ctrl/Q down, Shift fast\nG back to your body";
     else
         text += "WASD move, Space jump, Shift sprint, F shake the room, X wipe\nV first/third person, G ghost, F1 inspector";
-    text += "\nclick to capture the mouse, Esc to release";
+    text += String("\nH heat overlay (") + (m_room && m_room->get_heat_overlay() ? "on" : "off") + ")";
+    text += ", click to capture the mouse, Esc to release";
     m_help->set_text(text);
 }
 

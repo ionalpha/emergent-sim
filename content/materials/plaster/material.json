@@ -1,0 +1,21 @@
+{
+  "id": "plaster",
+  "name": "Plaster (white stucco)",
+  "tags": [
+    "poly_haven",
+    "pbr"
+  ],
+  "source": "Physical values are placeholders copied from default_solid, not measurements. Textures: Poly Haven, see SOURCE.md.",
+  "licence": "CC0-1.0",
+  "physical": {
+    "density": 1000.0,
+    "friction": 0.6,
+    "restitution": 0.1
+  },
+  "visual": {
+    "albedo": "albedo.jpg",
+    "normal": "normal.jpg",
+    "arm": "arm.jpg",
+    "tile_metres": 1.5
+  }
+}

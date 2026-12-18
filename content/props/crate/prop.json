@@ -3,7 +3,7 @@
   "name": "Crate",
   "tags": ["box"],
   "kind": "crate",
-  "material": "default_solid",
+  "material": "pine",
   "static": false,
   "continuous": true,
   "collision": [{ "box": { "half": [0.15, 0.15, 0.15] } }],
