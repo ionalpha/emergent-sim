@@ -335,6 +335,27 @@ void RigidBodiesSystem::step(WorldState& world)
     m->publishPoses();
 }
 
+bool RigidBodiesSystem::restoreFrom(const System& source)
+{
+    const auto& original = *static_cast<const RigidBodiesSystem&>(source).m;
+    // Jolt restores motion and contact state into matching body IDs. Recreate only mirrors
+    // already present at the checkpoint. Newly queued characters wait for the next step.
+    for (std::size_t i = m->bodies.size(); i < original.bodies.size(); ++i)
+    {
+        const auto& record = original.bodies[i];
+        if (record.owned)
+            return false;
+        m->createBody(m->world->objects[record.objectIndex], record.objectIndex, JPH::EMotionType::Kinematic);
+        if (m->bodies.size() != i + 1 || m->bodies.back().body != record.body)
+            return false;
+    }
+    m->objectsSeen = original.objectsSeen;
+    JPH::StateRecorderImpl recorder;
+    original.system.SaveState(recorder);
+    recorder.Rewind();
+    return m->system.RestoreState(recorder) && !recorder.IsFailed();
+}
+
 void RigidBodiesSystem::hashState(Hasher& hasher) const
 {
     // Jolt's own snapshot: positions, rotations, velocities, sleep state and the contact cache.

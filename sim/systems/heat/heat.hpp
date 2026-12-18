@@ -22,6 +22,11 @@ public:
 
     void step(WorldState& world) override;
     void hashState(Hasher& hasher) const override;
+    bool restoreFrom(const System& source) override
+    {
+        m_current = static_cast<const HeatSystem&>(source).m_current;
+        return true;
+    }
 
     const SimHeatParams& params() const { return m_params; }
     const std::vector<std::int32_t>& cells() const { return m_current; }

@@ -82,6 +82,33 @@ SimWorld* sim_world_create(const SimWorldDesc* desc)
     return world;
 }
 
+SimWorld* sim_world_clone(const SimWorld* source)
+{
+    if (!source)
+        return nullptr;
+    try
+    {
+        std::unique_ptr<SimWorld, decltype(&sim_world_destroy)> copy(
+            sim_world_create(&source->state.desc), sim_world_destroy);
+        if (!copy)
+            return nullptr;
+        copy->state.steps = source->state.steps;
+        copy->state.objects = source->state.objects;
+        copy->state.inputs = source->state.inputs;
+        copy->state.pushes = source->state.pushes;
+        for (std::size_t i = 0; i < copy->systems.size(); ++i)
+            if (!copy->systems[i]->restoreFrom(*source->systems[i]))
+                return nullptr;
+        if (sim_world_state_hash(copy.get()) != sim_world_state_hash(source))
+            return nullptr;
+        return copy.release();
+    }
+    catch (const std::bad_alloc&)
+    {
+        return nullptr;
+    }
+}
+
 void sim_world_destroy(SimWorld* world)
 {
     if (!world)
@@ -107,6 +134,11 @@ void sim_world_step(SimWorld* world)
 uint64_t sim_world_step_count(const SimWorld* world)
 {
     return world ? world->state.steps : 0;
+}
+
+const char* sim_world_system_name(const SimWorld* world, size_t index)
+{
+    return world && index < world->systems.size() ? sim::kSystemRegistry[index].name : nullptr;
 }
 
 uint64_t sim_world_system_hash(const SimWorld* world, const char* name)

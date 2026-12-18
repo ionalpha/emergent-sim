@@ -34,6 +34,10 @@ class System
 public:
     virtual ~System() = default;
 
+    // Copy private state into a fresh instance from the same registry slot and scene.
+    // Keep pointers to the destination world and its services.
+    virtual bool restoreFrom(const System& source) = 0;
+
     // Advances this system by one fixed step. Pending inputs are readable until every system
     // has stepped.
     virtual void step(WorldState& world) = 0;

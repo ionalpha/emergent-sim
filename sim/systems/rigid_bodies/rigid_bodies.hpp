@@ -28,6 +28,7 @@ public:
 
     void step(WorldState& world) override;
     void hashState(Hasher& hasher) const override;
+    bool restoreFrom(const System& source) override;
 
     bool raycast(const Vec3& origin, const Vec3& displacement, SimObjectId ignore, QueryHit& out) const override;
     bool castCapsule(const Vec3& centre, float radius, float halfHeight, const Vec3& displacement,

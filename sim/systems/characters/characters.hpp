@@ -22,6 +22,11 @@ public:
 
     void step(WorldState& world) override;
     void hashState(Hasher& hasher) const override;
+    bool restoreFrom(const System& source) override
+    {
+        m_characters = static_cast<const CharactersSystem&>(source).m_characters;
+        return true;
+    }
 
     SimObjectId add(WorldState& world, Vec3 feet);
     bool isCharacter(SimObjectId id) const { return find(id) != nullptr; }

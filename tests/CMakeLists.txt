@@ -6,6 +6,17 @@ sim_target_defaults(sim_world_tests)
 target_link_libraries(sim_world_tests PRIVATE sim sim_test_main)
 doctest_discover_tests(sim_world_tests TEST_PREFIX "world." ADD_LABELS 1)
 
+# Keep timings out of deterministic transcripts. Only the workload counts are asserted.
+add_executable(sim_costs world/costs.cpp)
+sim_target_defaults(sim_costs)
+target_link_libraries(sim_costs PRIVATE sim)
+target_include_directories(sim_costs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME world.costs COMMAND sim_costs)
+set_tests_properties(world.costs PROPERTIES
+    PASS_REGULAR_EXPRESSION "cells=15360 field_bytes=61440 steps=120 step_us=[0-9]+ hash_us=[0-9]+"
+    FAIL_REGULAR_EXPRESSION "invalid workload"
+    TIMEOUT 60)
+
 # Repository guards (tools/guards): the include rules, determinism bans and layout rules.
 find_package(Python3 3.8 COMPONENTS Interpreter)
 if(Python3_FOUND)

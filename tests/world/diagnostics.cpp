@@ -1,8 +1,58 @@
+#include "sim/characters.h"
 #include "sim/rigid_bodies.h"
+
+#include <memory>
+#include <set>
+#include <string>
 #include "sim/sim.h"
 #include "support/world.hpp"
 
 #include <doctest/doctest.h>
+
+TEST_CASE("native snapshot resumes contact and queued inputs for 600 steps")
+{
+    simtest::World w(sim_default_room_desc());
+    REQUIRE(w.ptr != nullptr);
+    const float feet[3] = {2.0f, 0.05f, 2.0f};
+    const auto id = sim_world_add_character(w.ptr, feet);
+    REQUIRE(id != SIM_NO_OBJECT);
+    for (int step = 0; step < 90; ++step)
+        sim_world_step(w.ptr);
+    REQUIRE(sim_world_input_shake(w.ptr, id, 2.0f) == 1);
+    CHECK(sim_world_clone(nullptr) == nullptr);
+    const auto before = sim_world_state_hash(w.ptr);
+    std::unique_ptr<SimWorld, decltype(&sim_world_destroy)> copy(sim_world_clone(w.ptr), sim_world_destroy);
+    REQUIRE(sim_world_step_count(copy.get()) == 90);
+    REQUIRE(sim_world_state_hash(copy.get()) == before);
+    for (int step = 0; step < 600; ++step)
+    {
+        INFO("step ", step);
+        if (step == 100)
+        {
+            const SimCharacterInput move{1.0f, 0.0f, 0.0f, SIM_MOVE_JUMP};
+            REQUIRE(sim_world_input_character(w.ptr, id, &move) == 1);
+            CHECK(sim_world_state_hash(copy.get()) != sim_world_state_hash(w.ptr));
+            REQUIRE(sim_world_input_character(copy.get(), id, &move) == 1);
+        }
+        sim_world_step(w.ptr);
+        sim_world_step(copy.get());
+        REQUIRE(sim_world_state_hash(copy.get()) == sim_world_state_hash(w.ptr));
+    }
+    CHECK(sim_world_step_count(copy.get()) == 690);
+}
+
+TEST_CASE("registered names expose each system once and stop at the end")
+{
+    simtest::World w(sim_default_room_desc());
+    std::set<std::string> names;
+    while (const char* name = sim_world_system_name(w.ptr, names.size()))
+        REQUIRE(names.insert(name).second);
+    CHECK(names.count("heat") == 1);
+    CHECK(names.count("characters") == 1);
+    CHECK(names.count("rigid_bodies") == 1);
+    CHECK(sim_world_system_name(nullptr, 0) == nullptr);
+    CHECK(sim_world_system_name(w.ptr, SIZE_MAX) == nullptr);
+}
 
 TEST_CASE("shake budget is shared and resets after a step")
 {

@@ -26,6 +26,9 @@ extern "C" {
 
 typedef struct SimWorld SimWorld;
 
+typedef uint32_t SimObjectId; /* 1 and up, never reused */
+#define SIM_NO_OBJECT 0u
+
 /* The room description. Rooms will be loaded from data files; until then this struct is the
  * whole description, and each system reads the fields it needs. */
 typedef struct SimWorldDesc
@@ -48,7 +51,50 @@ SimWorldDesc sim_default_room_desc(void);
 
 /* Returns NULL if the description is invalid (see the ranges above) or memory runs out. */
 SimWorld* sim_world_create(const SimWorldDesc* desc);
+
+/* Creates a world from scene description bytes (content/scenes/<id>/scene.json). The library never
+ * opens files: the host reads them. At most SIM_SCENE_MAX_BYTES bytes, UTF-8 JSON. Returns NULL if
+ * the bytes are malformed, name a missing material, leave a range, exceed a resource limit, or
+ * memory runs out. The same bytes give the same world on every machine. */
+#define SIM_SCENE_MAX_BYTES 65536
+SimWorld* sim_world_create_scene(const char* bytes, size_t size);
+
+/* Checks scene bytes without creating a world. Returns 1 if valid. Otherwise returns 0 and, if
+ * `error` is not NULL and error_size > 0, writes a NUL-terminated message that starts with the
+ * field path (for example "props[3].material: unknown material \"wool\""). */
+int sim_scene_validate(const char* bytes, size_t size, char* error, size_t error_size);
+
 void sim_world_destroy(SimWorld* world);
+
+/* Independent in-memory snapshot including pending inputs. Advance either copy freely.
+ * Returns NULL for a null source or restore failure. Destroy with sim_world_destroy. */
+SimWorld* sim_world_clone(const SimWorld* source);
+
+/* 1 while the world is healthy. 0 once a step found a fault (physics out of capacity, a failed
+ * physics update, a value out of range). A faulted world stops stepping and its state stays as it
+ * was at the last good step, so a host never draws an apparently successful frame. Also 0 for a
+ * null world. */
+int sim_world_ok(const SimWorld* world);
+
+/* Why the world faulted, or an empty string while it is healthy. Valid until the next step. */
+const char* sim_world_fault(const SimWorld* world);
+
+/* Queues a wipe by `actor` (a character), applied by the next step: the nearest towel within reach
+ * takes water off the wet panes within reach. Returns 1 if queued. Returns 0, changing nothing, if
+ * the actor is not a character or no towel and wet pane are both within SIM_WIPE_REACH metres. */
+#define SIM_WIPE_REACH 2.0f
+int sim_world_wipe(SimWorld* world, SimObjectId actor);
+
+/* An exact integer measurement by key, or INT64_MIN if the key is unknown or the world is null.
+ *   towel_mg      water held by every towel-like holder (material "wipes")
+ *   air_mg        water vapour in the room air
+ *   glass_mg      water held by every film holder (material "film", a pane)
+ *   water_mg      air + every holder
+ *   exported_mg   water that left through an open boundary
+ *   energy_mj     thermal energy of the air grid relative to 0 C, in millijoules
+ *   holder:<id>   water held by the scene prop with this id
+ * Water is in milligrams. Measuring never changes the simulation. */
+int64_t sim_world_measure(const SimWorld* world, const char* key);
 
 /* Advances one fixed step: every system in registry order, then clears the queued inputs. */
 void sim_world_step(SimWorld* world);
@@ -62,10 +108,12 @@ uint64_t sim_world_state_hash(const SimWorld* world);
  * Shared objects and pending inputs belong to the whole-world hash only. */
 uint64_t sim_world_system_hash(const SimWorld* world, const char* name);
 
+/* Registered name in step order, starting at 0. NULL at the end or for a null world.
+ * The name is valid for the lifetime of the library. Persist the name instead of the index. */
+const char* sim_world_system_name(const SimWorld* world, size_t index);
+
 /* ---- Objects: everything with a place and a shape, whichever system moves it ---------------- */
 
-typedef uint32_t SimObjectId; /* 1 and up, never reused */
-#define SIM_NO_OBJECT 0u
 
 typedef enum SimObjectKind
 {
@@ -74,7 +122,8 @@ typedef enum SimObjectKind
     SIM_OBJECT_TOWEL = 2,
     SIM_OBJECT_PHOTOGRAPH = 3,
     SIM_OBJECT_CRATE = 4,
-    SIM_OBJECT_CHARACTER = 5
+    SIM_OBJECT_CHARACTER = 5,
+    SIM_OBJECT_PROP = 6 /* any other scene prop; its material says what it does */
 } SimObjectKind;
 
 typedef enum SimShape
