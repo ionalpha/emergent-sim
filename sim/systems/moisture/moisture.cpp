@@ -1,4 +1,8 @@
 #include "world/system.hpp"
+#include "world/world.hpp"
+#include "spill.hpp"
+
+#include <optional>
 
 #include <algorithm>
 #include <string_view>
@@ -31,6 +35,8 @@ struct Trace
 class Moisture final : public System
 {
 public:
+    std::optional<Spill> spill;
+
     explicit Moisture(const Scene& scene) : m_scene(&scene)
     {
         const auto& d = scene.desc;
@@ -72,6 +78,8 @@ public:
 
     void hashState(Hasher& h) const override
     {
+        if (spill)
+            spill->hash(h);
         h.value(m_air);
         h.value(m_airEnergy);
         h.value(m_grid);
@@ -86,6 +94,8 @@ public:
 
     void step(WorldState& world) override
     {
+        if (spill)
+            spill->step();
         m_trace = {};
         const Amount grid = world.airTemperatureFixed;
         // Integrate the change in the grid mean, preserving feedback from earlier exchanges.
@@ -278,3 +288,26 @@ std::unique_ptr<System> createSystem_moisture(SystemContext& context)
     return std::make_unique<Moisture>(*context.world.scene);
 }
 } // namespace sim
+
+int sim_world_spill(SimWorld* world, SimObjectId actor, const SimSpillInput* input)
+{
+    auto* m = sim::findSystem<sim::Moisture>(world);
+    if (!m || actor != SIM_NO_OBJECT || !input)
+        return 0;
+    if (m->spill)
+        return m->spill->queue(*input);
+    sim::Spill trial;
+    if (!trial.queue(*input))
+        return 0;
+    m->spill = trial;
+    return 1;
+}
+
+int sim_world_spill_read(const SimWorld* world, SimSpillState* out)
+{
+    const auto* m = sim::findSystem<sim::Moisture>(world);
+    if (!out || !m || !m->spill || !m->spill->controls.fill)
+        return 0;
+    *out = m->spill->state;
+    return 1;
+}

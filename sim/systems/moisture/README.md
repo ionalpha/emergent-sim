@@ -1,5 +1,20 @@
 # Moisture
 
+## Tabletop spill
+
+The host can run an isolated dose alongside the room. It uses its own water budget.
+It does not exchange water or heat with the room's air or props. See
+[the two takes](../../../hosts/godot/README.md#spill-rescue).
+
+- **State** includes controls, pending input, cup, one tick of falling water, tray, board, towel bands and photograph. Masses use mg. The step and the hash skip the experiment until the first accepted input.
+- **Input** via `sim_world_spill` sets the tilt and places or lifts the tray and towel. The first event defines the dose and material limits. Ranges and units are in [moisture.h](../../include/sim/moisture.h).
+- **Step** at phase 250 catches the preceding stream before releasing the next. The retained fraction decreases linearly with tilt. Each edge of the 32 by 12 board exchanges water according to the head difference. A lip resists flow in both directions. After contact, six bands share water across the towel. When no transfers remain, the calculation sleeps until another event.
+- **Invariants** require cup, stream, catch, board, towel and print to sum to the initial dose. Grid and band totals are breakdowns of the board and towel amounts.
+- **Multiplayer:** The session host sends at most one bench input per tick with `SIM_NO_OBJECT`. Snapshots copy the queued event and all reservoirs. Rendering only reads committed state.
+- **C API** `sim_world_spill_read` copies the last state. It fails before the first step. A fresh world resets the bench.
+
+## Room moisture
+
 A room has a well-mixed air reservoir. Each prop can hold liquid according to its material. Set `capacity_mg` and `rate_mg_per_step` to make a prop exchange water. A film receives condensation and a wiping material can take it back.
 
 - **State** includes air and prop energies in mJ, water and exports in mg, net boundary energy, and the previous grid mean. A native snapshot also preserves the last transfer counts for display.

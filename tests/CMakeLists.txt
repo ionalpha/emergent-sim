@@ -57,6 +57,13 @@ if(SIM_BUILD_GODOT)
                 FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|Cannot get class|GPU != CPU")
         endforeach()
 
+        add_test(NAME godot.spill_replay
+                 COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                         --quit-after 10 res://spill.tscn -- --verify-spill)
+        set_tests_properties(godot.spill_replay PROPERTIES TIMEOUT 60 FIXTURES_REQUIRED godot_project
+            PASS_REGULAR_EXPRESSION "spill replay passed"
+            FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|instances were leaked")
+
         add_test(NAME godot.causality
                  COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
                          --fixed-fps 60 --quit-after 600 res://tests/causality.tscn)

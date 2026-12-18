@@ -1,4 +1,5 @@
 #include "sim/sim.h"
+#include "sim/moisture.h"
 #include "sim/characters.h"
 
 #include <doctest/doctest.h>
@@ -26,6 +27,63 @@ const std::string kCloth =
 const std::string kPane =
     R"({"id":"pane","material":"cold","water_mg":200,"half":[0.1,0.1,0.1],"at":[2,1,1],"static":true})";
 } // namespace
+
+TEST_CASE("spill conserves the dose through tilt, catch, slope, wicking and restore")
+{
+    for (int mode = 0; mode < 5; ++mode)
+    {
+        auto w = room(kMaterials, kCloth);
+        REQUIRE(w);
+        SimSpillInput in{0, 0, mode == 0 ? 0 : 1, 250000, 2200, 700, 0, 320000, 1600, 12000};
+        if (mode == 2) in.capacity = 20000;
+        if (mode == 3) in.lip = 300000;
+        if (mode == 4) in.slope = 0;
+        const auto initial = sim_world_state_hash(w.get());
+        CHECK_FALSE(sim_world_spill(w.get(), 1, &in));
+        CHECK(sim_world_state_hash(w.get()) == initial);
+        REQUIRE(sim_world_spill(w.get(), SIM_NO_OBJECT, &in));
+        sim_world_step(w.get());
+        SimSpillState s{};
+        REQUIRE(sim_world_spill_read(w.get(), &s));
+        CHECK(s.cup == 250000);
+        in.tilt = 500;
+        in.tray = 1;
+        REQUIRE(sim_world_spill(w.get(), SIM_NO_OBJECT, &in));
+        for (int i = 0; i < 140; ++i)
+            sim_world_step(w.get());
+        REQUIRE(sim_world_spill_read(w.get(), &s));
+        CHECK(s.cup == 125000);
+        CHECK(s.caught == 125000);
+        in.tilt = 1000;
+        in.tray = 0;
+        REQUIRE(sim_world_spill(w.get(), SIM_NO_OBJECT, &in));
+        CHECK_FALSE(sim_world_spill(w.get(), SIM_NO_OBJECT, &in));
+        World copy(sim_world_clone(w.get()), sim_world_destroy);
+        REQUIRE(copy);
+        for (int i = 0; i < 360; ++i)
+        {
+            sim_world_step(w.get());
+            sim_world_step(copy.get());
+            REQUIRE(sim_world_state_hash(w.get()) == sim_world_state_hash(copy.get()));
+            REQUIRE(sim_world_spill_read(w.get(), &s));
+            int sum = 0;
+            for (int mass : s.grid)
+            {
+                REQUIRE(mass >= 0);
+                sum += mass;
+            }
+            REQUIRE(sum == s.floor_mg);
+            REQUIRE(s.cup + s.stream + s.caught + sum + s.cloth + s.paper == 250000);
+        }
+        CHECK(s.cup == 0);
+        CHECK(s.caught == 125000);
+        if (mode == 0 || mode == 2) CHECK(s.paper == 12000);
+        if (mode == 1 || mode == 3 || mode == 4) CHECK(s.paper == 0);
+        if (mode == 1) CHECK(s.wet[SIM_WICK - 1] > 0);
+        if (mode == 2) CHECK(s.cloth == 20000);
+        if (mode == 3) CHECK(s.cloth == 0);
+    }
+}
 
 TEST_CASE("a dry room receives water and latent energy from wet cloth")
 {
