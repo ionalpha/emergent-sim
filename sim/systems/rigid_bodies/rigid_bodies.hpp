@@ -1,0 +1,40 @@
+#pragma once
+
+#include "sim/rigid_bodies.h"
+#include "world/system.hpp"
+
+#include <memory>
+
+namespace sim
+{
+// Rigid bodies stepped by Jolt, built with CROSS_PLATFORM_DETERMINISTIC.
+//
+// Shares through the world:
+// - adds the room shell and loose objects to the object table and writes their poses each step;
+// - mirrors every object another system owns (a character) as a kinematic body that follows the
+//   owner's pose, so loose objects collide with it and get pushed;
+// - answers the world's collision queries.
+//
+// Determinism rules followed here: one fixed step size, single-threaded job system, bodies
+// created in a fixed order and always visited by our own index (never Jolt's active-body order),
+// and query results chosen by a total order rather than by collection order.
+class RigidBodiesSystem final : public System, public CollisionQueries
+{
+public:
+    explicit RigidBodiesSystem(SystemContext& context);
+    ~RigidBodiesSystem() override;
+    RigidBodiesSystem(const RigidBodiesSystem&) = delete;
+    RigidBodiesSystem& operator=(const RigidBodiesSystem&) = delete;
+
+    void step(WorldState& world) override;
+    void hashState(Hasher& hasher) const override;
+
+    bool raycast(const Vec3& origin, const Vec3& displacement, SimObjectId ignore, QueryHit& out) const override;
+    bool castCapsule(const Vec3& centre, float radius, float halfHeight, const Vec3& displacement,
+                     SimObjectId ignore, QueryHit& out) const override;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m;
+};
+} // namespace sim

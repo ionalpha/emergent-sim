@@ -1,0 +1,24 @@
+# Downloaded toolchain (tools/bootstrap.cmake)
+/.deps/
+
+# Build trees
+/build/
+/out/
+
+# Godot
+/hosts/godot/.godot/
+/hosts/godot/bin/*.dll
+/hosts/godot/bin/*.so
+/hosts/godot/bin/*.dylib
+/hosts/godot/bin/*.pdb
+/hosts/godot/bin/*.exp
+/hosts/godot/bin/*.lib
+
+# Python
+__pycache__/
+
+# Editors
+/.vs/
+/.vscode/
+/.idea/
+*.user

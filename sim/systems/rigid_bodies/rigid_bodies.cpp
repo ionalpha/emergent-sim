@@ -1,0 +1,421 @@
+#include "rigid_bodies.hpp"
+
+#include "world/world.hpp"
+
+#include <Jolt/Jolt.h>
+
+#include <Jolt/Core/Factory.h>
+#include <Jolt/Core/JobSystemSingleThreaded.h>
+#include <Jolt/Core/TempAllocator.h>
+#include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Body/BodyFilter.h>
+#include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
+#include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
+#include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/StateRecorderImpl.h>
+#include <Jolt/RegisterTypes.h>
+
+#include <algorithm>
+#include <cmath>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace sim
+{
+namespace
+{
+namespace Layers
+{
+constexpr JPH::ObjectLayer Static = 0;
+constexpr JPH::ObjectLayer Moving = 1;
+constexpr JPH::uint Count = 2;
+} // namespace Layers
+
+// Jolt's type registry is global; register once and keep it for the life of the process.
+void ensureJoltRegistered()
+{
+    static std::once_flag once;
+    std::call_once(once, [] {
+        JPH::RegisterDefaultAllocator();
+        JPH::Factory::sInstance = new JPH::Factory();
+        JPH::RegisterTypes();
+    });
+}
+
+JPH::Vec3 toJolt(const Vec3& v)
+{
+    return JPH::Vec3(v.x, v.y, v.z);
+}
+
+JPH::Quat toJolt(const Quat& q)
+{
+    return JPH::Quat(q.x, q.y, q.z, q.w);
+}
+
+Vec3 fromJolt(JPH::Vec3Arg v)
+{
+    return {v.GetX(), v.GetY(), v.GetZ()};
+}
+
+Quat fromJolt(JPH::QuatArg q)
+{
+    return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()};
+}
+
+// A Jolt body and the object it stands for.
+struct BodyRecord
+{
+    JPH::BodyID body;
+    std::size_t objectIndex;
+    bool owned; // false: a kinematic mirror of an object another system moves
+};
+} // namespace
+
+struct RigidBodiesSystem::Impl
+{
+    JPH::BroadPhaseLayerInterfaceTable broadPhaseLayers{Layers::Count, 2};
+    JPH::ObjectLayerPairFilterTable objectPairs{Layers::Count};
+    std::unique_ptr<JPH::ObjectVsBroadPhaseLayerFilterTable> objectVsBroadPhase;
+    JPH::TempAllocatorImpl tempAllocator{8 * 1024 * 1024};
+    JPH::JobSystemSingleThreaded jobs{JPH::cMaxPhysicsJobs};
+    JPH::PhysicsSystem system;
+
+    SystemId self = 0;
+    WorldState* world = nullptr;
+    std::vector<BodyRecord> bodies; // in creation order
+    std::size_t objectsSeen = 0;    // object table entries already considered for mirroring
+
+    Impl()
+    {
+        broadPhaseLayers.MapObjectToBroadPhaseLayer(Layers::Static, JPH::BroadPhaseLayer(0));
+        broadPhaseLayers.MapObjectToBroadPhaseLayer(Layers::Moving, JPH::BroadPhaseLayer(1));
+        objectPairs.EnableCollision(Layers::Moving, Layers::Static);
+        objectPairs.EnableCollision(Layers::Moving, Layers::Moving);
+        objectVsBroadPhase = std::make_unique<JPH::ObjectVsBroadPhaseLayerFilterTable>(
+            broadPhaseLayers, 2, objectPairs, Layers::Count);
+        system.Init(1024, 0, 1024, 1024, broadPhaseLayers, *objectVsBroadPhase, objectPairs);
+        system.SetGravity(JPH::Vec3(0.0f, -9.81f, 0.0f));
+    }
+
+    JPH::BodyID createBody(const Object& o, std::size_t objectIndex, JPH::EMotionType motion)
+    {
+        JPH::Ref<JPH::Shape> shape;
+        if (o.shape == SIM_SHAPE_CAPSULE)
+        {
+            shape = new JPH::CapsuleShape(o.extents.y, o.extents.x);
+        }
+        else
+        {
+            const JPH::Vec3 half = toJolt(o.extents);
+            // Jolt needs the convex radius to be no more than the smallest half extent.
+            shape = new JPH::BoxShape(half, std::min(0.01f, 0.5f * half.ReduceMin()));
+        }
+        const bool isStatic = motion == JPH::EMotionType::Static;
+        JPH::BodyCreationSettings settings(shape, JPH::RVec3(toJolt(o.position)), toJolt(o.rotation), motion,
+                                           isStatic ? Layers::Static : Layers::Moving);
+        settings.mFriction = 0.6f;
+        settings.mRestitution = 0.1f;
+        // Thin objects (towel, photograph) would tunnel through the floor with discrete collision.
+        settings.mMotionQuality =
+            motion == JPH::EMotionType::Dynamic ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+        settings.mUserData = o.id;
+        const JPH::BodyID id = system.GetBodyInterface().CreateAndAddBody(
+            settings, isStatic ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
+        bodies.push_back({id, objectIndex, motion != JPH::EMotionType::Kinematic});
+        return id;
+    }
+
+    void addBox(SimObjectKind kind, Vec3 half, Vec3 position, Quat rotation, bool isStatic)
+    {
+        world->objects.add(self, kind, SIM_SHAPE_BOX, half, isStatic, position, rotation);
+        const std::size_t index = world->objects.size() - 1;
+        createBody(world->objects[index], index, isStatic ? JPH::EMotionType::Static : JPH::EMotionType::Dynamic);
+    }
+
+    JPH::BodyID bodyOf(SimObjectId object) const
+    {
+        if (object == SIM_NO_OBJECT)
+            return {};
+        for (const BodyRecord& b : bodies)
+            if ((*world).objects[b.objectIndex].id == object)
+                return b.body;
+        return {};
+    }
+
+    void applyShakes(const InputQueue& inputs)
+    {
+        float strength = 0.0f;
+        for (const Input& in : inputs.pending())
+            if (in.kind == InputKind::Shake)
+                strength += in.values[0];
+        if (strength == 0.0f)
+            return;
+        JPH::BodyInterface& bi = system.GetBodyInterface();
+        int n = 0;
+        for (const BodyRecord& b : bodies)
+        {
+            if (!b.owned || world->objects[b.objectIndex].isStatic)
+                continue;
+            // A fixed spread of directions, chosen by body index, so the input is reproducible.
+            const float side = (n % 2 == 0) ? 1.0f : -1.0f;
+            const JPH::Vec3 dir(0.3f * side, 1.0f, 0.2f * static_cast<float>(n % 3 - 1));
+            bi.AddLinearVelocity(b.body, dir * strength);
+            ++n;
+        }
+    }
+
+    // Each push brings the object's speed along the push direction up to the pusher's, scaled down
+    // when the object outweighs the pusher. Applied at the contact point, so an off-centre push
+    // turns the object too.
+    void applyPushes(const PushQueue& pushes)
+    {
+        JPH::BodyInterface& bi = system.GetBodyInterface();
+        for (const Push& p : pushes.pending())
+        {
+            const BodyRecord* record = nullptr;
+            for (const BodyRecord& b : bodies)
+                if (b.owned && world->objects[b.objectIndex].id == p.object)
+                    record = &b;
+            if (!record || bi.GetMotionType(record->body) != JPH::EMotionType::Dynamic)
+                continue;
+            float inverseMass = 0.0f;
+            {
+                JPH::BodyLockRead lock(system.GetBodyLockInterfaceNoLock(), record->body);
+                if (!lock.Succeeded())
+                    continue;
+                inverseMass = lock.GetBody().GetMotionProperties()->GetInverseMass();
+            }
+            if (inverseMass <= 0.0f)
+                continue;
+            const float mass = 1.0f / inverseMass;
+            const JPH::Vec3 dir = toJolt(p.direction);
+            const float along = bi.GetLinearVelocity(record->body).Dot(dir);
+            if (along >= p.speed)
+                continue;
+            const float share = std::min(1.0f, p.pusherMass * inverseMass);
+            const float deltaV = (p.speed - along) * share;
+            bi.AddImpulse(record->body, dir * (deltaV * mass), JPH::RVec3(toJolt(p.point)));
+        }
+    }
+
+    // New objects owned by other systems get a kinematic body; existing mirrors move to where
+    // their owner put them during this step.
+    void followForeignObjects(float dt)
+    {
+        const ObjectTable& objects = world->objects;
+        for (; objectsSeen < objects.size(); ++objectsSeen)
+            if (objects[objectsSeen].owner != self)
+                createBody(objects[objectsSeen], objectsSeen, JPH::EMotionType::Kinematic);
+
+        JPH::BodyInterface& bi = system.GetBodyInterface();
+        for (const BodyRecord& b : bodies)
+        {
+            if (b.owned)
+                continue;
+            const Object& o = objects[b.objectIndex];
+            bi.MoveKinematic(b.body, JPH::RVec3(toJolt(o.position)), toJolt(o.rotation), dt);
+        }
+    }
+
+    void publishPoses()
+    {
+        const JPH::BodyInterface& bi = system.GetBodyInterfaceNoLock();
+        for (const BodyRecord& b : bodies)
+        {
+            if (!b.owned)
+                continue;
+            JPH::RVec3 p;
+            JPH::Quat q;
+            bi.GetPositionAndRotation(b.body, p, q);
+            world->objects.setPose(self, b.objectIndex, fromJolt(JPH::Vec3(p)), fromJolt(q));
+        }
+    }
+
+    // The room's furniture. This is content, and moves to the room data file when rooms are
+    // loaded from data; the radiator already follows the heat source cell so the two cannot
+    // disagree.
+    void buildRoom(const SimWorldDesc& desc)
+    {
+        const float cell = desc.cell_size;
+        const float width = static_cast<float>(desc.cells_x) * cell;
+        const float height = static_cast<float>(desc.cells_y) * cell;
+        const float depth = static_cast<float>(desc.cells_z) * cell;
+        const float wall = 0.1f;
+        const float hw = width * 0.5f;
+        const float hh = height * 0.5f;
+        const float hd = depth * 0.5f;
+        const Quat identity;
+
+        // Shell: floor, ceiling, four walls.
+        addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, -wall, hd}, identity, true);
+        addBox(SIM_OBJECT_ROOM, {hw + wall, wall, hd + wall}, {hw, height + wall, hd}, identity, true);
+        addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {-wall, hh, hd}, identity, true);
+        addBox(SIM_OBJECT_ROOM, {wall, hh, hd}, {width + wall, hh, hd}, identity, true);
+        addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, -wall}, identity, true);
+        addBox(SIM_OBJECT_ROOM, {hw, hh, wall}, {hw, hh, depth + wall}, identity, true);
+
+        // Radiator, centred on the heat source cell.
+        if (desc.source_x >= 0)
+        {
+            const Vec3 centre{(static_cast<float>(desc.source_x) + 0.5f) * cell,
+                              (static_cast<float>(desc.source_y) + 0.5f) * cell,
+                              (static_cast<float>(desc.source_z) + 0.5f) * cell};
+            addBox(SIM_OBJECT_RADIATOR, {0.4f, 0.3f, 0.05f}, centre, identity, true);
+        }
+
+        // Loose objects, dropped from fixed poses so every run starts identically.
+        addBox(SIM_OBJECT_TOWEL, {0.35f, 0.02f, 0.25f}, {1.0f, 1.4f, 0.6f},
+               fromJolt(JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), 0.3f)), false);
+        addBox(SIM_OBJECT_PHOTOGRAPH, {0.1f, 0.01f, 0.075f}, {2.6f, 1.2f, 0.8f},
+               fromJolt(JPH::Quat::sRotation(JPH::Vec3::sAxisX(), 0.5f)), false);
+        for (int i = 0; i < 6; ++i)
+        {
+            const float x = 1.6f + 0.35f * static_cast<float>(i % 3);
+            const float y = 0.4f + 0.3f * static_cast<float>(i); // top crate at 1.9 m, under the 2.5 m ceiling
+            const float z = 1.4f + 0.2f * static_cast<float>(i % 2);
+            addBox(SIM_OBJECT_CRATE, {0.15f, 0.15f, 0.15f}, {x, y, z},
+                   fromJolt(JPH::Quat::sRotation(JPH::Vec3::sAxisY(), 0.4f * static_cast<float>(i))), false);
+        }
+        system.OptimizeBroadPhase();
+    }
+
+    // Normal at a point on a body, pointing out of it.
+    Vec3 surfaceNormal(const JPH::BodyID& id, const JPH::SubShapeID& subShape, JPH::RVec3Arg point) const
+    {
+        JPH::BodyLockRead lock(system.GetBodyLockInterfaceNoLock(), id);
+        if (!lock.Succeeded())
+            return {};
+        return fromJolt(lock.GetBody().GetWorldSpaceSurfaceNormal(subShape, point));
+    }
+
+    SimObjectId objectIdOf(const JPH::BodyID& id) const
+    {
+        return static_cast<SimObjectId>(system.GetBodyInterfaceNoLock().GetUserData(id));
+    }
+};
+
+RigidBodiesSystem::RigidBodiesSystem(SystemContext& context)
+{
+    ensureJoltRegistered();
+    m = std::make_unique<Impl>();
+    m->self = context.id;
+    m->world = &context.world;
+    m->buildRoom(context.desc);
+    m->objectsSeen = context.world.objects.size();
+    context.world.collision = this;
+}
+
+RigidBodiesSystem::~RigidBodiesSystem()
+{
+    if (m->world && m->world->collision == this)
+        m->world->collision = nullptr;
+    JPH::BodyInterface& bi = m->system.GetBodyInterface();
+    for (const BodyRecord& b : m->bodies)
+    {
+        bi.RemoveBody(b.body);
+        bi.DestroyBody(b.body);
+    }
+}
+
+void RigidBodiesSystem::step(WorldState& world)
+{
+    m->applyShakes(world.inputs);
+    m->followForeignObjects(SIM_STEP_SECONDS);
+    m->applyPushes(world.pushes);
+    m->system.Update(SIM_STEP_SECONDS, 1, &m->tempAllocator, &m->jobs);
+    m->publishPoses();
+}
+
+void RigidBodiesSystem::hashState(Hasher& hasher) const
+{
+    // Jolt's own snapshot: positions, rotations, velocities, sleep state and the contact cache.
+    // Transforms alone would hash two worlds equal that step differently.
+    JPH::StateRecorderImpl recorder;
+    m->system.SaveState(recorder);
+    const std::string data = recorder.GetData();
+    hasher.bytes(data.data(), data.size());
+    hasher.value(static_cast<std::uint64_t>(m->objectsSeen));
+}
+
+bool RigidBodiesSystem::raycast(const Vec3& origin, const Vec3& displacement, SimObjectId ignore, QueryHit& out) const
+{
+    const JPH::RRayCast ray{JPH::RVec3(toJolt(origin)), toJolt(displacement)};
+    JPH::RayCastResult result;
+    const JPH::IgnoreSingleBodyFilter filter(m->bodyOf(ignore));
+    if (!m->system.GetNarrowPhaseQuery().CastRay(ray, result, {}, {}, filter))
+        return false;
+    const JPH::RVec3 point = ray.GetPointOnRay(result.mFraction);
+    out.object = m->objectIdOf(result.mBodyID);
+    out.fraction = result.mFraction;
+    out.position = fromJolt(JPH::Vec3(point));
+    out.normal = m->surfaceNormal(result.mBodyID, result.mSubShapeID2, point);
+    return true;
+}
+
+bool RigidBodiesSystem::castCapsule(const Vec3& centre, float radius, float halfHeight, const Vec3& displacement,
+                                    SimObjectId ignore, QueryHit& out) const
+{
+    if (!(radius > 0.0f) || !(halfHeight > 0.0f) || dot(displacement, displacement) == 0.0f)
+        return false;
+    const JPH::Ref<JPH::Shape> shape = new JPH::CapsuleShape(halfHeight, radius);
+    const JPH::RShapeCast cast = JPH::RShapeCast::sFromWorldTransform(
+        shape, JPH::Vec3::sOne(), JPH::RMat44::sTranslation(JPH::RVec3(toJolt(centre))), toJolt(displacement));
+    JPH::ShapeCastSettings settings;
+    settings.mReturnDeepestPoint = true;
+    JPH::AllHitCollisionCollector<JPH::CastShapeCollector> collector;
+    const JPH::IgnoreSingleBodyFilter filter(m->bodyOf(ignore));
+    m->system.GetNarrowPhaseQuery().CastShape(cast, settings, JPH::RVec3::sZero(), collector, {}, {}, filter);
+
+    // Collection order is an implementation detail of the broad phase; choose by a total order
+    // (fraction, then object id) so the answer does not depend on it.
+    bool found = false;
+    for (const JPH::ShapeCastResult& hit : collector.mHits)
+    {
+        const JPH::Vec3 axis = hit.mPenetrationAxis;
+        if (axis.LengthSq() == 0.0f)
+            continue;
+        const Vec3 normal = fromJolt(-axis.Normalized());
+        if (dot(normal, displacement) >= 0.0f)
+            continue; // moving away from this contact
+        const SimObjectId id = m->objectIdOf(hit.mBodyID2);
+        if (found && (hit.mFraction > out.fraction || (hit.mFraction == out.fraction && id >= out.object)))
+            continue;
+        found = true;
+        out.object = id;
+        out.fraction = hit.mFraction;
+        out.position = fromJolt(hit.mContactPointOn2);
+        out.normal = normal;
+    }
+    return found;
+}
+
+std::unique_ptr<System> createSystem_rigid_bodies(SystemContext& context)
+{
+    return std::make_unique<RigidBodiesSystem>(context);
+}
+} // namespace sim
+
+extern "C" int32_t sim_world_input_shake(SimWorld* world, SimObjectId actor, float strength)
+{
+    if (!world || !sim::findSystem<sim::RigidBodiesSystem>(world))
+        return 0;
+    if (!std::isfinite(strength) || strength < 0.0f || strength > SIM_SHAKE_MAX_STRENGTH)
+        return 0;
+    if (actor != SIM_NO_OBJECT && !world->state.objects.find(actor))
+        return 0;
+    sim::Input in;
+    in.actor = actor;
+    in.kind = sim::InputKind::Shake;
+    in.values[0] = strength;
+    world->state.inputs.push(in);
+    return 1;
+}

@@ -1,0 +1,98 @@
+# Every push and pull request: guards, then build and test on Windows and Linux.
+# GPU tests (label "gpu") need a graphics device, which hosted runners lack; run them locally
+# with `ctest --preset <platform>` before changing a kernel or the compute interface.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guards:
+    runs-on: ubuntu-24.04
+    steps:
+      # Pointer files are enough here: the guards check which files LFS stores, not their bytes.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Guard selftests
+        run: python tools/guards/test_check.py
+      - name: Guards
+        run: python tools/guards/check.py
+
+  build:
+    needs: guards
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            preset: windows
+          - os: ubuntu-24.04
+            preset: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Cache toolchain (Godot, Slang)
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: deps-${{ runner.os }}-${{ hashFiles('cmake/Versions.cmake') }}
+
+      - name: Bootstrap
+        run: cmake -P tools/bootstrap.cmake
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }} -DSIM_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }} --label-exclude gpu
+
+      - name: Headless determinism across runs
+        shell: bash
+        run: |
+          exe=build/${{ matrix.preset }}/hosts/headless/Release/sim_headless
+          a=$("$exe" --steps 1200)
+          b=$("$exe" --steps 1200)
+          echo "$a"
+          [ "$a" = "$b" ] || { echo "two runs differ:"; echo "$b"; exit 1; }
+          echo "$a" > headless-${{ matrix.preset }}.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: headless-${{ matrix.preset }}
+          path: headless-${{ matrix.preset }}.txt
+
+  # The same inputs must give the same state on every platform, not just on one machine twice.
+  cross-platform:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: headless-*
+          merge-multiple: true
+      - name: Windows and Linux end on the same state
+        run: |
+          cat headless-*.txt
+          diff headless-windows.txt headless-linux.txt

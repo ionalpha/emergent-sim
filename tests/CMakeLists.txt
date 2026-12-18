@@ -1,0 +1,58 @@
+# Tests of the world as a whole. Each system's own tests live beside it (sim/systems/<s>/tests)
+# and are registered by sim_system().
+
+add_executable(sim_world_tests world/world_tests.cpp)
+sim_target_defaults(sim_world_tests)
+target_link_libraries(sim_world_tests PRIVATE sim sim_test_main)
+doctest_discover_tests(sim_world_tests TEST_PREFIX "world." ADD_LABELS 1)
+
+# Repository guards (tools/guards): the include rules, determinism bans and layout rules.
+find_package(Python3 3.8 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_test(NAME guards.tree COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/guards/check.py")
+    add_test(NAME guards.selftest COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/guards/test_check.py")
+    set_tests_properties(guards.tree guards.selftest PROPERTIES LABELS guards TIMEOUT 60)
+else()
+    message(WARNING "Python 3 not found: guards are not registered with CTest")
+endif()
+
+# GPU parity runs inside Godot, on the same kernel compiled to SPIR-V. It needs a GPU and the
+# extension built, so it is only registered when the Godot host is part of the build.
+if(SIM_BUILD_GODOT)
+    find_program(SIM_GODOT_EXE NAMES Godot_v${SIM_GODOT_VERSION}_win64_console.exe
+                                      Godot_v${SIM_GODOT_VERSION}_linux.x86_64
+                 HINTS "${SIM_GODOT_DIR}" NO_DEFAULT_PATH)
+    if(SIM_GODOT_EXE)
+        # Godot only loads an extension listed in .godot/extension_list.cfg, which the import
+        # pass writes. Run it once as a fixture so a fresh checkout works.
+        add_test(NAME godot.import
+                 COMMAND "${CMAKE_COMMAND}" -DGODOT=${SIM_GODOT_EXE} -DPROJECT=${PROJECT_SOURCE_DIR}/hosts/godot
+                         -P "${PROJECT_SOURCE_DIR}/tools/godot_import.cmake")
+        set_tests_properties(godot.import PROPERTIES FIXTURES_SETUP godot_project TIMEOUT 300)
+
+        # Exit code 77 means no compute device; CTest reports that as skipped, not passed.
+        set(drivers vulkan)
+        if(WIN32)
+            list(APPEND drivers d3d12)
+        endif()
+        foreach(driver IN LISTS drivers)
+            add_test(NAME godot.gpu_matches_cpu.${driver}
+                     COMMAND "${SIM_GODOT_EXE}" --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                             --rendering-driver ${driver} --quit-after 600 res://tests/gpu_parity.tscn)
+            set_tests_properties(godot.gpu_matches_cpu.${driver} PROPERTIES
+                TIMEOUT 120 LABELS gpu FIXTURES_REQUIRED godot_project SKIP_RETURN_CODE 77
+                FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|Cannot get class|GPU != CPU")
+        endforeach()
+
+        # The playable scene, headless, with the player on autopilot: walks, jumps, shakes the room
+        # and switches first person -> third person -> ghost -> back, then prints a report and
+        # quits. Catches scene and extension errors that only show when the game starts.
+        add_test(NAME godot.main_scene_autopilot
+                 COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                         --fixed-fps 60 --quit-after 600 res://main.tscn -- --autopilot)
+        set_tests_properties(godot.main_scene_autopilot PROPERTIES
+            TIMEOUT 120 FIXTURES_REQUIRED godot_project
+            PASS_REGULAR_EXPRESSION "autopilot: step [0-9]+, view first person, feet"
+            FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|Cannot get class|Parse Error")
+    endif()
+endif()

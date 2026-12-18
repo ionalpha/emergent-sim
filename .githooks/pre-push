@@ -1,0 +1,22 @@
+#!/bin/sh
+# Uploads Git LFS content, then runs the repository guards before a push. The guards take about a
+# second; the build and tests run in CI. tools/bootstrap.cmake installs this hook
+# (git config core.hooksPath .githooks), which replaces the hook `git lfs install` would add, so
+# the LFS upload has to happen here.
+# Skipping it (git push --no-verify) only delays the guard failure: CI runs the same check.
+
+root=$(git rev-parse --show-toplevel) || exit 1
+
+if command -v git-lfs >/dev/null 2>&1; then
+    git lfs pre-push "$@" || exit 1
+elif git ls-files ':(attr:filter=lfs)' | grep -q .; then
+    echo "pre-push: this repository stores files with Git LFS; install it from https://git-lfs.com" >&2
+    exit 1
+fi
+for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" -c "import sys; sys.exit(sys.version_info < (3, 8))" 2>/dev/null; then
+        exec "$py" "$root/tools/guards/check.py"
+    fi
+done
+echo "pre-push: Python 3.8+ not found, guards skipped (CI will still run them)" >&2
+exit 0

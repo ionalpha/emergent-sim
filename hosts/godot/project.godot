@@ -1,0 +1,18 @@
+; Engine configuration file.
+
+config_version=5
+
+[application]
+
+config/name="Simulation"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+
+[physics]
+
+common/physics_ticks_per_second=60
+common/max_physics_steps_per_frame=8
+
+[rendering]
+
+renderer/rendering_method="forward_plus"

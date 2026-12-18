@@ -1,0 +1,41 @@
+# content
+
+Everything the game is made of that is not code: scenes, building types, themes, props and materials. Hand-made and generated content use the same formats, so the loader never knows which it was given.
+
+The loader does not exist yet. The formats in each folder's README are the intended ones; change the README first when a format needs to change.
+
+```
+content/
+  scenes/<id>/scene.json      a place you can load: authored pieces, generate entries, or both
+  structures/<id>.json        a building type: layout rules a generator turns into roles
+  themes/<id>.json            what fills each role, plus changes to the generator's parameters
+  props/<any folders>/<id>/   one object: prop.json, its mesh, its textures, SOURCE.md
+  materials/<id>/             material.json, its textures, SOURCE.md
+```
+
+## Three choices, never nested
+
+A scene combines a structure type, a theme and a seed:
+
+```json
+{ "id": "old_works", "generate": [{ "structure": "factory", "theme": "retro", "seed": 42 }] }
+```
+
+None of the three lives inside another. A retro factory and an industrial factory share the factory rules, and an industrial pipe belongs to no particular building. Nesting one choice under another (`themes/industrial/factory/`) copies everything the moment a second combination is wanted.
+
+## Ids, not paths
+
+Every `.json` file here has a top-level `"id"`: lowercase letters, digits and underscores, unique across all of `content/`. Every reference uses the id. Folders exist only for people browsing, so `props/` can be sorted into `props/doors/` today and reorganised later without breaking a reference. Use `"tags"` for searching and filtering. The guards check that every id is present, well formed and unique.
+
+## Physical and visual halves
+
+The simulation reads only the physical half of a prop or material: collision shape, mass, material values. Meshes and textures are for the host that draws them. A theme that swaps a wooden door for a steel one therefore changes collision, heat and damage as well as the look, and that is intended: the choice is data in the scene, so every machine makes the same one.
+
+Hosts read files and hand the bytes to the simulation; `sim/` never opens a file.
+
+## Binary files
+
+- Meshes, textures and audio are stored with Git LFS (see `.gitattributes`). Install it from https://git-lfs.com before adding one; `cmake -P tools/bootstrap.cmake` configures it for the clone.
+- Every folder that holds a binary file has a `SOURCE.md` saying who made it or where it came from, and its license. The repository is open source, so an asset without a license cannot be merged.
+
+The guards reject a binary whose type is not in `.gitattributes`, and one with no `SOURCE.md` beside it.
