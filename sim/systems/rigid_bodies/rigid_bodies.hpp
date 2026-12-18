@@ -38,6 +38,11 @@ public:
     // only a world event may switch it or the row does not exist.
     float switchReach(int row) const;
 
+    // The scene's power cords, for the C API in sim/rigid_bodies.h.
+    int32_t cableCount() const;
+    bool cable(int32_t index, SimCable& out) const;
+    bool isPlug(SimObjectId plug) const;
+
     bool raycast(const Vec3& origin, const Vec3& displacement, SimObjectId ignore, QueryHit& out) const override;
     bool castCapsule(const Vec3& centre, float radius, float halfHeight, const Vec3& displacement,
                      SimObjectId ignore, QueryHit& out) const override;

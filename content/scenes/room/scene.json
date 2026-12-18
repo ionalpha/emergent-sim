@@ -22,7 +22,8 @@
     { "prop": "blind_rail", "at": [3.95, 2.17, 1.5] },
     { "prop": "fan_base", "name": "fan_base", "at": [3.66, 0.97, 0.44] },
     { "prop": "fan_head", "name": "fan_head", "at": [3.63, 1.09, 0.44] },
-    { "prop": "fan_rotor", "name": "fan_rotor", "at": [3.56, 1.09, 0.44] }
+    { "prop": "fan_rotor", "name": "fan_rotor", "at": [3.56, 1.09, 0.44] },
+    { "prop": "wall_socket", "at": [3.6, 1.15, 0.006] }
   ],
   "joints": [
     {
@@ -54,7 +55,8 @@
         "speed_rad_s": 40,
         "max_torque_n_m": 0.12,
         "on": true,
-        "switch": { "reach_m": 1.5 }
+        "switch": { "reach_m": 1.5 },
+        "powered_by": "fan_base"
       }
     }
   ],
@@ -86,6 +88,23 @@
       "joint": "swing_twist",
       "swing_limit": 0.35,
       "damping": 0.4
+    }
+  ],
+  "cables": [
+    {
+      "appliance": { "place": 13, "at": [0.0, -0.05, -0.075], "port": "motor" },
+      "socket": { "place": 16, "at": [0.0, 0.0, 0.008], "port": "outlet" },
+      "via": [[3.66, 0.912, 0.26], [3.6, 0.912, 0.1], [3.6, 1.15, 0.09]],
+      "links": 16,
+      "link_half_width": 0.004,
+      "link_mass": 0.006,
+      "link_material": "pvc",
+      "plug": "plug",
+      "damping": 0.3,
+      "break_force_n": 40.0,
+      "reach_m": 1.6,
+      "seat_m": 0.4,
+      "seat_speed_m_s": 0.6
     }
   ]
 }

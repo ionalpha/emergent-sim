@@ -22,6 +22,8 @@
 #include <Jolt/Physics/Collision/Shape/ConvexShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
+#include <Jolt/Physics/Constraints/DistanceConstraint.h>
+#include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
@@ -112,6 +114,7 @@ struct BodyParams
     float damping = -1.0f; // 1/s, linear and angular; below 0 keeps the collision engine's default
     JPH::CollisionGroup group; // bodies of one chain share a group so they do not collide with each other
     bool allowSleeping = true; // false for a body a motor turns: a slow sweep would otherwise fall asleep
+    bool carried = false; // may turn kinematic while a character carries it (a plug)
 };
 
 // Every constraint runs this many solver iterations whatever the world's own setting, so the
@@ -141,6 +144,33 @@ struct BodyRecord
     std::size_t objectIndex;
     bool owned; // false: a kinematic mirror of an object another system moves
 };
+
+// One power cord as built. Everything here is derived from the scene at creation and the same on
+// every machine; what changes (whether the plug is seated) is the seat constraint's enabled flag,
+// which Jolt saves with the rest of its state, and WorldState::plugSeated.
+struct CableRecord
+{
+    JPH::Ref<JPH::FixedConstraint> seat; // plug to socket; disabled while the plug is out
+    JPH::BodyID plug;
+    std::size_t plugIndex = 0;      // object table index of the plug
+    std::size_t applianceIndex = 0; // object table index of the appliance
+    std::size_t socketIndex = 0;    // object table index of the socket
+    std::size_t firstLinkIndex = 0; // object table index of the link joined to the appliance
+    std::uint32_t links = 0;
+    Vec3 seatPoint;                 // m, world: where the plug's tip sits when seated
+    Vec3 tipLocal;                  // m, the plug's tip in its own frame
+    Vec3 seatedPosition;            // m, the plug's centre when seated
+    Quat seatedRotation;            // the plug's rotation when seated
+    float breakImpulse = 0.0f;      // N s: the seat's pull over one step above which the plug comes out
+    float reachM = 0.0f;
+    float seatM = 0.0f;
+    float seatSpeed = 0.0f;         // m/s, how fast seating carries the plug to the socket
+};
+
+// WorldState::plugSeated values.
+constexpr std::uint8_t kPlugOut = 0;
+constexpr std::uint8_t kPlugSeated = 1;
+constexpr std::uint8_t kPlugSeating = 2; // being carried to the socket; not yet connected
 } // namespace
 
 struct RigidBodiesSystem::Impl
@@ -155,6 +185,7 @@ struct RigidBodiesSystem::Impl
     SystemId self = 0;
     WorldState* world = nullptr;
     std::vector<BodyRecord> bodies; // in creation order
+    std::vector<CableRecord> cables; // in scene order, parallel to WorldState::plugSeated
     std::size_t objectsSeen = 0;    // object table entries already considered for mirroring
     // Settings for the kinematic mirrors of other systems' objects. Absent without a scene, and
     // the mirrors then use the collision engine's own values.
@@ -218,6 +249,7 @@ struct RigidBodiesSystem::Impl
         {
             settings.mCollisionGroup = params->group;
             settings.mAllowSleeping = params->allowSleeping;
+            settings.mAllowDynamicOrKinematic = params->carried;
         }
         settings.mUserData = o.id;
         const JPH::BodyID id = system.GetBodyInterface().CreateAndAddBody(
@@ -551,16 +583,26 @@ struct RigidBodiesSystem::Impl
             Drive& drive = world->drives.rows[row];
             HingeRecord& hinge = hinges[driveHinge[row]];
             const scene::Motor& motor = *hinge.motor;
+            // The power system wrote powerSupply last step (it runs after this system); before its
+            // first step, and for a prop it gives nothing, the motor has no power.
+            float power = 1.0f;
+            if (motor.poweredBy >= 0)
+            {
+                const std::size_t place = static_cast<std::size_t>(motor.poweredBy);
+                const std::int32_t supply = place < world->powerSupply.size() ? world->powerSupply[place] : 0;
+                power = supply > 0 ? static_cast<float>(supply) / 65536.0f : 0.0f;
+            }
+            const bool running = drive.on && power > 0.0f;
             if (motor.mode == scene::Motor::Mode::Speed)
             {
                 // An electric motor's torque falls linearly from stall to zero at its free speed, so
                 // it eases into speed; past that speed it brakes.
                 const float share = drive.target != 0.0f ? std::fabs(1.0f - drive.speed / drive.target) : 1.0f;
-                hinge.constraint->GetMotorSettings().SetTorqueLimit(motor.maxTorque * std::min(share, 1.0f));
-                hinge.constraint->SetMotorState(drive.on ? JPH::EMotorState::Velocity : JPH::EMotorState::Off);
+                hinge.constraint->GetMotorSettings().SetTorqueLimit(motor.maxTorque * power * std::min(share, 1.0f));
+                hinge.constraint->SetMotorState(running ? JPH::EMotorState::Velocity : JPH::EMotorState::Off);
                 continue;
             }
-            if (!drive.on)
+            if (!running)
                 continue;
             float rate = drive.target;
             if (motor.gearedTo >= 0)
@@ -609,6 +651,250 @@ struct RigidBodiesSystem::Impl
             addSwingTwistJoint(above, below, point, {0.0f, -1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, swingLimit);
         else
             addPointJoint(above, below, point);
+    }
+
+    JPH::BodyID bodyAt(std::size_t objectIndex) const
+    {
+        for (const BodyRecord& b : bodies)
+            if (b.objectIndex == objectIndex)
+                return b.body;
+        return {};
+    }
+
+    // One power cord: links laid evenly along the path from the appliance point through `via` to
+    // the seat, each joined to the one before by a ball joint (the first to the appliance), then the
+    // plug over the last stretch, joined to the last link and held in the socket by a fixed seat.
+    // The links and the plug share one collision group in which nothing collides, as in a chain.
+    void buildCable(const scene::Cable& cable, const scene::Scene& scene, std::size_t number)
+    {
+        const std::string where = "rigid_bodies: cables[" + std::to_string(number) + "]";
+        if (cable.appliance.place >= world->placedIndices.size() || cable.socket.place >= world->placedIndices.size())
+        {
+            world->fault = where + ": names a placement that has no body";
+            return;
+        }
+        CableRecord record;
+        record.applianceIndex = world->placedIndices[cable.appliance.place];
+        record.socketIndex = world->placedIndices[cable.socket.place];
+        const Object& appliance = world->objects[record.applianceIndex];
+        const Object& socket = world->objects[record.socketIndex];
+        const Vec3 start = appliance.position + fromJolt(toJolt(appliance.rotation) * toJolt(cable.appliance.at));
+        record.seatPoint = socket.position + fromJolt(toJolt(socket.rotation) * toJolt(cable.socket.at));
+
+        std::vector<Vec3> path{start};
+        path.insert(path.end(), cable.via.begin(), cable.via.end());
+        path.push_back(record.seatPoint);
+        float total = 0.0f;
+        for (std::size_t i = 1; i < path.size(); ++i)
+            total += length(path[i] - path[i - 1]);
+        const scene::Prop& plugProp = scene.props[cable.plug];
+        const float cordLength = total - 2.0f * plugProp.half.y;
+        const float linkLength = cordLength / static_cast<float>(cable.links);
+        if (!(cordLength > 0.0f) || !(linkLength > 2.0f * cable.linkHalfWidth))
+        {
+            world->fault = where + ": the path is too short for its plug and links";
+            return;
+        }
+        // The point `s` metres along the path.
+        auto pointAt = [&path](float s) {
+            for (std::size_t i = 1; i < path.size(); ++i)
+            {
+                const Vec3 step = path[i] - path[i - 1];
+                const float l = length(step);
+                if (s <= l || i + 1 == path.size())
+                    return l > 0.0f ? path[i - 1] + step * (std::min(s, l) / l) : path[i - 1];
+                s -= l;
+            }
+            return path.back();
+        };
+        auto along = [](Vec3 from, Vec3 to) {
+            const Vec3 d = to - from;
+            const float l = length(d);
+            return l > 0.0f ? d * (1.0f / l) : Vec3{0.0f, 1.0f, 0.0f};
+        };
+
+        const std::uint32_t count = cable.links + 1;
+        JPH::Ref<JPH::GroupFilterTable> filter = new JPH::GroupFilterTable(count);
+        for (std::uint32_t i = 0; i < count; ++i)
+            for (std::uint32_t j = i + 1; j < count; ++j)
+                filter->DisableCollision(i, j);
+        const scene::Material& linkMaterial = scene.materials[cable.linkMaterial];
+        JPH::BodyID previous = bodyAt(record.applianceIndex);
+        record.firstLinkIndex = world->objects.size();
+        record.links = cable.links;
+        for (std::uint32_t i = 0; i < cable.links; ++i)
+        {
+            const Vec3 a = pointAt(linkLength * static_cast<float>(i));
+            const Vec3 b = pointAt(linkLength * static_cast<float>(i + 1));
+            const Quat rotation = fromJolt(JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), toJolt(along(a, b))));
+            const Vec3 half{cable.linkHalfWidth, std::max(length(b - a) * 0.5f, cable.linkHalfWidth), cable.linkHalfWidth};
+            BodyParams params = paramsFor(linkMaterial, 0.0f, false);
+            params.mass = cable.linkMass;
+            params.damping = cable.damping;
+            params.group = JPH::CollisionGroup(filter, 0, i);
+            world->objects.add(self, SIM_OBJECT_CHAIN_LINK, SIM_SHAPE_BOX, half, false, (a + b) * 0.5f, rotation, 0);
+            const std::size_t index = world->objects.size() - 1;
+            const JPH::BodyID body = createBody(world->objects[index], index, JPH::EMotionType::Dynamic, &params);
+            if (body.IsInvalid())
+                return;
+            addPointJoint(previous, body, a);
+            previous = body;
+        }
+
+        // The plug lies on the last stretch with its tip at the seat.
+        const Vec3 back = pointAt(cordLength);
+        const Vec3 dir = along(back, record.seatPoint);
+        record.seatedRotation = fromJolt(JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), toJolt(dir)));
+        record.seatedPosition = record.seatPoint - dir * plugProp.half.y;
+        record.tipLocal = {0.0f, plugProp.half.y, 0.0f};
+        BodyParams params = paramsFor(scene.materials[plugProp.material], plugProp.convexRadius, plugProp.continuous);
+        params.damping = cable.damping;
+        params.group = JPH::CollisionGroup(filter, 0, cable.links);
+        params.carried = true;
+        world->objects.add(self, plugProp.kind, SIM_SHAPE_BOX, plugProp.half, false, record.seatedPosition,
+                           record.seatedRotation, cable.plug + 1);
+        record.plugIndex = world->objects.size() - 1;
+        record.plug = createBody(world->objects[record.plugIndex], record.plugIndex, JPH::EMotionType::Dynamic, &params);
+        if (record.plug.IsInvalid())
+            return;
+        addPointJoint(previous, record.plug, back);
+
+        // A tether as long as the cord, from the appliance to the plug. The links are a few grams
+        // against an appliance of a kilogram or more, and an iterative solver lets a chain with
+        // that mass ratio stretch, so the links alone would let a falling appliance reach the floor
+        // with the plug still in. The tether carries the pull to the plug, and through it to the
+        // seat; the links follow it and give the cord its shape and its collisions.
+        JPH::DistanceConstraintSettings tether;
+        tether.mSpace = JPH::EConstraintSpace::WorldSpace;
+        tether.mPoint1 = JPH::RVec3(toJolt(start));
+        tether.mPoint2 = JPH::RVec3(toJolt(back));
+        tether.mMinDistance = 0.0f;
+        tether.mMaxDistance = cordLength;
+        tether.mNumVelocityStepsOverride = kJointVelocitySteps;
+        tether.mNumPositionStepsOverride = kJointPositionSteps;
+        system.AddConstraint(tether.Create(bodyForJoint(bodyAt(record.applianceIndex)), bodyForJoint(record.plug)));
+
+        JPH::FixedConstraintSettings s;
+        s.mSpace = JPH::EConstraintSpace::WorldSpace;
+        s.mPoint1 = s.mPoint2 = JPH::RVec3(toJolt(record.seatPoint));
+        s.mNumVelocityStepsOverride = kJointVelocitySteps;
+        s.mNumPositionStepsOverride = kJointPositionSteps;
+        record.seat = static_cast<JPH::FixedConstraint*>(
+            s.Create(bodyForJoint(bodyAt(record.socketIndex)), bodyForJoint(record.plug)));
+        system.AddConstraint(record.seat);
+        record.breakImpulse = cable.breakForceN * SIM_STEP_SECONDS;
+        record.reachM = cable.reachM;
+        record.seatM = cable.seatM;
+        record.seatSpeed = cable.seatSpeed;
+        cables.push_back(record);
+        world->plugSeated.push_back(kPlugSeated);
+    }
+
+    int cableOfPlug(SimObjectId plug) const
+    {
+        for (std::size_t i = 0; i < cables.size(); ++i)
+            if (world->objects[cables[i].plugIndex].id == plug)
+                return static_cast<int>(i);
+        return -1;
+    }
+
+    void pullPlug(std::size_t i)
+    {
+        CableRecord& c = cables[i];
+        c.seat->SetEnabled(false);
+        JPH::BodyInterface& bi = system.GetBodyInterface();
+        if (world->plugSeated[i] == kPlugSeating)
+        {
+            // Let go on the way in: it falls from where the hand had it, at rest.
+            bi.SetMotionType(c.plug, JPH::EMotionType::Dynamic, JPH::EActivation::Activate);
+            bi.SetLinearAndAngularVelocity(c.plug, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+        }
+        world->plugSeated[i] = kPlugOut;
+        bi.ActivateBody(c.plug);
+    }
+
+    // Plugs pulled and seated by characters, in the order queued. Pulling is at once; seating starts
+    // carrying the plug to the socket (carryPlugs), so the cord follows it.
+    void applyPlugs(const InputQueue& inputs)
+    {
+        for (const Input& in : inputs.pending())
+        {
+            if (in.kind != InputKind::PlugSeat)
+                continue;
+            const Object* actor = world->objects.find(in.actor);
+            const int i = cableOfPlug(static_cast<SimObjectId>(in.values[0]));
+            if (!actor || actor->kind != SIM_OBJECT_CHARACTER || i < 0 || in.flags > 1)
+                continue;
+            CableRecord& c = cables[static_cast<std::size_t>(i)];
+            const Object& plug = world->objects[c.plugIndex];
+            const std::size_t at = static_cast<std::size_t>(i);
+            if (length(plug.position - actor->position) > c.reachM)
+                continue;
+            if (in.flags == 0)
+            {
+                // Out, or stop carrying it in.
+                if (world->plugSeated[at] != kPlugOut)
+                    pullPlug(at);
+                continue;
+            }
+            if (world->plugSeated[at] != kPlugOut)
+                continue;
+            const Vec3 tip = plug.position + fromJolt(toJolt(plug.rotation) * toJolt(c.tipLocal));
+            if (length(tip - c.seatPoint) > c.seatM)
+                continue;
+            // Held, the plug is moved and not pushed: kinematic until it is in.
+            world->plugSeated[at] = kPlugSeating;
+            system.GetBodyInterface().SetMotionType(c.plug, JPH::EMotionType::Kinematic, JPH::EActivation::Activate);
+        }
+    }
+
+    // Each plug being seated is a kinematic body moved toward its seated pose at seat_speed,
+    // turning to match on the way, so the links (and, through the tether, the appliance) follow it
+    // as they would a hand. Within one step's travel it is set on the pose the seat was made with,
+    // made dynamic again and the seat enabled, so the joint starts with no error.
+    void carryPlugs()
+    {
+        JPH::BodyInterface& bi = system.GetBodyInterface();
+        for (std::size_t i = 0; i < cables.size(); ++i)
+        {
+            if (world->plugSeated[i] != kPlugSeating)
+                continue;
+            CableRecord& c = cables[i];
+            JPH::RVec3 position;
+            JPH::Quat rotation;
+            bi.GetPositionAndRotation(c.plug, position, rotation);
+            const JPH::Vec3 delta = toJolt(c.seatedPosition) - JPH::Vec3(position);
+            const float distance = delta.Length();
+            const float travel = c.seatSpeed * SIM_STEP_SECONDS;
+            if (distance <= travel)
+            {
+                bi.SetMotionType(c.plug, JPH::EMotionType::Dynamic, JPH::EActivation::Activate);
+                bi.SetPositionAndRotation(c.plug, JPH::RVec3(toJolt(c.seatedPosition)), toJolt(c.seatedRotation),
+                                          JPH::EActivation::Activate);
+                bi.SetLinearAndAngularVelocity(c.plug, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+                c.seat->SetEnabled(true);
+                world->plugSeated[i] = kPlugSeated;
+                continue;
+            }
+            // One step's travel along the line, and the same share of the turn still to make.
+            const float share = travel / distance;
+            const JPH::Quat target = rotation.SLERP(toJolt(c.seatedRotation), share).Normalized();
+            bi.MoveKinematic(c.plug, position + JPH::RVec3(delta * share), target, SIM_STEP_SECONDS);
+        }
+    }
+
+    // A seat whose pull over the last step passed the cable's limit lets the plug go.
+    void breakSeats()
+    {
+        for (std::size_t i = 0; i < cables.size(); ++i)
+        {
+            const CableRecord& c = cables[i];
+            if (world->plugSeated[i] != kPlugSeated)
+                continue;
+            const JPH::Vec3 pull = c.seat->GetTotalLambdaPosition();
+            if (pull.LengthSq() > c.breakImpulse * c.breakImpulse)
+                pullPlug(i);
+        }
     }
 
     JPH::BodyID bodyOf(SimObjectId object) const
@@ -770,6 +1056,12 @@ struct RigidBodiesSystem::Impl
                 return false;
         }
         buildJoints(scene);
+        for (std::size_t i = 0; i < scene.cables.size(); ++i)
+        {
+            buildCable(scene.cables[i], scene, i);
+            if (!world->fault.empty())
+                return false;
+        }
         system.OptimizeBroadPhase();
         return world->fault.empty();
     }
@@ -842,6 +1134,8 @@ void RigidBodiesSystem::step(WorldState& world)
     m->applyDriveSwitches(world.inputs);
     m->followForeignObjects(SIM_STEP_SECONDS);
     m->applyPushes(world.pushes);
+    m->applyPlugs(world.inputs);
+    m->carryPlugs();
     if (!world.fault.empty())
         return;
     m->driveMotors();
@@ -853,12 +1147,40 @@ void RigidBodiesSystem::step(WorldState& world)
         return;
     }
     m->measureDrives();
+    m->breakSeats();
     m->publishPoses();
 }
 
 bool RigidBodiesSystem::ready() const
 {
     return m->ready;
+}
+
+int32_t RigidBodiesSystem::cableCount() const
+{
+    return static_cast<int32_t>(m->cables.size());
+}
+
+bool RigidBodiesSystem::cable(int32_t index, SimCable& out) const
+{
+    if (index < 0 || static_cast<std::size_t>(index) >= m->cables.size())
+        return false;
+    const CableRecord& c = m->cables[static_cast<std::size_t>(index)];
+    const ObjectTable& objects = m->world->objects;
+    out.appliance = objects[c.applianceIndex].id;
+    out.socket = objects[c.socketIndex].id;
+    out.plug = objects[c.plugIndex].id;
+    out.first_link = objects[c.firstLinkIndex].id;
+    out.links = static_cast<int32_t>(c.links);
+    out.seated = m->world->plugSeated[static_cast<std::size_t>(index)];
+    out.seating = out.seated == kPlugSeating ? 1 : 0;
+    out.seated = out.seated == kPlugSeated ? 1 : 0;
+    return true;
+}
+
+bool RigidBodiesSystem::isPlug(SimObjectId plug) const
+{
+    return m->cableOfPlug(plug) >= 0;
 }
 
 bool RigidBodiesSystem::restoreFrom(const System& source)
@@ -877,6 +1199,14 @@ bool RigidBodiesSystem::restoreFrom(const System& source)
             return false;
     }
     m->objectsSeen = original.objectsSeen;
+    // Jolt's state does not hold a body's motion type: a plug being carried is kinematic. Set
+    // before the restore, so the restored velocities and sleep state are the ones kept.
+    if (m->cables.size() != original.cables.size() || original.world->plugSeated.size() != m->cables.size())
+        return false;
+    for (std::size_t i = 0; i < m->cables.size(); ++i)
+        if (original.world->plugSeated[i] == kPlugSeating)
+            m->system.GetBodyInterface().SetMotionType(m->cables[i].plug, JPH::EMotionType::Kinematic,
+                                                       JPH::EActivation::DontActivate);
     JPH::StateRecorderImpl recorder;
     original.system.SaveState(recorder);
     recorder.Rewind();
@@ -893,6 +1223,11 @@ void RigidBodiesSystem::hashState(Hasher& hasher) const
     // Only a world with motors hashes them, so one without keeps the hash it had before motors.
     if (!m->world->drives.rows.empty())
         m->world->drives.hashState(hasher);
+    // Jolt's state already holds each seat's enabled flag; the world's copy is hashed too, so a
+    // clone that copied one and not the other cannot hash equal. A world without cables hashes
+    // what it did before cables existed.
+    for (std::uint8_t seated : m->world->plugSeated)
+        hasher.value(seated);
 }
 
 bool RigidBodiesSystem::raycast(const Vec3& origin, const Vec3& displacement, SimObjectId ignore, QueryHit& out) const
@@ -1022,5 +1357,34 @@ extern "C" int32_t sim_world_drive(const SimWorld* world, int32_t index, SimDriv
     out->target = d.target;
     out->angle = d.angle;
     out->speed = d.speed;
+    return 1;
+}
+
+int32_t sim_world_cable_count(const SimWorld* world)
+{
+    const auto* system = sim::findSystem<sim::RigidBodiesSystem>(world);
+    return system ? system->cableCount() : 0;
+}
+
+int32_t sim_world_cable(const SimWorld* world, int32_t index, SimCable* out)
+{
+    const auto* system = sim::findSystem<sim::RigidBodiesSystem>(world);
+    return system && out && system->cable(index, *out) ? 1 : 0;
+}
+
+int32_t sim_world_input_plug(SimWorld* world, SimObjectId actor, SimObjectId plug, int32_t seated)
+{
+    const auto* system = sim::findSystem<sim::RigidBodiesSystem>(world);
+    if (!system || !world->state.fault.empty() || (seated != 0 && seated != 1))
+        return 0;
+    const sim::Object* who = world->state.objects.find(actor);
+    if (!who || who->kind != SIM_OBJECT_CHARACTER || plug >= sim::kMaxEncodableId || !system->isPlug(plug))
+        return 0;
+    sim::Input in;
+    in.actor = actor;
+    in.kind = sim::InputKind::PlugSeat;
+    in.flags = static_cast<std::uint32_t>(seated);
+    in.values[0] = static_cast<float>(plug);
+    world->state.inputs.push(in);
     return 1;
 }

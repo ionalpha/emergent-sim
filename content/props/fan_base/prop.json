@@ -9,6 +9,9 @@
       "continuous": false,
       "collision": [{ "box": { "half": [0.07, 0.07, 0.07] } }],
       "convex_radius": 0.005
+    },
+    "power": {
+      "ports": [{ "id": "motor", "role": "load", "watts": 45, "priority": "normal" }]
     }
   }
 }

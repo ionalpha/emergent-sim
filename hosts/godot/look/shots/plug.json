@@ -1,0 +1,26 @@
+{
+  "name": "plug",
+  "fps": 30,
+  "warmup_steps": 60,
+  "end_step": 560,
+  "report_from": 60,
+  "spawn": [3.3, 0.05, 1.2],
+  "segments": [{ "step": 0, "steps_per_frame": 2 }],
+  "gif_windows": [{ "from": 60, "to": 560 }],
+  "stills": [
+    { "name": "running", "step": 100 },
+    { "name": "unplugged", "step": 160 },
+    { "name": "stopped", "step": 400 },
+    { "name": "plugged_back", "step": 520 }
+  ],
+  "camera": [
+    { "step": 0, "eye": [2.45, 1.42, 1.25], "look": [3.55, 1.02, 0.22], "fov": 42 },
+    { "step": 560, "eye": [2.45, 1.42, 1.25], "look": [3.55, 1.02, 0.22], "fov": 42 }
+  ],
+  "inputs": [
+    { "step": 120, "press": "R" },
+    { "step": 124, "release": "R" },
+    { "step": 410, "press": "R" },
+    { "step": 414, "release": "R" }
+  ]
+}

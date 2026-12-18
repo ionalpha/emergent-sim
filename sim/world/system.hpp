@@ -39,6 +39,14 @@ struct WorldState
     // Motors on hinges and what they measured after the last step. Written only by the rigid body
     // system; see drives.hpp. Hashed by that system and part of a clone.
     DriveTable drives;
+    // Whether each cable's plug is seated in its socket, indexed like Scene::cables (1 seated, 0
+    // out, 2 being carried to the socket and not yet connected). Written by the one system that simulates the cords; the power system reads it to know
+    // which ports are joined. Part of the state hash and of a clone.
+    std::vector<std::uint8_t> plugSeated;
+    // The share of what its loads ask that each placed prop receives, indexed like Scene::placements:
+    // 65536 is all of it, 0 nothing, -1 a prop with no load. Written by the power system each step
+    // from plugSeated and the scene; the air system reads it to drive a fan's motor. Part of a clone.
+    std::vector<std::int32_t> powerSupply;
     // Set by the one system that answers collision queries; null if no such system is built.
     const CollisionQueries* collision = nullptr;
     // Ids of the props the world was created from, indexed by Object::prop - 1. Hosts use them to

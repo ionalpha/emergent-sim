@@ -33,6 +33,7 @@ A prop is an id, a material and a set of **aspects**: named blocks, each describ
 |---|---|---|---|
 | [`body`](#body) | `rigid_bodies` | a solid box that collides, falls and can be pushed, or stays put | yes |
 | [`fan`](#fan) | `air` | a rotor that blows air in proportion to how fast it turns | no |
+| [`power`](#power) | `power` | ports that supply or draw electric power through cables | no |
 | [`heater`](#heater) | `heater` | heat at a fixed power, into the air or into what rests on it, optionally switched | no |
 | [`container`](#container) | `moisture` | liquid water held inside, with an opening it leaves by | no |
 | [`light`](#light) | host | a light the host draws at the prop | no |
@@ -96,6 +97,24 @@ Owned by `air`. A fan rotor: the air system blows a jet from the prop's centre a
 | `rated_rad_s` | rad/s | above 0 to 47 | yes |
 
 The jet's speed is `speed_m_s * |measured rotor speed| / rated_rad_s`. A fan on a static prop is refused. The shipped desk fan is three props, `fan_base`, `fan_head` and `fan_rotor`, joined in the room's `joints`.
+
+## power
+
+Owned by `power`. The prop's electric ports. A scene's `cables` connect a load port on one prop to a source port on another; while the cable's plug is seated, both ports are in one network. Each step, every network pools its sources' watts and serves its loads from the highest priority down, in port order within a priority, each load taking all it asks or all that is left. A load's prop gets the share of its asked watts that it was given. A joint motor that names the prop in `powered_by` (see `joints` in the scene format) runs only while that share is above zero, with its torque scaled by it.
+
+```json
+{ "power": { "ports": [{ "id": "motor", "role": "load", "watts": 45, "priority": "normal" }] } }
+```
+
+| Field | Unit | Valid range | Required |
+|---|---|---|---|
+| `ports` | | 1 to 8 entries | yes |
+| `ports[].id` | | a name, unique within the prop; a cable end names it as its `port` | yes |
+| `ports[].role` | | `source` (gives power: a socket) or `load` (draws it: a motor) | yes |
+| `ports[].watts` | W, whole number: what a source can give or a load asks | 1 to 1000000 | yes |
+| `ports[].priority` | | `low`, `normal`, `high` or `critical`; loads only | yes for a load, refused for a source |
+
+A cable whose appliance port is not a load, or whose socket port is not a source, is refused when the world is created. Voltage, current and breakers are not modelled yet: a source that is asked for more than its watts serves the higher priorities and starves the rest.
 
 ## heater
 

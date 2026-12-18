@@ -40,7 +40,8 @@ Every system must declare at least one contract keyword. A system with none is r
 ```
 heat          100  OWNS heat_field SNAPSHOTS heat_field READS heater_switch
 characters    150  READS heat_field EMITS pushes
-rigid_bodies  200  OWNS drives CONSUMES pushes
+rigid_bodies  200  OWNS drives plug_seated READS power_supply CONSUMES pushes
+power         210  OWNS power_supply SNAPSHOTS power_supply READS plug_seated
 heater        240  OWNS heater_switch SNAPSHOTS heater_switch EMITS contact_heat AFTER rigid_bodies
 air           260  OWNS air_field READS drives AFTER rigid_bodies
 moisture      250  OWNS moisture READS heat_field CONSUMES contact_heat AFTER rigid_bodies heat

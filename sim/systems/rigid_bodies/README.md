@@ -36,8 +36,29 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   speed (rad/s) are written to the row for other systems (air) and hosts to read. Bodies a motor
   turns never sleep. This is the one place a placed thing is driven to move: a door closer, a
   valve or a ceiling fan is a joint and a motor here, and the systems that care read the row.
-- **Inputs:** `Shake`, and `DriveSwitch` (`sim_world_input_drive`): turn the motor on the named
-  body on or off.
+- **Inputs:** `Shake`; `DriveSwitch` (`sim_world_input_drive`): turn the motor on the named
+  body on or off; `PlugSeat` (`sim_world_input_plug`): pull a plug or seat it.
+- **Cables:** a scene's `cables` are power cords. Each runs from a point on an appliance through its
+  `via` points to a seat point on a static socket. Links are laid evenly along that path and joined by
+  ball joints, the first to the appliance; the plug (a placed prop) lies on the last stretch with its
+  tip at the seat. A `FixedConstraint` holds the plug in the socket. The links weigh grams against an
+  appliance of a kilogram or more, and the solver lets a chain with that mass ratio stretch, so a
+  `DistanceConstraint` as long as the cord tethers the appliance to the plug and carries the pull.
+  After each Jolt update, a seat whose impulse over the step exceeds `break_force_n` times the step
+  length lets go: the constraint is disabled, not removed, so `SaveState` (which writes each
+  constraint's enabled flag) keeps the hash, the snapshot and a clone in agreement. A `PlugSeat`
+  input from a character within `reach_m` of the plug pulls it, or seats it if its tip is within
+  `seat_m` of the seat point. Seating carries the plug: it turns kinematic and each step before
+  the physics update moves toward the pose it was built with at `seat_speed_m_s`, turning to match,
+  so the links and, through the tether, the appliance follow it as they would a hand. Within one
+  step's travel it is set on that pose, made dynamic again and the seat enabled. Pulling it on the
+  way lets it drop. Whether each plug is in is `WorldState::plugSeated` (resource `plug_seated`: 0
+  out, 1 seated, 2 being carried in), which the power system reads. Jolt's state does not hold a
+  body's motion type, so a clone makes each carried plug kinematic again from `plugSeated`.
+- **Power:** a motor with `powered_by` runs only while `WorldState::powerSupply` (resource
+  `power_supply`, written by the power system after this one) gave that placement a share above
+  zero on the previous step; its torque limit is scaled by the share. Unplugged, the rotor coasts
+  and the geared sweep stops with it.
 - **Writes to the world:** the room shell and the placed props in the object table (in scene
   order, after the shell), and their poses after every step. Sets `WorldState::collision`: this
   system answers the world's raycast and capsule-sweep queries.
@@ -54,9 +75,13 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   may switch any motor. Drive rows are hashed and copied on clone. Body state
   is simulated and never sent; the snapshot is the same Jolt `SaveState` bytes the hash covers,
   restored with `RestoreState`. Bodies are created in the same order on every machine, so object
-  ids and Jolt body ids agree.
+  ids and Jolt body ids agree. A `PlugSeat` names its actor too: a seat sends one only for the
+  character it controls, and the reach and seat distances are checked at step time on every
+  machine, so an input that arrives after the plug moved out of reach changes nothing.
+  `plug_seated` is hashed with the bodies and copied on clone.
 - **Shake budget.** All actors share a maximum combined strength of 20 per step.
   An input above the remaining budget is refused without changing the queue.
   Compare `sim_world_system_hash(world, "rigid_bodies")` after stepping to isolate
   physics differences. The whole-world hash also covers unconsumed inputs.
-- **C API:** `sim/rigid_bodies.h` (shake, drive switch, drive read). Poses are read through the object functions in `sim/sim.h`.
+- **C API:** `sim/rigid_bodies.h` (shake; drive switch and read; cables: `sim_world_cable_count`,
+  `sim_world_cable`, `sim_world_input_plug`). Poses are read through the object functions in `sim/sim.h`.

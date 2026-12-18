@@ -1,0 +1,14 @@
+{
+  "id": "plug",
+  "name": "Plug",
+  "tags": ["electrical"],
+  "material": "pvc",
+  "aspects": {
+    "body": {
+      "static": false,
+      "continuous": true,
+      "collision": [{ "box": { "half": [0.014, 0.022, 0.011] } }],
+      "convex_radius": 0.003
+    }
+  }
+}

@@ -41,6 +41,34 @@ int32_t sim_world_drive(const SimWorld* world, int32_t index, SimDrive* out);
  * applies it: out of reach changes nothing. */
 int32_t sim_world_input_drive(SimWorld* world, SimObjectId actor, SimObjectId body, int32_t on);
 
+/* One power cord of the scene (its "cables" entry): a chain of links from an appliance to a plug
+ * that seats in a socket. */
+typedef struct SimCable
+{
+    SimObjectId appliance; /* the placed prop the cord is fixed to */
+    SimObjectId socket;    /* the placed prop the plug seats in */
+    SimObjectId plug;      /* the plug body */
+    SimObjectId first_link; /* the link joined to the appliance; the rest follow with consecutive ids */
+    int32_t links;          /* number of links */
+    int32_t seated;         /* 1 while the plug is in the socket, 0 once it is out */
+    int32_t seating;        /* 1 while a character carries the plug to the socket (seated is 0 until it arrives) */
+} SimCable;
+
+/* Number of cables in the world; 0 for a null world. */
+int32_t sim_world_cable_count(const SimWorld* world);
+/* Fills `out` for the cable at zero-based `index` in scene order. Returns 1, or 0 for a null
+ * argument or an index out of range. */
+int32_t sim_world_cable(const SimWorld* world, int32_t index, SimCable* out);
+
+/* Queues a character pulling a plug out (`seated` 0) or pushing it back into its socket (`seated`
+ * 1), applied by the next step. Returns 1 if queued; 0, queueing nothing, if the actor is not a
+ * character, `plug` is not a cable's plug, or `seated` is not 0 or 1. At step time it changes
+ * nothing if the character's centre is farther from the plug than the cable's reach_m, if the plug
+ * is already as asked, or (to seat) if the plug's tip is farther from the socket than seat_m.
+ * Seating carries the plug to the socket at seat_speed_m_s over several steps (`seating` 1 in
+ * SimCable meanwhile); pulling while it is carried stops it. */
+int32_t sim_world_input_plug(SimWorld* world, SimObjectId actor, SimObjectId plug, int32_t seated);
+
 #ifdef __cplusplus
 }
 #endif
