@@ -18,7 +18,8 @@ light_energy = 6.0
 light_volumetric_fog_energy = 4.8
 light_angular_distance = 0.5
 shadow_enabled = true
-directional_shadow_max_distance = 20.0
+directional_shadow_max_distance = 8.0
+light_indirect_energy = 1.4
 
 [node name="Room" type="SimRoom" parent="."]
 status_label = NodePath("../HUD/Status")

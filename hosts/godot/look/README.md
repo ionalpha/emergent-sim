@@ -1,5 +1,21 @@
 # Room look
 
+## Interior daylight
+
+The HDR sky remains visible outside. Indoors, indirect sun comes from SDFGI.
+The 5 cm cells give the 10 cm shell two cells of thickness in the nearest cascade.
+Sky sampling inside SDFGI is off to limit leakage through the shell. The 8 m sun
+shadow distance covers the room diagonal. Revisit both distances for a larger scene.
+The sun's indirect energy affects bounce without increasing direct light on the blinds.
+Volumetric fog still catches the shafts and the candle keeps its local light.
+
+Screen-space indirect lighting made the plaster change brightness as the camera
+turned. Keep SSAO local to contacts (18 cm radius). Run `ctest --preset windows -R godot.lighting`
+to measure the same wall patches while turning at three heights. The test compares
+display luminance on a 0 to 1 scale, after 150 frames at each angle. Check the
+corner, ceiling, floor, kitchen and window images from `tools/capture.gd` when
+changing the lighting or plaster. The test assumes the current 4 by 3 metre room.
+
 ## Planar reflections
 
 Forward+ uses layer 20 for the window and tiled panel. Leave it visible to the player.
@@ -44,7 +60,7 @@ other wall).
 
 | File | Holds |
 |---|---|
-| `room_environment.tres` | sky (HDRI choice), SDFGI, SSAO, SSIL, tonemapper and exposure, volumetric fog |
+| `room_environment.tres` | sky (HDRI choice), SDFGI, SSAO, tonemapper and exposure, volumetric fog |
 | `../main.tscn` | the sun (colour, energy, position). For simulated props, a prop's `light` block in its `prop.json` makes one, with a bulb, at the prop. |
 | `object_looks.json` | per prop id: texture tile scale, tint, roughness; where to find `prop.json` files |
 | `room_shell.json` | floor, wall, ceiling, trim and ground materials; window and door size and position |
