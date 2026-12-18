@@ -42,59 +42,64 @@ struct Material
     std::string licence;                      // SPDX id of the licence the numbers are shared under
 };
 
-// A prop that holds liquid water: a glass, a jug, a kettle. Water in the room is always held by
-// something like this, never a room-wide pool. The moisture system reads these when it exists;
-// until then they are carried and hashed so two peers with different data are told apart.
-struct Container
+// A name an aspect is known by, resolved once at load: the 32-bit FNV-1a hash of the name. Stored
+// prop data and the state hash use the id, never the string.
+using AspectId = std::uint32_t;
+
+constexpr AspectId aspectId(std::string_view name)
 {
-    float capacityG = 0.0f; // grams of liquid water the container holds when full
-    float contentsG = 0.0f; // grams of liquid water in it when the scene starts, <= capacityG
-    Vec3 openingAt;         // m, centre of the opening in the prop's own frame (origin at the box centre)
-    Vec3 openingDir;        // unit vector pointing out of the opening, in the prop's own frame
-    std::int32_t evaporationMgPerStep = 0; // mg of surface evaporation the open water can lose per step; 0: none
+    AspectId h = 2166136261u;
+    for (char c : name)
+        h = (h ^ static_cast<std::uint8_t>(c)) * 16777619u;
+    return h;
+}
+
+// One aspect block of a prop, as the system that owns it read it: `size` bytes of that system's
+// own plain data at `offset` in Prop::bytes. Only the owner knows how to read the bytes.
+struct AspectBlock
+{
+    AspectId id = 0;
+    std::uint32_t offset = 0;
+    std::uint32_t size = 0;
 };
 
-// A prop that gives off heat (the `heater` block of prop.json): a radiator, a hob, a stove. One
-// block covers every heat source; what differs is where the watts go.
-struct Heater
-{
-    enum class Warms : std::uint8_t
-    {
-        Air,     // into the grid cell holding the prop's centre
-        Resting, // into each loose box resting on the prop's top face
-    };
-    Warms warms = Warms::Air;
-    float powerW = 0.0f;               // W while on, > 0. For Resting, W handed to each object resting on it
-    std::optional<float> maxC;         // degrees Celsius: heat stops going in at this temperature
-    bool switched = false;             // true: a character switches it; it starts off. false: always on
-    float reachM = 0.0f;               // m, switched only: farthest a character's centre may be from the heater's centre
-    float contactM = 0.0f;             // m, Resting only: how far above or below the top face a bottom face may be and still rest on it
-};
-
-// How a prop is lit (the `light` block of prop.json). The simulation never reads it: it is carried
-// for the host, which draws one light at the prop's position. Not part of the state hash.
-struct Light
-{
-    float colour[3] = {1.0f, 1.0f, 1.0f}; // linear red, green, blue, each 0..1
-    float energy = 0.0f;                  // host light units, 0..100
-    float range = 0.0f;                   // m, how far the light reaches, > 0
-    Vec3 offset;                          // m, from the prop's centre, in the world's axes
-    bool followsTemperature = false;      // true: the host scales the light by how hot the prop is
-};
-
-// One object kind (prop.json): its collision box, material and how it moves.
+// One object kind (prop.json): its collision box, material and the aspects it carries. The
+// `body` fields are held flat because the loader, the rigid body system and the bundle all use
+// them; every other aspect is a block of its owner's bytes.
 struct Prop
 {
     std::string id;
+    // Set by a bundle only: SIM_OBJECT_ROOM for a wall or floor, otherwise SIM_OBJECT_PROP.
     SimObjectKind kind = SIM_OBJECT_PROP;
     std::uint32_t material = 0; // index into Scene::materials
-    bool isStatic = false;
-    bool continuous = false;    // dynamic only: sweep the motion so thin objects cannot tunnel
-    Vec3 half;                  // collision box half extents, m
-    float convexRadius = 0.0f;  // m, rounding of the box edges the collision engine uses, <= smallest half extent
-    std::optional<Container> container; // present when the prop holds liquid water
-    std::optional<Heater> heater;       // present when the prop gives off heat
-    std::optional<Light> light;         // present when the prop is lit; read by the host only
+    bool isStatic = false;      // body.static
+    bool continuous = false;    // body.continuous: dynamic only, sweep the motion so thin objects cannot tunnel
+    Vec3 half;                  // body.collision: box half extents, m
+    float convexRadius = 0.0f;  // body.convex_radius: m, rounding of the box edges, <= smallest half extent
+    std::vector<AspectBlock> blocks;
+    std::vector<std::uint8_t> bytes;
+
+    bool has(AspectId wanted) const
+    {
+        for (const AspectBlock& b : blocks)
+            if (b.id == wanted)
+                return true;
+        return false;
+    }
+    // The bytes of the block named `wanted`, or null if the prop carries none. `size` is set when found.
+    const std::uint8_t* aspect(AspectId wanted, std::size_t* size = nullptr) const
+    {
+        for (const AspectBlock& b : blocks)
+        {
+            if (b.id == wanted)
+            {
+                if (size)
+                    *size = b.size;
+                return bytes.data() + b.offset;
+            }
+        }
+        return nullptr;
+    }
 };
 
 struct Placement
@@ -157,16 +162,32 @@ struct Scene
     std::vector<Placement> placements; // in the order the objects are created, after the shell
     std::vector<Chain> chains;         // hanging lamps, created after the placements
 
-    // The one heater that warms the air: the cell holding the centre of the placed prop. Derived
-    // from its `heater` block: sourceAmount is its watts as degrees per step in a cell this size.
+    // The one heater that warms the air: the cell holding the centre of the placed prop. Derived by
+    // the heater aspect's placement hook: sourceAmount is its watts as degrees per step in a cell this size.
     std::int32_t sourceX = -1;
     std::int32_t sourceY = -1;
     std::int32_t sourceZ = -1;
     std::int32_t sourceAmount = 0; // 16.16 degrees Celsius per step while on
-    // Indices into `placements` of every placement whose prop has a heater, in placement order. A
-    // heater is named by its position here (WorldState::heaterOn is indexed the same way).
-    std::vector<std::uint32_t> heaters;
-    std::int32_t airHeater = -1; // index into `heaters` of the one that warms the air, or -1
+    std::int32_t airHeater = -1;   // slot (see placementsWith) of the heater that warms the air, or -1
+    bool airHeaterSwitched = false;
+    std::optional<float> airHeaterMaxC; // degrees Celsius
+
+    // For each aspect some placed prop carries, the placements whose prop has it, in placement
+    // order. A system walks its own aspect's list and never the whole placement list; a placement's
+    // position in the list is its slot in that system's dense arrays.
+    struct AspectUsers
+    {
+        AspectId id = 0;
+        std::vector<std::uint32_t> placements;
+    };
+    std::vector<AspectUsers> users;
+    const std::vector<std::uint32_t>* placementsWith(AspectId wanted) const
+    {
+        for (const AspectUsers& u : users)
+            if (u.id == wanted)
+                return &u.placements;
+        return nullptr;
+    }
 
     // Number of objects a world gets from this scene: the shell (6), the placements, and for each
     // chain its links and its lamp.
@@ -191,7 +212,13 @@ struct File
 
 // Builds the scene `sceneId` from `files`. Every file is parsed and checked, used or not. Returns
 // false and says which file and field was wrong in `error`.
+// The aspects come from the default registry (every system's declared aspects).
 bool load(const std::vector<File>& files, std::string_view sceneId, Scene& out, std::string& error);
+
+class AspectRegistry;
+// The same with a registry the caller built, so a test can add an aspect of its own.
+bool load(const std::vector<File>& files, std::string_view sceneId, Scene& out, std::string& error,
+          const AspectRegistry& aspects);
 } // namespace sim::scene
 
 // The opaque handle behind the C API.

@@ -237,6 +237,7 @@ TEST_CASE("the water room bundle builds a world with the room, the radiator and 
     REQUIRE(scene.ptr != nullptr);
     REQUIRE(sim_world_ok(scene.ptr) == 1);
     bool room = false, radiator = false, towel = false;
+    int props = 0;
     for (int32_t i = 0; i < sim_world_object_count(scene.ptr); ++i)
     {
         SimObjectInfo info{};
@@ -244,10 +245,13 @@ TEST_CASE("the water room bundle builds a world with the room, the radiator and 
         float p[3], r[4];
         REQUIRE(sim_world_object_pose(scene.ptr, i, p, r) == 1);
         room = room || info.kind == SIM_OBJECT_ROOM;
-        radiator = radiator || info.kind == SIM_OBJECT_RADIATOR;
-        towel = towel || info.kind == SIM_OBJECT_TOWEL;
+        props += info.kind == SIM_OBJECT_PROP ? 1 : 0;
+        const std::string prop = sim_world_object_prop(scene.ptr, i) ? sim_world_object_prop(scene.ptr, i) : "";
+        radiator = radiator || prop == "radiator";
+        towel = towel || prop == "towel";
     }
     CHECK(room);
+    CHECK(props > 0);
     CHECK(radiator);
     CHECK(towel);
     CHECK(sim_world_measure(scene.ptr, "glass_mg") > 0); // the pane holds the water the wipe takes

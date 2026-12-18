@@ -285,6 +285,16 @@ class GuardTests(unittest.TestCase):
         snap.update(self.system("beta", 400, "OWNS rb SNAPSHOTS rb READS ra"))
         self.assertEqual(self.contract_tree(extra=snap), [])
 
+    def test_contracts_aspect_has_one_owner(self):
+        self.assertEqual(self.contract_tree(heat="OWNS heat_field ASPECTS body"), [])
+        files = self.system("moisture", 250, "AFTER heat ASPECTS body")
+        problems = self.contract_tree(heat="OWNS heat_field ASPECTS body", extra=files)
+        self.assertRule(problems, "contracts", "moisture/system.cmake")
+        self.assertRule(problems, "contracts", "heat/system.cmake")
+
+    def test_contracts_aspect_names(self):
+        self.assertRule(self.contract_tree(heat="OWNS heat_field ASPECTS Bad-Name"), "contracts", "heat/system.cmake")
+
     def test_contracts_syntax(self):
         for bad in ("OWNS Heat-Field", "OWNS heat_field BOGUS x", "OWNS heat_field OWNS heat_field", "OWNS"):
             self.assertRule(self.contract_tree(heat=bad), "contracts", "heat/system.cmake")

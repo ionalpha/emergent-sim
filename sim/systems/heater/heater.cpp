@@ -1,5 +1,7 @@
 #include "heater.hpp"
 
+#include "heater_aspect.hpp"
+#include "scene/aspects.hpp"
 #include "sim/heater.h"
 #include "world/world.hpp"
 
@@ -33,10 +35,11 @@ void HeaterSystem::hashState(Hasher& h) const
 
 int HeaterSystem::findHeater(const WorldState& world, SimObjectId id) const
 {
-    for (std::size_t i = 0; i < m_units.size(); ++i)
-        if (m_units[i].placement < world.placedIds.size() && world.placedIds[m_units[i].placement] == id)
-            return static_cast<int>(i);
-    return -1;
+    const std::int32_t index = world.objects.indexOf(id);
+    if (index < 0)
+        return -1;
+    const std::uint32_t slot = m_slots.slotOf(static_cast<std::size_t>(index));
+    return slot == AspectSlots::kNone ? -1 : static_cast<int>(slot);
 }
 
 int HeaterSystem::state(const WorldState& world, SimObjectId id) const
@@ -78,11 +81,9 @@ void HeaterSystem::step(WorldState& world)
     for (std::size_t u = 0; u < m_units.size(); ++u)
     {
         const HeaterUnit& unit = m_units[u];
-        if (!unit.resting || !world.heaterOn[u] || unit.placement >= world.placedIds.size())
+        if (!unit.resting || !world.heaterOn[u] || unit.objectIndex >= world.objects.size())
             continue;
-        const Object* heater = world.objects.find(world.placedIds[unit.placement]);
-        if (!heater)
-            continue;
+        const Object* heater = &world.objects[unit.objectIndex];
         const float top = heater->position.y + unit.half.y;
         // Millijoules per step: W * 1000 mJ/J / 60 steps/s, rounded to whole millijoules.
         const auto energy = static_cast<std::int64_t>(std::llround(static_cast<double>(unit.powerW) * 1000.0 *
@@ -112,31 +113,47 @@ void HeaterSystem::step(WorldState& world)
 std::unique_ptr<System> createSystem_heater(SystemContext& context)
 {
     std::vector<HeaterUnit> units;
+    std::vector<std::size_t> objectIndices;
     if (context.scene)
     {
-        for (std::uint32_t placement : context.scene->heaters)
+        const std::vector<std::uint32_t>* placements = context.scene->placementsWith(scene::aspectId("heater"));
+        if (placements)
         {
-            const scene::Prop& prop = context.scene->props[context.scene->placements[placement].prop];
-            const scene::Heater& heater = *prop.heater;
-            HeaterUnit u;
-            u.placement = placement;
-            u.half = prop.half;
-            u.resting = heater.warms == scene::Heater::Warms::Resting;
-            u.switched = heater.switched;
-            u.powerW = heater.powerW;
-            u.limited = heater.maxC.has_value();
-            u.maxC = heater.maxC.value_or(0.0f);
-            u.reachM = heater.reachM;
-            u.contactM = heater.contactM;
-            units.push_back(u);
+            units.reserve(placements->size());
+            for (std::uint32_t placement : *placements)
+            {
+                const scene::Prop& prop = context.scene->props[context.scene->placements[placement].prop];
+                std::size_t size = 0;
+                const std::uint8_t* data = prop.aspect(scene::aspectId("heater"), &size);
+                HeaterAspect heater;
+                if (!scene::aspectCopy(data, size, heater) || placement >= context.world.placedIndices.size())
+                {
+                    context.world.fault = "heater: a placed prop's heater block is missing or the object was not created";
+                    continue;
+                }
+                HeaterUnit u;
+                u.objectIndex = context.world.placedIndices[placement];
+                u.half = prop.half;
+                u.resting = heater.warms == kHeaterWarmsResting;
+                u.switched = heater.switched != 0;
+                u.powerW = heater.powerW;
+                u.limited = heater.hasMaxC != 0;
+                u.maxC = heater.hasMaxC != 0 ? heater.maxC : 0.0f;
+                u.reachM = heater.reachM;
+                u.contactM = heater.contactM;
+                units.push_back(u);
+                objectIndices.push_back(u.objectIndex);
+            }
         }
     }
+    AspectSlots slots;
+    slots.build(objectIndices, context.world.objects.size());
     // A heater with a switch starts off; one without is always on.
     context.world.heaterOn.assign(units.size(), 1);
     for (std::size_t i = 0; i < units.size(); ++i)
         if (units[i].switched)
             context.world.heaterOn[i] = 0;
-    return std::make_unique<HeaterSystem>(std::move(units), &context.world);
+    return std::make_unique<HeaterSystem>(std::move(units), std::move(slots), &context.world);
 }
 } // namespace sim
 

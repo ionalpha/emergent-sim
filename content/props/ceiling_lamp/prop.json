@@ -2,11 +2,14 @@
   "id": "ceiling_lamp",
   "name": "Ceiling lamp",
   "tags": ["light"],
-  "kind": "lamp",
   "material": "lamp_shade",
-  "static": false,
-  "continuous": false,
-  "collision": [{ "box": { "half": [0.12, 0.08, 0.12] } }],
-  "convex_radius": 0.01,
-  "light": { "colour": [1.0, 0.92, 0.82], "energy": 2.5, "range": 8.0, "offset": [0.0, -0.1, 0.0] }
+  "aspects": {
+    "body": {
+      "static": false,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.12, 0.08, 0.12] } }],
+      "convex_radius": 0.01
+    },
+    "light": { "colour": [1.0, 0.92, 0.82], "energy": 2.5, "range": 8.0, "offset": [0.0, -0.1, 0.0] }
+  }
 }

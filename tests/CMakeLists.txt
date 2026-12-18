@@ -7,6 +7,14 @@ target_compile_definitions(sim_world_tests PRIVATE SIM_TEST_CONTENT_DIR="${CMAKE
 target_link_libraries(sim_world_tests PRIVATE sim sim_test_main)
 doctest_discover_tests(sim_world_tests TEST_PREFIX "world." ADD_LABELS 1)
 
+# The aspect registry and loader seen from C++, so a test can register an aspect of its own. The
+# only tests that include sim/ headers; everything else goes through the C API.
+add_executable(sim_aspect_tests world/aspect_tests.cpp)
+sim_target_defaults(sim_aspect_tests)
+target_include_directories(sim_aspect_tests PRIVATE "${PROJECT_SOURCE_DIR}/sim")
+target_link_libraries(sim_aspect_tests PRIVATE sim sim_test_main)
+doctest_discover_tests(sim_aspect_tests TEST_PREFIX "aspects." ADD_LABELS 1)
+
 # Performance guards. `sim_costs` is the one target CI builds for them (docs/performance.md).
 # Each test exits non-zero on failure; no output pattern decides the result.
 add_executable(sim_costs world/costs.cpp)

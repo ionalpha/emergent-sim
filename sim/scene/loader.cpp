@@ -1,4 +1,7 @@
+#include "scene/aspects.hpp"
+#include "scene/container_aspect.hpp"
 #include "scene/json.hpp"
+#include "scene/reader.hpp"
 #include "scene/scene.hpp"
 #include "sim/heat.h"
 #include "sim/scene.h"
@@ -24,9 +27,6 @@ constexpr std::size_t kMaxPlacements = 4096;
 constexpr std::size_t kMaxChains = 16;
 constexpr std::int64_t kMaxChainLinks = 64;
 constexpr std::int32_t kMaxHeatDivisor = 1 << 20;
-constexpr double kMaxLength = 1000.0;     // metres: any position or size
-constexpr double kMaxWaterGrams = 1.0e6;  // one tonne of water: far above any single container
-constexpr double kMaxText = 512.0;        // characters in a source or licence line
 
 std::int32_t toFixed(double degrees)
 {
@@ -43,157 +43,6 @@ bool validId(const std::string& id)
             return false;
     return true;
 }
-
-// Reads the members of one JSON object, remembering which were asked for so finish() can refuse
-// the rest.
-class Reader
-{
-public:
-    Reader(const Value& value, std::string where, std::string& error) : m_value(value), m_where(std::move(where)), m_error(error)
-    {
-        if (value.type != Value::Type::Object)
-            fail("", "must be an object");
-        else
-            m_used.assign(value.keys.size(), false);
-    }
-
-    bool ok() const { return m_error.empty(); }
-
-    bool fail(const std::string& key, const std::string& what)
-    {
-        if (m_error.empty())
-            m_error = m_where + (key.empty() ? "" : "." + key) + ": " + what;
-        return false;
-    }
-
-    const Value* get(const std::string& key, bool required)
-    {
-        if (!ok())
-            return nullptr;
-        for (std::size_t i = 0; i < m_value.keys.size(); ++i)
-        {
-            if (m_value.keys[i] == key)
-            {
-                m_used[i] = true;
-                return &m_value.values[i];
-            }
-        }
-        if (required)
-            fail(key, "is missing");
-        return nullptr;
-    }
-
-    // A finite number in [lo, hi]; `loOpen` makes the lower bound exclusive.
-    bool number(const std::string& key, double lo, double hi, bool loOpen, double& out, bool required = true)
-    {
-        const Value* v = get(key, required);
-        if (!v)
-            return !required && ok();
-        return numberFrom(key, *v, lo, hi, loOpen, out);
-    }
-
-    bool numberFrom(const std::string& key, const Value& v, double lo, double hi, bool loOpen, double& out)
-    {
-        if (v.type != Value::Type::Number)
-            return fail(key, "must be a number");
-        if (v.number > hi || v.number < lo || (loOpen && v.number == lo))
-            return fail(key, "is " + std::to_string(v.number) + ", outside " + (loOpen ? "(" : "[") + std::to_string(lo) + ", " +
-                                 std::to_string(hi) + "]");
-        out = v.number;
-        return true;
-    }
-
-    bool integer(const std::string& key, std::int64_t lo, std::int64_t hi, std::int64_t& out)
-    {
-        double d = 0.0;
-        if (!number(key, static_cast<double>(lo), static_cast<double>(hi), false, d))
-            return false;
-        const auto i = static_cast<std::int64_t>(d);
-        if (static_cast<double>(i) != d)
-            return fail(key, "must be a whole number");
-        out = i;
-        return true;
-    }
-
-    bool text(const std::string& key, std::string& out, bool required = true)
-    {
-        const Value* v = get(key, required);
-        if (!v)
-            return !required && ok();
-        if (v->type != Value::Type::String)
-            return fail(key, "must be a string");
-        if (v->string.empty() || static_cast<double>(v->string.size()) > kMaxText)
-            return fail(key, "must be 1 to 512 characters");
-        out = v->string;
-        return true;
-    }
-
-    bool boolean(const std::string& key, bool& out)
-    {
-        const Value* v = get(key, true);
-        if (!v)
-            return false;
-        if (v->type != Value::Type::Bool)
-            return fail(key, "must be true or false");
-        out = v->boolean;
-        return true;
-    }
-
-    // Three numbers in [lo, hi].
-    bool vec3(const std::string& key, double lo, double hi, bool loOpen, double out[3])
-    {
-        const Value* v = get(key, true);
-        if (!v)
-            return false;
-        if (v->type != Value::Type::Array || v->items.size() != 3)
-            return fail(key, "must be an array of three numbers");
-        for (std::size_t i = 0; i < 3; ++i)
-            if (!numberFrom(key + "[" + std::to_string(i) + "]", v->items[i], lo, hi, loOpen, out[i]))
-                return false;
-        return true;
-    }
-
-    // Keys that are not simulation data but are legal in the file: a display name, tags for
-    // searching and the host's visual half. Only their type is checked.
-    bool passThrough()
-    {
-        if (!ok())
-            return false;
-        const Value* name = get("name", false);
-        if (name && name->type != Value::Type::String)
-            return fail("name", "must be a string");
-        const Value* tags = get("tags", false);
-        if (tags)
-        {
-            if (tags->type != Value::Type::Array)
-                return fail("tags", "must be an array of strings");
-            for (const Value& t : tags->items)
-                if (t.type != Value::Type::String)
-                    return fail("tags", "must be an array of strings");
-        }
-        const Value* visual = get("visual", false);
-        if (visual && visual->type != Value::Type::Object)
-            return fail("visual", "must be an object");
-        return true;
-    }
-
-    // Refuses any key nobody asked for. Call last.
-    bool finish()
-    {
-        if (!ok())
-            return false;
-        for (std::size_t i = 0; i < m_used.size(); ++i)
-            if (!m_used[i])
-                return fail(m_value.keys[i], "is not a key this format has");
-        return true;
-    }
-
-private:
-    const Value& m_value;
-    std::string m_where;
-    std::string& m_error;
-    std::vector<bool> m_used;
-};
 
 struct Entry
 {
@@ -275,241 +124,43 @@ bool readMaterial(const Entry& entry, Material& out, std::string& error)
     return error.empty();
 }
 
-SimObjectKind kindFromName(const std::string& name, bool& ok)
-{
-    ok = true;
-    if (name == "radiator")
-        return SIM_OBJECT_RADIATOR;
-    if (name == "towel")
-        return SIM_OBJECT_TOWEL;
-    if (name == "photograph")
-        return SIM_OBJECT_PHOTOGRAPH;
-    if (name == "crate")
-        return SIM_OBJECT_CRATE;
-    if (name == "prop")
-        return SIM_OBJECT_PROP;
-    if (name == "lamp")
-        return SIM_OBJECT_LAMP;
-    ok = false;
-    return SIM_OBJECT_PROP;
-}
-
-// A prop with its material still named; the scene resolves the name to an index.
+// A prop file as read: its own keys, with the aspect blocks still unread JSON. `extends` is
+// resolved when every file is known, so a prop may name one that appears later.
 struct RawProp
 {
-    Prop prop;
-    std::string material;
-    const std::string& id() const { return prop.id; }
+    std::string id;
+    std::string extends;                   // another prop's id, or empty
+    std::string material;                  // this file's own material id, or empty; resolved: the one the prop has
+    const Value* aspects = nullptr;        // the "aspects" object, or null
+    Prop prop;                             // filled by resolveProp
+    bool resolved = false;
+    const std::string& idRef() const { return id; }
 };
 
 inline const std::string& idOf(const Material& m) { return m.id; }
-inline const std::string& idOf(const RawProp& p) { return p.id(); }
+inline const std::string& idOf(const RawProp& p) { return p.idRef(); }
 
-// The "container" block of a prop: how much liquid water it holds and where it pours from.
-void readContainer(const Value& value, const std::string& propId, Prop& prop, std::string& error)
+bool readProp(const Entry& entry, const AspectRegistry& registry, RawProp& out, std::string& error)
 {
-    const std::string where = "prop " + propId + ".container";
-    Reader c(value, where, error);
-    Container out;
-    double d = 0.0;
-    double capacity = 0.0;
-    if (c.number("capacity_g", 0.0, kMaxWaterGrams, true, capacity))
-        out.capacityG = static_cast<float>(capacity);
-    if (c.number("contents_g", 0.0, kMaxWaterGrams, false, d))
-    {
-        if (c.ok() && d > capacity)
-            c.fail("contents_g", "is " + std::to_string(d) + ", more than capacity_g (" + std::to_string(capacity) + ")");
-        out.contentsG = static_cast<float>(d);
-    }
-    if (c.get("evaporation_mg_per_step", false))
-    {
-        std::int64_t evaporation = 0;
-        if (c.integer("evaporation_mg_per_step", 0, 10000000, evaporation))
-            out.evaporationMgPerStep = static_cast<std::int32_t>(evaporation);
-    }
-    if (const Value* opening = c.get("opening", true))
-    {
-        Reader o(*opening, where + ".opening", error);
-        double at[3] = {0.0, 0.0, 0.0};
-        if (o.vec3("at", -kMaxLength, kMaxLength, false, at))
-        {
-            // The opening is part of the prop, so it lies within the prop's collision box.
-            const double half[3] = {prop.half.x, prop.half.y, prop.half.z};
-            for (int i = 0; i < 3; ++i)
-            {
-                if (at[i] > half[i] || at[i] < -half[i])
-                {
-                    o.fail("at", "lies outside the prop's collision box");
-                    break;
-                }
-            }
-            out.openingAt = {static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])};
-        }
-        double dir[3] = {0.0, 0.0, 0.0};
-        if (o.vec3("direction", -1000.0, 1000.0, false, dir))
-        {
-            const double length = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
-            if (!(length > 1e-6))
-                o.fail("direction", "must not be the zero vector");
-            else
-                out.openingDir = {static_cast<float>(dir[0] / length), static_cast<float>(dir[1] / length),
-                                  static_cast<float>(dir[2] / length)};
-        }
-        o.finish();
-    }
-    c.finish();
-    if (error.empty())
-        prop.container = out;
-}
-
-// The `heater` block: watts, where they go, and optionally a switch and a temperature limit.
-void readHeater(const Value& value, const std::string& propId, Prop& prop, std::string& error)
-{
-    Reader h(value, "prop " + propId + ".heater", error);
-    Heater out;
-    double d = 0.0;
-    if (h.number("power_w", 0.0, 100000.0, true, d))
-        out.powerW = static_cast<float>(d);
-    std::string warms;
-    if (h.text("warms", warms))
-    {
-        if (warms == "air")
-            out.warms = Heater::Warms::Air;
-        else if (warms == "resting")
-            out.warms = Heater::Warms::Resting;
-        else
-            h.fail("warms", "must be air or resting");
-    }
-    if (const Value* v = h.get("max_c", false))
-        if (h.numberFrom("max_c", *v, -100.0, 1000.0, false, d))
-            out.maxC = static_cast<float>(d);
-    if (const Value* sw = h.get("switch", false))
-    {
-        Reader s(*sw, "prop " + propId + ".heater.switch", error);
-        if (s.number("reach_m", 0.0, 100.0, true, d))
-            out.reachM = static_cast<float>(d);
-        s.finish();
-        out.switched = true;
-    }
-    if (const Value* v = h.get("contact_m", false))
-    {
-        if (out.warms != Heater::Warms::Resting)
-            h.fail("contact_m", "applies to a heater that warms resting objects");
-        else if (h.numberFrom("contact_m", *v, 0.0, 1.0, true, d))
-            out.contactM = static_cast<float>(d);
-    }
-    else if (out.warms == Heater::Warms::Resting && h.ok())
-        h.fail("contact_m", "is missing");
-    h.finish();
-    if (!error.empty())
-        return;
-    if (!prop.isStatic)
-    {
-        error = "prop " + propId + ".heater: applies to static props only";
-        return;
-    }
-    prop.heater = out;
-}
-
-// The `light` block: how the host lights the prop. Nothing in the simulation reads it.
-void readLight(const Value& value, const std::string& propId, Prop& prop, std::string& error)
-{
-    Reader l(value, "prop " + propId + ".light", error);
-    Light out;
-    double rgb[3] = {0.0, 0.0, 0.0};
-    if (l.vec3("colour", 0.0, 1.0, false, rgb))
-    {
-        for (int i = 0; i < 3; ++i)
-            out.colour[i] = static_cast<float>(rgb[i]);
-    }
-    double d = 0.0;
-    if (l.number("energy", 0.0, 100.0, false, d))
-        out.energy = static_cast<float>(d);
-    if (l.number("range", 0.0, kMaxLength, true, d))
-        out.range = static_cast<float>(d);
-    if (const Value* v = l.get("offset", false))
-    {
-        if (v->type != Value::Type::Array || v->items.size() != 3)
-            l.fail("offset", "must be an array of three numbers");
-        else
-        {
-            double o[3] = {0.0, 0.0, 0.0};
-            bool good = true;
-            for (std::size_t i = 0; i < 3 && good; ++i)
-                good = l.numberFrom("offset[" + std::to_string(i) + "]", v->items[i], -kMaxLength, kMaxLength, false, o[i]);
-            if (good)
-                out.offset = {static_cast<float>(o[0]), static_cast<float>(o[1]), static_cast<float>(o[2])};
-        }
-    }
-    if (const Value* v = l.get("follows_temperature", false))
-    {
-        if (v->type != Value::Type::Bool)
-            l.fail("follows_temperature", "must be true or false");
-        else
-            out.followsTemperature = v->boolean;
-    }
-    l.finish();
-    if (error.empty())
-        prop.light = out;
-}
-
-bool readProp(const Entry& entry, RawProp& out, std::string& error)
-{
-    Reader r(entry.value, "prop " + entry.id, error);
+    const std::string where = "prop " + entry.id;
+    Reader r(entry.value, where, error);
     r.get("id", true);
     r.passThrough();
-    out.prop.id = entry.id;
-    std::string kind;
-    if (r.text("kind", kind))
+    out.id = entry.id;
+    r.text("extends", out.extends, false);
+    r.text("material", out.material, false);
+    if (const Value* aspects = r.get("aspects", false))
     {
-        bool known = false;
-        out.prop.kind = kindFromName(kind, known);
-        if (!known)
-            r.fail("kind", "must be radiator, towel, photograph, crate, lamp or prop");
-    }
-    r.text("material", out.material);
-    r.boolean("static", out.prop.isStatic);
-    r.boolean("continuous", out.prop.continuous);
-    if (r.ok() && out.prop.isStatic && out.prop.continuous)
-        r.fail("continuous", "applies to dynamic props only");
-
-    if (const Value* collision = r.get("collision", true))
-    {
-        if (collision->type != Value::Type::Array || collision->items.size() != 1)
+        if (aspects->type != Value::Type::Object)
+            return r.fail("aspects", "must be an object of named blocks");
+        out.aspects = aspects;
+        for (const std::string& name : aspects->keys)
         {
-            r.fail("collision", "must hold exactly one box (compound shapes are not supported yet)");
-        }
-        else
-        {
-            Reader shape(collision->items[0], "prop " + entry.id + ".collision[0]", error);
-            if (const Value* box = shape.get("box", true))
-            {
-                Reader b(*box, "prop " + entry.id + ".collision[0].box", error);
-                double half[3] = {0.0, 0.0, 0.0};
-                if (b.vec3("half", 0.0, 100.0, true, half))
-                    out.prop.half = {static_cast<float>(half[0]), static_cast<float>(half[1]), static_cast<float>(half[2])};
-                b.finish();
-            }
-            shape.finish();
+            if (!registry.find(name))
+                return r.fail("aspects." + name, "no system owns an aspect called '" + name + "'");
         }
     }
-    double d = 0.0;
-    if (r.number("convex_radius", 0.0, 100.0, false, d))
-    {
-        out.prop.convexRadius = static_cast<float>(d);
-        const Vec3& h = out.prop.half;
-        const float smallest = std::fmin(h.x, std::fmin(h.y, h.z));
-        if (r.ok() && out.prop.convexRadius > smallest)
-            r.fail("convex_radius", "is larger than the smallest half extent of the box");
-    }
-    if (const Value* container = r.get("container", false))
-        readContainer(*container, entry.id, out.prop, error);
-    if (const Value* heater = r.get("heater", false))
-        readHeater(*heater, entry.id, out.prop, error);
-    if (const Value* light = r.get("light", false))
-        readLight(*light, entry.id, out.prop, error);
-    r.finish();
-    return error.empty();
+    return r.finish();
 }
 
 // Index of `id` in `entries`' parsed counterparts, or -1.
@@ -537,6 +188,127 @@ std::uint32_t useMaterial(const Library& lib, Scene& scene, int libraryIndex)
             return static_cast<std::uint32_t>(i);
     scene.materials.push_back(m);
     return static_cast<std::uint32_t>(scene.materials.size() - 1);
+}
+
+// Reads one prop's effective aspects: its own blocks over those of the props it extends, a block
+// of the prop replacing the whole block of the same name from a base. The blocks go to their owners
+// in registry order, so `body` is read before any block that needs the collision box.
+bool resolveProp(Library& lib, std::size_t index, const AspectRegistry& registry, std::string& error)
+{
+    std::vector<std::size_t> chain{index};
+    while (!lib.props[chain.back()].extends.empty())
+    {
+        const RawProp& at = lib.props[chain.back()];
+        const int base = indexOfId(lib.props, at.extends);
+        if (base < 0)
+        {
+            error = "prop " + at.id + ".extends: names no prop: '" + at.extends + "'";
+            return false;
+        }
+        for (std::size_t c = 0; c < chain.size(); ++c)
+        {
+            if (chain[c] == static_cast<std::size_t>(base))
+            {
+                std::string path;
+                for (std::size_t k = c; k < chain.size(); ++k)
+                    path += lib.props[chain[k]].id + " -> ";
+                error = "prop " + at.id + ".extends: forms a cycle: " + path + lib.props[chain[c]].id;
+                return false;
+            }
+        }
+        chain.push_back(static_cast<std::size_t>(base));
+    }
+
+    const std::vector<AspectRegistry::Entry>& entries = registry.entries();
+    std::vector<const Value*> blocks(entries.size(), nullptr);
+    std::string material;
+    for (std::size_t k = chain.size(); k-- > 0;)
+    {
+        const RawProp& p = lib.props[chain[k]];
+        if (!p.material.empty())
+            material = p.material;
+        if (!p.aspects)
+            continue;
+        for (std::size_t i = 0; i < p.aspects->keys.size(); ++i)
+        {
+            const AspectRegistry::Entry* e = registry.find(p.aspects->keys[i]);
+            blocks[static_cast<std::size_t>(e - entries.data())] = &p.aspects->values[i];
+        }
+    }
+
+    RawProp& raw = lib.props[index];
+    const std::string where = "prop " + raw.id;
+    if (material.empty())
+    {
+        error = where + ".material: is missing";
+        return false;
+    }
+    raw.material = material;
+    Prop& prop = raw.prop;
+    prop = Prop{};
+    prop.id = raw.id;
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+        const AspectRegistry::Entry& e = entries[i];
+        const std::string at = where + ".aspects." + e.info.name;
+        if (!blocks[i])
+        {
+            if (e.info.required)
+            {
+                error = at + ": is missing";
+                return false;
+            }
+            continue;
+        }
+        const std::size_t offset = prop.bytes.size();
+        AspectRead in{*blocks[i], at, prop, prop.bytes, error};
+        if (!e.info.read(in))
+        {
+            if (error.empty())
+                error = at + ": refused";
+            return false;
+        }
+        if (!error.empty())
+            return false;
+        if (e.info.hostOnly)
+        {
+            prop.bytes.resize(offset);
+            continue;
+        }
+        AspectBlock block;
+        block.id = e.id;
+        block.offset = static_cast<std::uint32_t>(offset);
+        block.size = static_cast<std::uint32_t>(prop.bytes.size() - offset);
+        prop.blocks.push_back(block);
+    }
+    raw.resolved = true;
+    return true;
+}
+
+// The scene's index of library prop `libraryIndex`, adding it the first time it is used. False
+// with `why` set when its material is unknown.
+bool useProp(const Library& lib, Scene& scene, int libraryIndex, std::uint32_t& out, std::string& why)
+{
+    const RawProp& raw = lib.props[static_cast<std::size_t>(libraryIndex)];
+    for (std::size_t k = 0; k < scene.props.size(); ++k)
+    {
+        if (scene.props[k].id == raw.id)
+        {
+            out = static_cast<std::uint32_t>(k);
+            return true;
+        }
+    }
+    const int mi = indexOfId(lib.materials, raw.material);
+    if (mi < 0)
+    {
+        why = "prop '" + raw.id + "' names no material: '" + raw.material + "'";
+        return false;
+    }
+    Prop prop = raw.prop;
+    prop.material = useMaterial(lib, scene, mi);
+    scene.props.push_back(std::move(prop));
+    out = static_cast<std::uint32_t>(scene.props.size() - 1);
+    return true;
 }
 
 // One "chains" entry: a lamp hung from a point on a chain of links.
@@ -601,25 +373,9 @@ bool readChain(const Value& value, const std::string& where, const Library& lib,
     if (raw.prop.isStatic)
         return c.fail("lamp", "names a static prop; a hanging lamp must move");
     std::uint32_t propIndex = 0;
-    bool found = false;
-    for (std::size_t k = 0; k < scene.props.size(); ++k)
-    {
-        if (scene.props[k].id == raw.prop.id)
-        {
-            propIndex = static_cast<std::uint32_t>(k);
-            found = true;
-        }
-    }
-    if (!found)
-    {
-        const int pm = indexOfId(lib.materials, raw.material);
-        if (pm < 0)
-            return c.fail("lamp", "prop '" + raw.prop.id + "' names no material: '" + raw.material + "'");
-        Prop prop = raw.prop;
-        prop.material = useMaterial(lib, scene, pm);
-        scene.props.push_back(prop);
-        propIndex = static_cast<std::uint32_t>(scene.props.size() - 1);
-    }
+    std::string why;
+    if (!useProp(lib, scene, pi, propIndex, why))
+        return c.fail("lamp", why);
     chain.lamp = propIndex;
     // The lamp hangs with its top at the last joint; it must clear the floor.
     const double lampBottom = anchor[1] - static_cast<double>(chain.links) * static_cast<double>(chain.linkLength) -
@@ -630,7 +386,7 @@ bool readChain(const Value& value, const std::string& where, const Library& lib,
     return true;
 }
 
-bool resolveScene(const Entry& entry, const Library& lib, Scene& scene, std::string& error)
+bool resolveScene(const Entry& entry, const Library& lib, const AspectRegistry& aspects, Scene& scene, std::string& error)
 {
     const std::string where = "scene " + entry.id;
     Reader r(entry.value, where, error);
@@ -744,7 +500,6 @@ bool resolveScene(const Entry& entry, const Library& lib, Scene& scene, std::str
         return r.fail("place", "must be an array");
     if (place && place->items.size() > kMaxPlacements)
         return r.fail("place", "holds more than 4096 entries");
-    bool haveSource = false;
     for (std::size_t i = 0; place && i < place->items.size(); ++i)
     {
         const std::string at = "place[" + std::to_string(i) + "]";
@@ -786,65 +541,60 @@ bool resolveScene(const Entry& entry, const Library& lib, Scene& scene, std::str
             return r.fail(at + ".prop", "names no prop: '" + propId + "'");
         placement.at = {static_cast<float>(pos[0]), static_cast<float>(pos[1]), static_cast<float>(pos[2])};
 
-        const RawProp& raw = lib.props[static_cast<std::size_t>(pi)];
         std::uint32_t propIndex = 0;
-        bool found = false;
-        for (std::size_t k = 0; k < scene.props.size(); ++k)
-        {
-            if (scene.props[k].id == raw.prop.id)
-            {
-                propIndex = static_cast<std::uint32_t>(k);
-                found = true;
-            }
-        }
-        if (!found)
-        {
-            const int mi = indexOfId(lib.materials, raw.material);
-            if (mi < 0)
-                return r.fail(at + ".prop", "prop '" + raw.prop.id + "' names no material: '" + raw.material + "'");
-            Prop prop = raw.prop;
-            prop.material = useMaterial(lib, scene, mi);
-            scene.props.push_back(prop);
-            propIndex = static_cast<std::uint32_t>(scene.props.size() - 1);
-        }
+        std::string why;
+        if (!useProp(lib, scene, pi, propIndex, why))
+            return r.fail(at + ".prop", why);
         placement.prop = propIndex;
+        // Each aspect the prop carries sees the placement: a system that derives something from where
+        // it stands does so here, and the placement joins that aspect's list of users.
         const Prop& prop = scene.props[propIndex];
+        const std::string placeWhere = where + "." + at;
         if (placement.contentsG)
         {
-            if (!prop.container)
+            std::size_t size = 0;
+            ContainerAspect container{};
+            const std::uint8_t* data = prop.aspect(aspectId("container"), &size);
+            if (!aspectCopy(data, size, container))
                 return r.fail(at + ".contents_g", "prop '" + prop.id + "' holds no liquid");
-            if (*placement.contentsG > prop.container->capacityG)
+            if (*placement.contentsG > container.capacityG)
                 return r.fail(at + ".contents_g", "is more than the prop's capacity_g (" +
-                                                      std::to_string(prop.container->capacityG) + ")");
+                                                      std::to_string(container.capacityG) + ")");
         }
-        if (prop.heater)
+        for (const AspectRegistry::Entry& e : aspects.entries())
         {
-            const Heater& heater = *prop.heater;
-            if (heater.warms == Heater::Warms::Air)
+            std::size_t size = 0;
+            const std::uint8_t* data = prop.aspect(e.id, &size);
+            if (!prop.has(e.id))
+                continue;
+            Scene::AspectUsers* users = nullptr;
+            for (Scene::AspectUsers& u : scene.users)
+                if (u.id == e.id)
+                    users = &u;
+            if (!users)
             {
-                if (haveSource)
-                    return r.fail(at, "a second heater that warms the air; the heat system takes one");
-                const double cell = static_cast<double>(scene.cellSize);
-                const double cx = pos[0] / cell;
-                const double cy = pos[1] / cell;
-                const double cz = pos[2] / cell;
-                if (!(cx >= 0.0 && cx < scene.cellsX && cy >= 0.0 && cy < scene.cellsY && cz >= 0.0 && cz < scene.cellsZ))
-                    return r.fail(at + ".at", "a heater that warms the air must sit inside the grid");
-                // Watts into degrees per step in the cell that holds the centre: W * 1000 mJ/J / 60 steps/s,
-                // over the heat the cell holds per degree.
-                const double perDegreeMj = cell * cell * cell * SIM_AIR_HEAT_CAPACITY_MJ_PER_M3_K;
-                const double degrees = static_cast<double>(heater.powerW) * 1000.0 / 60.0 / perDegreeMj;
-                if (!(degrees <= 100.0))
-                    return r.fail(at + ".prop", "heater '" + prop.id + "' adds " + std::to_string(degrees) +
-                                                     " degrees per step to a cell this size; the most is 100");
-                scene.sourceX = static_cast<std::int32_t>(cx);
-                scene.sourceY = static_cast<std::int32_t>(cy);
-                scene.sourceZ = static_cast<std::int32_t>(cz);
-                scene.sourceAmount = toFixed(degrees);
-                scene.airHeater = static_cast<std::int32_t>(scene.heaters.size());
-                haveSource = true;
+                scene.users.push_back(Scene::AspectUsers{e.id, {}});
+                users = &scene.users.back();
             }
-            scene.heaters.push_back(static_cast<std::uint32_t>(scene.placements.size()));
+            if (e.info.place)
+            {
+                AspectPlace hook{scene,
+                                  prop,
+                                  data,
+                                  size,
+                                  static_cast<std::uint32_t>(users->placements.size()),
+                                  static_cast<std::uint32_t>(scene.placements.size()),
+                                  pos,
+                                  placeWhere,
+                                  error};
+                if (!e.info.place(hook))
+                {
+                    if (error.empty())
+                        error = placeWhere + ": refused";
+                    return false;
+                }
+            }
+            users->placements.push_back(static_cast<std::uint32_t>(scene.placements.size()));
         }
         scene.placements.push_back(placement);
     }
@@ -928,25 +678,14 @@ std::uint64_t Scene::hash() const
         h.value(p.continuous);
         h.value(p.half);
         h.value(p.convexRadius);
-        h.value(static_cast<std::uint8_t>(p.container.has_value() ? 1 : 0));
-        if (p.container)
+        // Each aspect block the prop carries, by id and as its owner's bytes. A host-only aspect
+        // (light) is not stored, so it is not hashed.
+        h.value(static_cast<std::uint64_t>(p.blocks.size()));
+        for (const AspectBlock& b : p.blocks)
         {
-            h.value(p.container->capacityG);
-            h.value(p.container->contentsG);
-            h.value(p.container->openingAt);
-            h.value(p.container->openingDir);
-            h.value(p.container->evaporationMgPerStep);
-        }
-        // The light block is for the host and is not hashed.
-        h.value(static_cast<std::uint8_t>(p.heater.has_value() ? 1 : 0));
-        if (p.heater)
-        {
-            h.value(static_cast<std::uint8_t>(p.heater->warms));
-            h.value(p.heater->powerW);
-            hashOptional(h, p.heater->maxC);
-            h.value(p.heater->switched);
-            h.value(p.heater->reachM);
-            h.value(p.heater->contactM);
+            h.value(b.id);
+            h.value(b.size);
+            h.bytes(p.bytes.data() + b.offset, b.size);
         }
     }
     h.value(static_cast<std::uint64_t>(placements.size()));
@@ -1004,7 +743,18 @@ SimWorldDesc Scene::worldDesc() const
 
 bool load(const std::vector<File>& files, std::string_view sceneId, Scene& out, std::string& error)
 {
+    return load(files, sceneId, out, error, defaultAspects());
+}
+
+bool load(const std::vector<File>& files, std::string_view sceneId, Scene& out, std::string& error,
+          const AspectRegistry& aspects)
+{
     error.clear();
+    if (!aspects.error().empty())
+    {
+        error = "aspects: " + aspects.error();
+        return false;
+    }
     std::vector<Entry> sceneEntries;
     std::vector<Entry> propEntries;
     std::vector<Entry> materialEntries;
@@ -1035,16 +785,19 @@ bool load(const std::vector<File>& files, std::string_view sceneId, Scene& out, 
     for (const Entry& e : propEntries)
     {
         RawProp p;
-        if (!readProp(e, p, error))
+        if (!readProp(e, aspects, p, error))
             return false;
         lib.props.push_back(std::move(p));
     }
+    for (std::size_t i = 0; i < lib.props.size(); ++i)
+        if (!resolveProp(lib, i, aspects, error))
+            return false;
 
     bool found = false;
     for (const Entry& e : sceneEntries)
     {
         Scene scene;
-        if (!resolveScene(e, lib, scene, error))
+        if (!resolveScene(e, lib, aspects, scene, error))
             return false;
         if (e.id == sceneId)
         {

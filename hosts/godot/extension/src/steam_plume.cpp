@@ -96,12 +96,22 @@ struct Reader
     }
 };
 
-// The first box's half extents in a prop file's "collision" list (metres); the prop's own default if none.
-Vector3 boxHalf(const Variant& prop)
+// The first box's half extents in a prop file's aspects.body.collision list (metres); the prop's own default if none.
+// The aspect block `name` of a parsed prop.json (under "aspects"), or an empty dictionary.
+Dictionary aspectOf(const Variant& prop, const char* name)
 {
     if (prop.get_type() != Variant::DICTIONARY)
-        return Vector3(0.1f, 0.0075f, 0.1f);
-    const Array col = Dictionary(prop).get("collision", Array());
+        return Dictionary();
+    const Variant aspects = Dictionary(prop).get("aspects", Variant());
+    if (aspects.get_type() != Variant::DICTIONARY)
+        return Dictionary();
+    const Variant block = Dictionary(aspects).get(name, Variant());
+    return block.get_type() == Variant::DICTIONARY ? Dictionary(block) : Dictionary();
+}
+
+Vector3 boxHalf(const Variant& prop)
+{
+    const Array col = aspectOf(prop, "body").get("collision", Array());
     if (col.is_empty() || col[0].get_type() != Variant::DICTIONARY)
         return Vector3(0.1f, 0.0075f, 0.1f);
     const Dictionary box = Dictionary(col[0]).get("box", Dictionary());
@@ -320,14 +330,13 @@ bool SteamPlume::configure(SimRoom* room)
         return false;
     }
     const Variant parsed = JSON::parse_string(FileAccess::get_file_as_string(propFile));
-    Dictionary cont = parsed.get_type() == Variant::DICTIONARY ? Dictionary(Dictionary(parsed).get("container", Dictionary()))
-                                                                : Dictionary();
+    const Dictionary cont = aspectOf(parsed, "container");
     const Dictionary opening = cont.get("opening", Dictionary());
     const Array at = opening.get("at", Array());
     const Array dir = opening.get("direction", Array());
     if (at.size() != 3 || dir.size() != 3)
     {
-        UtilityFunctions::push_error("steam: ", propFile, " has no container.opening; no plume");
+        UtilityFunctions::push_error("steam: ", propFile, " has no aspects.container.opening; no plume");
         return false;
     }
     m_openingAt = Vector3(at[0], at[1], at[2]);

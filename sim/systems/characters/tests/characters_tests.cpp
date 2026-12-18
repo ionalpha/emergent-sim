@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <vector>
 
 using simtest::World;
@@ -126,7 +127,7 @@ TEST_CASE("walking into a crate pushes it")
     {
         SimObjectInfo info{};
         sim_world_object_info(w.ptr, i, &info);
-        if (info.kind != SIM_OBJECT_CRATE)
+        if (std::string(sim_world_object_prop(w.ptr, i)) != "crate")
             continue;
         float p[3], q[4];
         sim_world_object_pose(w.ptr, i, p, q);

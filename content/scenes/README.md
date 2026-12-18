@@ -45,7 +45,7 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | `place[].rotation.axis` | direction, normalised when read | three numbers from -1000 to 1000, not all zero | yes, if `rotation` is given |
 | `place[].rotation.radians` | radians about `axis` | -64 to 64 | yes, if `rotation` is given |
 
-`chains` is optional: lamps hung from a fixed point on a chain of rigid links. Each entry makes `links` link bodies and one lamp body, created after every `place` entry, links top to bottom and then the lamp. They appear in the object table with kinds `SIM_OBJECT_CHAIN_LINK` and `SIM_OBJECT_LAMP`.
+`chains` is optional: lamps hung from a fixed point on a chain of rigid links. Each entry makes `links` link bodies and one lamp body, created after every `place` entry, links top to bottom and then the lamp. They appear in the object table as `SIM_OBJECT_CHAIN_LINK` for each link and `SIM_OBJECT_PROP` for the lamp, which is an ordinary prop with a non-static `body`; a host lights it from its `light` aspect.
 
 | Field | Unit | Valid | Required |
 |---|---|---|---|

@@ -9,18 +9,50 @@ Group props into subfolders however browsing is easiest (`doors/`, `furniture/`)
   "id": "crate",
   "name": "Crate",
   "tags": ["furniture"],
-  "kind": "crate",
   "material": "default_solid",
-  "static": false,
-  "continuous": true,
-  "collision": [{ "box": { "half": [0.15, 0.15, 0.15] } }],
-  "convex_radius": 0.01,
+  "aspects": {
+    "body": {
+      "static": false,
+      "continuous": true,
+      "collision": [{ "box": { "half": [0.15, 0.15, 0.15] } }],
+      "convex_radius": 0.01
+    }
+  },
   "visual": { "mesh": "crate.glb" }
 }
 ```
 
-- **Physical half** (everything except `name`, `tags` and `visual`): read by the simulation. Collision is simple shapes, never the render mesh, so `sim/` never parses a mesh format. Mass is not a field: it is the box volume times the material's density.
-- **Visual half** (`visual`): read only by the host. Paths here are relative to this folder.
+A prop is an id, a material and a set of **aspects**: named blocks, each describing one thing the object can do. What a prop does comes only from its aspects and its material, never from its name.
+
+- **Simulated aspects** (`body`, `heater`, `container`): read by the system that owns them and part of the world's state hash. Collision is simple shapes, never the render mesh, so `sim/` never parses a mesh format. Mass is not a field: it is the box volume times the material's density.
+- **Host aspects** (`light`) and `visual`: checked when the scene loads, then read only by the host. They never change how the world steps or hashes. Paths in `visual` are relative to this folder.
+
+## Aspects
+
+| Aspect | Owner | What it gives the prop | Required |
+|---|---|---|---|
+| [`body`](#body) | `rigid_bodies` | a solid box that collides, falls and can be pushed, or stays put | yes |
+| [`heater`](#heater) | `heater` | heat at a fixed power, into the air or into what rests on it, optionally switched | no |
+| [`container`](#container) | `moisture` | liquid water held inside, with an opening it leaves by | no |
+| [`light`](#light) | host | a light the host draws at the prop | no |
+
+Each aspect has exactly one owner, which declares it in its `system.cmake` (`ASPECTS`), reads and checks its block, and keeps the per-object data for it. The loader only hands each block to its owner: a block no system owns is refused (`prop <id>.aspects.<name>: no system owns an aspect called ...`), and a bad field is refused by its owner with the field named (`prop <id>.aspects.<name>.<field>`). Adding a new capability means a new aspect in one system and a section here; the loader does not change.
+
+Systems never read each other's aspects. A system that needs another's data gets it through world data, as with any other state.
+
+## extends
+
+A prop may name another prop as its base and list only what differs:
+
+```json
+{ "id": "crate_heavy", "extends": "crate", "material": "oak_floorboards" }
+```
+
+- The prop gets its base's `material` and every aspect block, unless it gives its own.
+- A block the prop gives replaces the base's whole block of that name. Fields are not merged inside a block, so a block always reads as written.
+- A base may extend another base; the nearest prop that gives a value wins.
+- A base that does not exist, or a chain that loops back on itself, is refused with the chain named.
+- After `extends` is resolved every prop must have a `material` and a `body`.
 
 Meshes are glTF binary (`.glb`). Store source files (`.blend`) beside them if they are worth keeping; both go through Git LFS and the folder needs a `SOURCE.md`.
 
@@ -31,21 +63,26 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | Field | Unit | Valid range | Required |
 |---|---|---|---|
 | `id` | | lowercase letters, digits, underscores; starts with a letter; unique | yes |
-| `kind` | | `radiator`, `towel`, `photograph`, `crate`, `lamp` or `prop`. A `lamp` is the prop a scene hangs from a chain (see `chains` in the scene format); it must not be static. Hosts use it to pick a look until they load the mesh; new props use `prop`. | yes |
-| `material` | | the id of a material | yes |
+| `extends` | | the id of another prop | no |
+| `material` | | the id of a material | yes, unless a base gives it |
+| `aspects` | | an object of the aspect blocks above, by name | yes, unless a base gives `body` |
+| `name`, `tags`, `visual` | | a string, an array of strings, an object | no |
+
+## body
+
+Owned by `rigid_bodies`. The prop's solid shape and how it moves. A scene hangs a non-static prop from a chain the same way it places any other (see `chains` in the scene format).
+
+| Field | Unit | Valid range | Required |
+|---|---|---|---|
 | `static` | | `true` (never moves) or `false` | yes |
 | `continuous` | | `true` asks for continuous collision detection (fast, small bodies). Only for `static: false`. | yes |
 | `collision` | | exactly one entry `{ "box": { "half": [x, y, z] } }` for now | yes |
 | `collision[0].box.half` | m, half extents on each axis | above 0 to 100 | yes |
 | `convex_radius` | m, rounding of the box edges | 0 to 100, and no more than the smallest half extent | yes |
-| `heater` | see below; static props only | | no |
-| `light` | see below; read by the host only | | no |
-| `container` | see below | | no |
-| `name`, `tags`, `visual` | | a string, an array of strings, an object | no |
 
 ## heater
 
-A prop that gives off heat at a fixed power: a radiator, a hob, a stove. One block covers every kind. The old `heat_source` and `hob` blocks are gone; they are refused as unknown keys.
+Owned by `heater`. A prop that gives off heat at a fixed power: a radiator, a hob, a stove. One block covers every kind. The old `heat_source` and `hob` blocks are gone; they are refused as unknown keys.
 
 ```json
 { "heater": { "power_w": 565.3125, "warms": "air" } }
@@ -74,11 +111,11 @@ A prop that gives off heat at a fixed power: a radiator, a hob, a stove. One blo
 
 For an `air` heater the loader converts watts to degrees per step for the scene's cell size: `power_w * 1000 / 60 / (cell_size^3 * 1206000)`, where 1206000 mJ per cubic metre per kelvin is the heat capacity of air. A result above 100 degrees per step is refused. A switch applied in one step reaches the air in the next.
 
-An unknown key, a value outside its range, or a heater on a prop that is not `"static": true` is refused with an error naming the field (`prop <id>.heater.<field>`). The heater block is part of the world's state hash.
+An unknown key, a value outside its range, or a heater on a prop whose body is not `"static": true` is refused with an error naming the field (`prop <id>.aspects.heater.<field>`). The heater block is part of the world's state hash.
 
 ## light
 
-A light the host draws at the prop. The simulation never reads it and the hash does not cover it, so the same scene with a different `light` block steps and hashes identically. A host that draws lights makes one per prop that has the block.
+A host aspect: the simulation checks the block when the scene loads, then drops it. A light the host draws at the prop. The simulation never reads it and the hash does not cover it, so the same scene with a different `light` block steps and hashes identically. A host that draws lights makes one per prop that has the block.
 
 ```json
 {
@@ -104,7 +141,7 @@ An unknown key or a value outside its range is refused with an error naming the 
 
 ## container
 
-A prop that holds liquid water: a glass, a jug, a kettle. Water in this world is always held by something, never a room-wide pool, so that breaking the glass or tipping the jug can spill it. The moisture system reads it: the water starts in the vessel, the opening is where vapour and spill leave, and a vessel on a hot surface warms its water and boils it at 100 C.
+Owned by `moisture`. A prop that holds liquid water: a glass, a jug, a kettle. Water in this world is always held by something, never a room-wide pool, so that breaking the glass or tipping the jug can spill it. The moisture system reads it: the water starts in the vessel, the opening is where vapour and spill leave, and a vessel on a hot surface warms its water and boils it at 100 C.
 
 ```json
 {

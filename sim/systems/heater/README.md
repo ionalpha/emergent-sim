@@ -1,6 +1,6 @@
 # Heater
 
-A static prop that gives off a fixed power in watts, with an optional on/off switch and an optional maximum temperature. One block in `prop.json` (`heater`, see `content/props/README.md`) describes every kind: a radiator that warms the room air, a hob that warms what rests on it. This system owns the switch and delivers heat to what rests on a `resting` heater. A heater that warms the air is a source cell of the heat grid, which the heat system runs; this system only decides whether it is on.
+A static prop that gives off a fixed power in watts, with an optional on/off switch and an optional maximum temperature. One aspect in `prop.json` (`aspects.heater`, owned by this system; see `content/props/README.md`) describes every kind: a radiator that warms the room air, a hob that warms what rests on it. This system owns the switch and delivers heat to what rests on a `resting` heater. A heater that warms the air is a source cell of the heat grid, which the heat system runs; this system only decides whether it is on.
 
 - **State** is one on/off flag per placed heater (`WorldState::heaterOn`, indexed like `Scene::heaters`). A heater without a switch is always on. A switched heater starts off. Power, limit, reach and contact distance are scene data.
 - **Reads** the object table (where the heater, the characters and the loose boxes are) and the placed ids. **Writes** no object. It writes `heaterOn`, which the heat system reads as a snapshot, and it leaves heat for resting bodies in the `contact_heat` queue.

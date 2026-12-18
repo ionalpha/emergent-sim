@@ -447,16 +447,15 @@ std::unique_ptr<System> createSystem_heat(SystemContext& context)
     AirHeaterControl control;
     if (context.scene && context.scene->airHeater >= 0)
     {
-        const auto unit = static_cast<std::size_t>(context.scene->airHeater);
-        const auto& placement = context.scene->placements[context.scene->heaters[unit]];
-        const scene::Heater& heater = *context.scene->props[placement.prop].heater;
-        if (heater.switched)
+        // The heater aspect's placement hook chose the one heater that warms the air and left its
+        // switch and limit on the scene.
+        if (context.scene->airHeaterSwitched)
             control.unit = context.scene->airHeater;
-        if (heater.maxC)
+        if (context.scene->airHeaterMaxC)
         {
             control.limited = true;
             control.limitFixed = static_cast<std::int32_t>(
-                std::llround(static_cast<double>(*heater.maxC) * SIM_FIXED_ONE));
+                std::llround(static_cast<double>(*context.scene->airHeaterMaxC) * SIM_FIXED_ONE));
         }
     }
     return HeatSystem::create(context.desc, &context.world, control);

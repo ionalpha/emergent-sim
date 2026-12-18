@@ -204,19 +204,26 @@ String propMaterial(const String& propId)
     const auto found = cached.find(key);
     if (found != cached.end())
         return found->second;
+    // The prop's own material, or the nearest one along its `extends` chain, as the simulation
+    // resolves it. The depth cap only keeps a bad file from hanging the host; the simulation has
+    // already refused cycles.
     String id;
-    const String rel = String(objectLooks().get("props_root", "../../content/props"));
-    const String path = ProjectSettings::get_singleton()
+    const String root = ProjectSettings::get_singleton()
                             ->globalize_path("res://")
-                            .path_join(rel)
-                            .simplify_path()
-                            .path_join(propId)
-                            .path_join("prop.json");
-    if (FileAccess::file_exists(path))
+                            .path_join(String(objectLooks().get("props_root", "../../content/props")))
+                            .simplify_path();
+    String at = propId;
+    for (int depth = 0; depth < 64 && id.is_empty() && !at.is_empty(); ++depth)
     {
+        const String path = root.path_join(at).path_join("prop.json");
+        if (!FileAccess::file_exists(path))
+            break;
         const Variant parsed = JSON::parse_string(FileAccess::get_file_as_string(path));
-        if (parsed.get_type() == Variant::DICTIONARY)
-            id = String(Dictionary(parsed).get("material", ""));
+        if (parsed.get_type() != Variant::DICTIONARY)
+            break;
+        const Dictionary prop = parsed;
+        id = String(prop.get("material", ""));
+        at = String(prop.get("extends", ""));
     }
     cached[key] = id;
     return id;

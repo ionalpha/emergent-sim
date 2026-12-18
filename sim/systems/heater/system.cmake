@@ -5,5 +5,6 @@ sim_system(
     SNAPSHOTS heater_switch
     EMITS contact_heat
     AFTER rigid_bodies
-    SOURCES heater.cpp heater.hpp
+    ASPECTS heater
+    SOURCES heater.cpp heater.hpp aspects.cpp heater_aspect.hpp
     TESTS tests/heater_tests.cpp)

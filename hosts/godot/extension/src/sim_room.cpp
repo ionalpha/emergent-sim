@@ -63,18 +63,43 @@ String hex64(uint64_t v)
     return String::num_uint64(v, 16).lpad(16, "0");
 }
 
-// The `light` block of a prop.json, if it has one. The simulation has already validated the file
-// when it loads the scene; this only reads the numbers the host draws with, and skips what is not
-// well formed.
-void readLight(const PackedByteArray& bytes, std::map<std::string, SimRoomLight>& lights)
+// Every prop.json under content/, parsed, by id.
+using PropFiles = std::map<std::string, Dictionary>;
+
+// The `light` aspect a prop ends up with: its own, or the nearest one along its `extends` chain,
+// the same rule the simulation uses (a prop's block replaces the whole block of the same name from
+// its base). Null when the prop has none. The simulation has already refused missing bases and
+// cycles; the depth cap only keeps a bad file from hanging the host.
+Variant lightAspect(const PropFiles& props, std::string id)
 {
-    const Variant parsed = JSON::parse_string(bytes.get_string_from_utf8());
-    if (parsed.get_type() != Variant::DICTIONARY)
+    for (int depth = 0; depth < 64; ++depth)
+    {
+        const auto found = props.find(id);
+        if (found == props.end())
+            return Variant();
+        const Dictionary& prop = found->second;
+        if (prop.has("aspects") && prop["aspects"].get_type() == Variant::DICTIONARY)
+        {
+            const Dictionary aspects = prop["aspects"];
+            if (aspects.has("light"))
+                return aspects["light"];
+        }
+        if (!prop.has("extends"))
+            return Variant();
+        id = String(prop["extends"]).utf8().get_data();
+    }
+    return Variant();
+}
+
+// The `light` aspect of prop `id`, if it has one. The simulation has already validated it when it
+// loaded the scene; this only reads the numbers the host draws with, and skips what is not well
+// formed.
+void readLight(const PropFiles& props, const std::string& id, std::map<std::string, SimRoomLight>& lights)
+{
+    const Variant aspect = lightAspect(props, id);
+    if (aspect.get_type() != Variant::DICTIONARY)
         return;
-    const Dictionary prop = parsed;
-    if (!prop.has("id") || !prop.has("light") || prop["light"].get_type() != Variant::DICTIONARY)
-        return;
-    const Dictionary block = prop["light"];
+    const Dictionary block = aspect;
     const auto vec3 = [](const Variant& v, Vector3& out) {
         if (v.get_type() != Variant::ARRAY)
             return false;
@@ -94,14 +119,14 @@ void readLight(const PackedByteArray& bytes, std::map<std::string, SimRoomLight>
     light.range = static_cast<float>(double(block.get("range", 1.0)));
     vec3(block.get("offset", Variant()), light.offset);
     light.followsTemperature = bool(block.get("follows_temperature", false));
-    lights[String(prop["id"]).utf8().get_data()] = light;
+    lights[id] = light;
 }
 
 // Every scene.json, prop.json and material.json under `dir`, read into `files` (path order).
-// The simulation never opens a file; this host reads them and hands over the bytes. The lights
-// the props ask for are collected on the way.
+// The simulation never opens a file; this host reads them and hands over the bytes. Prop files are
+// also kept parsed, so the host can read the visual aspects the simulation ignores.
 void collectContent(const String& dir, std::vector<PackedByteArray>& bytes, std::vector<int32_t>& kinds,
-                    std::map<std::string, SimRoomLight>& lights)
+                    PropFiles& props)
 {
     PackedStringArray names = DirAccess::get_files_at(dir);
     names.sort();
@@ -119,12 +144,16 @@ void collectContent(const String& dir, std::vector<PackedByteArray>& bytes, std:
         bytes.push_back(FileAccess::get_file_as_bytes(dir.path_join(name)));
         kinds.push_back(kind);
         if (kind == SIM_CONTENT_PROP)
-            readLight(bytes.back(), lights);
+        {
+            const Variant parsed = JSON::parse_string(bytes.back().get_string_from_utf8());
+            if (parsed.get_type() == Variant::DICTIONARY && Dictionary(parsed).has("id"))
+                props[String(Dictionary(parsed)["id"]).utf8().get_data()] = parsed;
+        }
     }
     PackedStringArray folders = DirAccess::get_directories_at(dir);
     folders.sort();
     for (const String& folder : folders)
-        collectContent(dir.path_join(folder), bytes, kinds, lights);
+        collectContent(dir.path_join(folder), bytes, kinds, props);
 }
 
 // Loads the scene `sceneId` from the content/ folder of the checkout. The caller creates the world
@@ -134,7 +163,10 @@ SimScene* loadScene(const String& sceneId, String& error, std::map<std::string, 
     const String dir = ProjectSettings::get_singleton()->globalize_path("res://").path_join("../../content");
     std::vector<PackedByteArray> bytes;
     std::vector<int32_t> kinds;
-    collectContent(dir, bytes, kinds, lights);
+    PropFiles props;
+    collectContent(dir, bytes, kinds, props);
+    for (const auto& entry : props)
+        readLight(props, entry.first, lights);
     std::vector<SimContentFile> files;
     for (size_t i = 0; i < bytes.size(); ++i)
         files.push_back({kinds[i], reinterpret_cast<const char*>(bytes[i].ptr()), static_cast<size_t>(bytes[i].size())});

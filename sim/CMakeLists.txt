@@ -37,11 +37,15 @@ add_library(sim STATIC
     core/grid.hpp
     core/hash.hpp
     core/vec3.hpp
+    scene/aspects.cpp
+    scene/aspects.hpp
     scene/bundle.cpp
     scene/bundle.hpp
+    scene/host_aspects.cpp
     scene/json.cpp
     scene/json.hpp
     scene/loader.cpp
+    scene/reader.hpp
     scene/scene.hpp
     scene/scene_api.cpp
     world/inputs.hpp

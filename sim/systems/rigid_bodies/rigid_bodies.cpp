@@ -304,7 +304,7 @@ struct RigidBodiesSystem::Impl
         params.group = JPH::CollisionGroup(filter, 0, chain.links);
         const float jointY = chain.anchor.y - chain.linkLength * static_cast<float>(chain.links);
         const Vec3 centre{chain.anchor.x, jointY - lamp.half.y, chain.anchor.z};
-        world->objects.add(self, lamp.kind == SIM_OBJECT_PROP ? SIM_OBJECT_LAMP : lamp.kind, SIM_SHAPE_BOX, lamp.half,
+        world->objects.add(self, lamp.kind, SIM_SHAPE_BOX, lamp.half,
                            false, centre, identity, chain.lamp + 1);
         const std::size_t index = world->objects.size() - 1;
         const JPH::BodyID body = createBody(world->objects[index], index, JPH::EMotionType::Dynamic, &params);

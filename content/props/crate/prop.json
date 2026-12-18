@@ -2,11 +2,14 @@
   "id": "crate",
   "name": "Crate",
   "tags": ["box"],
-  "kind": "crate",
   "material": "pine",
-  "static": false,
-  "continuous": true,
-  "collision": [{ "box": { "half": [0.15, 0.15, 0.15] } }],
-  "convex_radius": 0.01,
-  "visual": { "mesh": "crate.glb" }
+  "visual": { "mesh": "crate.glb" },
+  "aspects": {
+    "body": {
+      "static": false,
+      "continuous": true,
+      "collision": [{ "box": { "half": [0.15, 0.15, 0.15] } }],
+      "convex_radius": 0.01
+    }
+  }
 }

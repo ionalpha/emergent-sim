@@ -231,14 +231,30 @@ struct Budget
     std::uint64_t stepAllocs; // over the kSteps counted steps, in total
     std::uint64_t hashAllocs; // per sim_world_state_hash call
     const char* hash;         // after kWarmup + kSteps scripted steps; moves only with a deliberate change
+    const char* systems;      // every system's own hash at the same point, in step order
 };
 
 // The hashes pin the outputs: an optimisation that changes one has changed behaviour.
+//
+// The room and water_room world hashes moved when props became aspects: the radiator, towel,
+// photograph, crate and lamp are all prop objects now (their object kind changed), and the scene
+// digest now covers each prop's aspect blocks. Every system's own hash equals the value on the
+// commit this change was made from (heat, characters, rigid_bodies, heater and moisture), which is
+// the proof that behaviour is unchanged. The bare workloads carry no props and kept their world
+// hashes.
 const Budget kBudgets[] = {
-    {0, 0, "9cd6623dd2fae0dd"},
-    {0, 0, "03a70e7d53693bd6"},
-    {4, 0, "296babe6d3d744c8"},
-    {4, 0, "6faa61fbfbf425ff"},
+    {0, 0, "9cd6623dd2fae0dd",
+     "heat=eb1f2f356f461827 characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd heater=cbf29ce484222325 "
+     "moisture=977185c9e2b09500"},
+    {0, 0, "03a70e7d53693bd6",
+     "heat=5f15609a802159cc characters=a8c7f832281a39c5 rigid_bodies=1415e0774da540dd heater=cbf29ce484222325 "
+     "moisture=6913d5d4c7876efc"},
+    {4, 0, "fbe13cba2f6b34c7",
+     "heat=eb1f2f356f461827 characters=b023ee6e1a6c018b rigid_bodies=00a6bd244371ade8 heater=082f2207b4e88cc4 "
+     "moisture=a0d4887c3d7210dd"},
+    {4, 0, "1d6d882942b3eb16",
+     "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 heater=cbf29ce484222325 "
+     "moisture=2effe1226d883979"},
 };
 
 static_assert(sizeof kBudgets / sizeof kBudgets[0] == kSpecCount, "every workload needs a budget row");
@@ -291,6 +307,17 @@ int runWork()
                     " hash_alloc_bytes=%" PRIu64 " hash=%s\n",
                     w.name, w.cells, stepAllocs, stepBytes, hashAllocs, hashBytes, hex);
 
+        // Each system's own hash, so a moved world hash can be traced to the system that moved it.
+        std::string systems;
+        for (std::size_t i = 0; const char* name = sim_world_system_name(w.world, i); ++i)
+        {
+            char part[64];
+            std::snprintf(part, sizeof part, "%s%s=%016" PRIx64, i ? " " : "", name,
+                          sim_world_system_hash(w.world, name));
+            systems += part;
+        }
+        std::printf("%-10s systems: %s\n", w.name, systems.c_str());
+
         const Budget& b = kBudgets[s];
         if (w.wipes && w.wiped <= 0)
         {
@@ -313,6 +340,11 @@ int runWork()
         {
             std::printf("FAIL %s: state hash %s, expected %s. Stepping or hashing changed behaviour.\n", w.name, hex,
                         b.hash);
+            ++failures;
+        }
+        if (systems != b.systems)
+        {
+            std::printf("FAIL %s: system hashes %s, expected %s\n", w.name, systems.c_str(), b.systems);
             ++failures;
         }
     }

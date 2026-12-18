@@ -1,5 +1,7 @@
 # Moisture
 
+- **Aspect:** owns `container` (`aspects.container` in a prop.json: capacity, starting contents, opening, evaporation). Fields and ranges are in [content/props/README.md](../../../content/props/README.md#container).
+
 ## Tabletop spill
 
 The host can run an isolated dose alongside the room. It uses its own water budget.

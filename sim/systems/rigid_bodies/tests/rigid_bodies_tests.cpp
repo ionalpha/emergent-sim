@@ -10,6 +10,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <string>
 #include <vector>
 
 using simtest::World;
@@ -64,7 +65,7 @@ TEST_CASE("the radiator sits on the heat source cell")
     int radiators = 0;
     for (int32_t i = 0; i < sim_world_object_count(w.ptr); ++i)
     {
-        if (infoAt(w, i).kind != SIM_OBJECT_RADIATOR)
+        if (std::string(sim_world_object_prop(w.ptr, i)) != "radiator")
             continue;
         ++radiators;
         float pos[3];
@@ -140,7 +141,7 @@ Chain findChain(const World& w)
         const SimObjectInfo info = infoAt(w, i);
         if (info.kind == SIM_OBJECT_CHAIN_LINK)
             c.links.push_back(i);
-        else if (info.kind == SIM_OBJECT_LAMP)
+        else if (std::string(sim_world_object_prop(w.ptr, i)) == "ceiling_lamp")
             c.lamp = i;
     }
     return c;

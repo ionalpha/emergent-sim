@@ -2,11 +2,14 @@
   "id": "radiator",
   "name": "Radiator",
   "tags": ["heat"],
-  "kind": "radiator",
   "material": "painted_steel",
-  "static": true,
-  "continuous": false,
-  "collision": [{ "box": { "half": [0.4, 0.3, 0.05] } }],
-  "convex_radius": 0.01,
-  "heater": { "power_w": 565.3125, "warms": "air" }
+  "aspects": {
+    "body": {
+      "static": true,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.4, 0.3, 0.05] } }],
+      "convex_radius": 0.01
+    },
+    "heater": { "power_w": 565.3125, "warms": "air" }
+  }
 }

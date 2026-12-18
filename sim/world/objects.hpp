@@ -59,10 +59,13 @@ public:
     std::size_t size() const { return m_objects.size(); }
     const Object& operator[](std::size_t index) const { return m_objects[index]; }
 
-    // Index of `id`, or -1. Objects are never removed yet, so this is a linear search; it becomes
-    // a map when removal arrives.
+    // Index of `id`, or -1. Ids are handed out in order and objects are never removed yet, so the
+    // object with id n sits at index n - 1: one read. The search below only runs for an id that is
+    // not in the table.
     std::int32_t indexOf(SimObjectId id) const
     {
+        if (id >= 1 && id <= m_objects.size() && m_objects[id - 1].id == id)
+            return static_cast<std::int32_t>(id - 1);
         for (std::size_t i = 0; i < m_objects.size(); ++i)
             if (m_objects[i].id == id)
                 return static_cast<std::int32_t>(i);

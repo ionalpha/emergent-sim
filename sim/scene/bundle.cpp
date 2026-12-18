@@ -1,6 +1,8 @@
 #include "scene/bundle.hpp"
 
 #include "core/hash.hpp"
+#include "scene/aspects.hpp"
+#include "scene/container_aspect.hpp"
 #include "sim/heat.h"
 
 #include <cmath>
@@ -453,19 +455,18 @@ std::int32_t fixedFromC(double c)
     return static_cast<std::int32_t>(c * static_cast<double>(SIM_FIXED_ONE) + (c >= 0.0 ? 0.5 : -0.5));
 }
 
+// A bundle prop is a wall or floor of the room ("room") or anything else ("prop"). What a prop
+// does (heats, holds water, wicks) comes from its material and the aspects a scene gives it, never
+// from its kind.
 bool kindFromName(const std::string& s, SimObjectKind& out)
 {
-    static const std::pair<const char*, SimObjectKind> table[] = {
-        {"room", SIM_OBJECT_ROOM},         {"radiator", SIM_OBJECT_RADIATOR}, {"towel", SIM_OBJECT_TOWEL},
-        {"photograph", SIM_OBJECT_PHOTOGRAPH}, {"crate", SIM_OBJECT_CRATE},   {"prop", SIM_OBJECT_PROP},
-    };
-    for (const auto& e : table)
-        if (s == e.first)
-            {
-                out = e.second;
-                return true;
-            }
-    return false;
+    if (s == "room")
+        out = SIM_OBJECT_ROOM;
+    else if (s == "prop")
+        out = SIM_OBJECT_PROP;
+    else
+        return false;
+    return true;
 }
 
 bool readMaterial(const Json& j, const std::string& path, MaterialDesc& m, const Fail& fail)
@@ -510,7 +511,7 @@ bool readProp(const Json& j, const std::string& path, PropDesc& p, const Fail& f
     if (!validId(p.id))
         return fail(path + ".id", "lowercase letters, digits and underscores, 1 to 31 characters");
     if (!kindFromName(kind, p.kind))
-        return fail(path + ".kind", "unknown kind \"" + kind + "\"");
+        return fail(path + ".kind", "must be \"room\" or \"prop\", not \"" + kind + "\"");
     if (shape == "box")
         p.shape = SIM_SHAPE_BOX;
     else if (shape == "capsule")
@@ -865,12 +866,15 @@ Scene sceneFromContent(const SimWorldDesc& desc, const scene::Scene* content)
             p.isStatic = prop.isStatic;
             p.axis = placement.axis;
             p.angle = placement.radians;
-            if (prop.container)
+            std::size_t blockSize = 0;
+            scene::ContainerAspect container{};
+            const std::uint8_t* block = prop.aspect(scene::aspectId("container"), &blockSize);
+            if (scene::aspectCopy(block, blockSize, container))
             {
-                const float grams = placement.contentsG ? *placement.contentsG : prop.container->contentsG;
+                const float grams = placement.contentsG ? *placement.contentsG : container.contentsG;
                 p.waterMg = std::llround(static_cast<double>(grams) * 1000.0);
-                p.vesselCapacityMg = std::llround(static_cast<double>(prop.container->capacityG) * 1000.0);
-                p.vesselEvaporationMgPerStep = prop.container->evaporationMgPerStep;
+                p.vesselCapacityMg = std::llround(static_cast<double>(container.capacityG) * 1000.0);
+                p.vesselEvaporationMgPerStep = container.evaporationMgPerStep;
             }
             s.props.push_back(std::move(p));
         }

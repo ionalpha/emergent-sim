@@ -1,7 +1,8 @@
 sim_system(
     NAME    rigid_bodies
     PHASE   200
-    SOURCES rigid_bodies.cpp rigid_bodies.hpp
+    ASPECTS body
+    SOURCES rigid_bodies.cpp rigid_bodies.hpp aspects.cpp
     LINK    Jolt
     CONSUMES pushes
     TESTS   tests/rigid_bodies_tests.cpp)

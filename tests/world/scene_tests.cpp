@@ -28,12 +28,15 @@ const char* const kMaterial = R"({
 
 const char* const kProp = R"({
   "id": "box",
-  "kind": "prop",
   "material": "m",
-  "static": false,
-  "continuous": false,
-  "collision": [{ "box": { "half": [0.1, 0.1, 0.1] } }],
-  "convex_radius": 0.01
+  "aspects": {
+    "body": {
+      "static": false,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.1, 0.1, 0.1] } }],
+      "convex_radius": 0.01
+    }
+  }
 })";
 
 const char* const kScene = R"({
@@ -169,20 +172,19 @@ TEST_CASE("the shipped room has the objects, poses and heat source the old hard-
     struct Expect
     {
         const char* prop;
-        int32_t kind;
         int32_t isStatic;
         float at[3];
     };
     const Expect expected[] = {
-        {"radiator", SIM_OBJECT_RADIATOR, 1, {0.875f, 0.375f, 0.125f}},
-        {"towel", SIM_OBJECT_TOWEL, 0, {1.0f, 1.4f, 0.6f}},
-        {"photograph", SIM_OBJECT_PHOTOGRAPH, 0, {2.6f, 1.2f, 0.8f}},
-        {"crate", SIM_OBJECT_CRATE, 0, {1.6f, 0.4f, 1.4f}},
-        {"crate", SIM_OBJECT_CRATE, 0, {1.95f, 0.7f, 1.6f}},
-        {"crate", SIM_OBJECT_CRATE, 0, {2.3f, 1.0f, 1.4f}},
-        {"crate", SIM_OBJECT_CRATE, 0, {1.6f, 1.3f, 1.6f}},
-        {"crate", SIM_OBJECT_CRATE, 0, {1.95f, 1.6f, 1.4f}},
-        {"crate", SIM_OBJECT_CRATE, 0, {2.3f, 1.9f, 1.6f}},
+        {"radiator", 1, {0.875f, 0.375f, 0.125f}},
+        {"towel", 0, {1.0f, 1.4f, 0.6f}},
+        {"photograph", 0, {2.6f, 1.2f, 0.8f}},
+        {"crate", 0, {1.6f, 0.4f, 1.4f}},
+        {"crate", 0, {1.95f, 0.7f, 1.6f}},
+        {"crate", 0, {2.3f, 1.0f, 1.4f}},
+        {"crate", 0, {1.6f, 1.3f, 1.6f}},
+        {"crate", 0, {1.95f, 1.6f, 1.4f}},
+        {"crate", 0, {2.3f, 1.9f, 1.6f}},
     };
     for (int i = 0; i < 9; ++i)
     {
@@ -190,7 +192,7 @@ TEST_CASE("the shipped room has the objects, poses and heat source the old hard-
         INFO("object ", index);
         SimObjectInfo info{};
         REQUIRE(sim_world_object_info(w.ptr, index, &info) == 1);
-        CHECK(info.kind == expected[i].kind);
+        CHECK(info.kind == SIM_OBJECT_PROP);
         CHECK(info.is_static == expected[i].isStatic);
         CHECK(std::string(sim_world_object_prop(w.ptr, index)) == expected[i].prop);
         float pos[3] = {};
@@ -289,13 +291,15 @@ TEST_CASE("a numeric field of the world description changes the hash and bad one
 
 TEST_CASE("a container is data: capacity, contents and an opening in the prop's frame")
 {
-    const std::string jug = with(kProp, "\"convex_radius\": 0.01",
-                                 R"("convex_radius": 0.01,
-  "container": {
-    "capacity_g": 1500.0,
-    "contents_g": 1000.0,
-    "opening": { "at": [0.0, 0.1, 0.0], "direction": [0.0, 2.0, 0.0] }
-  })");
+    const std::string jug = with(kProp, R"("convex_radius": 0.01
+    })",
+                                 R"("convex_radius": 0.01
+    },
+    "container": {
+      "capacity_g": 1500.0,
+      "contents_g": 1000.0,
+      "opening": { "at": [0.0, 0.1, 0.0], "direction": [0.0, 2.0, 0.0] }
+    })");
     const uint64_t full = worldHash(fixture(kMaterial, jug));
     CHECK(full != worldHash(fixture()));
     CHECK(worldHash(fixture(kMaterial, with(jug, "1000.0", "900.0"))) != full);
@@ -307,13 +311,15 @@ TEST_CASE("a container is data: capacity, contents and an opening in the prop's 
 
 TEST_CASE("a container is refused when its numbers cannot be true")
 {
-    const std::string jug = with(kProp, "\"convex_radius\": 0.01",
-                                 R"("convex_radius": 0.01,
-  "container": {
-    "capacity_g": 1500.0,
-    "contents_g": 1000.0,
-    "opening": { "at": [0.0, 0.1, 0.0], "direction": [0.0, 1.0, 0.0] }
-  })");
+    const std::string jug = with(kProp, R"("convex_radius": 0.01
+    })",
+                                 R"("convex_radius": 0.01
+    },
+    "container": {
+      "capacity_g": 1500.0,
+      "contents_g": 1000.0,
+      "opening": { "at": [0.0, 0.1, 0.0], "direction": [0.0, 1.0, 0.0] }
+    })");
     REQUIRE(loadError(fixture(kMaterial, jug)).empty());
     refused(fixture(kMaterial, with(jug, "\"contents_g\": 1000.0", "\"contents_g\": 1500.5")), "contents_g");
     refused(fixture(kMaterial, with(jug, "\"contents_g\": 1000.0", "\"contents_g\": -1.0")), "contents_g");
@@ -330,13 +336,15 @@ TEST_CASE("a container is refused when its numbers cannot be true")
 
 TEST_CASE("a placement may start a container with its own water")
 {
-    const std::string jug = with(kProp, "\"convex_radius\": 0.01",
-                                 R"("convex_radius": 0.01,
-  "container": {
-    "capacity_g": 1500.0,
-    "contents_g": 0.0,
-    "opening": { "at": [0.0, 0.1, 0.0], "direction": [0.0, 1.0, 0.0] }
-  })");
+    const std::string jug = with(kProp, R"("convex_radius": 0.01
+    })",
+                                 R"("convex_radius": 0.01
+    },
+    "container": {
+      "capacity_g": 1500.0,
+      "contents_g": 0.0,
+      "opening": { "at": [0.0, 0.1, 0.0], "direction": [0.0, 1.0, 0.0] }
+    })");
     const std::string at = "\"at\": [1.0, 1.0, 1.0]";
     const std::string filled = with(kScene, at, at + ", \"contents_g\": 250.0");
     REQUIRE(loadError(fixture(kMaterial, jug, filled)).empty());
@@ -474,7 +482,8 @@ TEST_CASE("a chain is data: its links and lamp become objects and change the wor
     REQUIRE(sim_world_object_info(w.ptr, 7, &link) == 1);
     REQUIRE(sim_world_object_info(w.ptr, 10, &lamp) == 1);
     CHECK(link.kind == SIM_OBJECT_CHAIN_LINK);
-    CHECK(lamp.kind == SIM_OBJECT_LAMP);
+    CHECK(lamp.kind == SIM_OBJECT_PROP); // a lamp is a prop; the chain it hangs on is what makes it one
+    CHECK(std::string(sim_world_object_prop(w.ptr, 10)) == "box");
     CHECK(worldHash(b) != worldHash(fixture()));
     const struct
     {

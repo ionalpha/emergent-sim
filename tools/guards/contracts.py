@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 SCALAR_KEYS = {"NAME", "PHASE"}
-LIST_KEYS = {"SOURCES", "KERNELS", "LINK", "TESTS"}
+LIST_KEYS = {"SOURCES", "KERNELS", "LINK", "TESTS", "ASPECTS"}
 CONTRACT_KEYS = {"OWNS", "READS", "SNAPSHOTS", "EMITS", "CONSUMES", "AFTER"}
 ALL_KEYS = SCALAR_KEYS | LIST_KEYS | CONTRACT_KEYS
 IDENT = re.compile(r"[a-z][a-z0-9_]*")
@@ -85,7 +85,7 @@ def parse_declaration(dir_name: str, path: Path) -> Declaration | None:
     phase = decl.lists.get("PHASE", [])
     if phase and phase[0].isdigit():
         decl.phase = int(phase[0])
-    for key in CONTRACT_KEYS:
+    for key in CONTRACT_KEYS | {"ASPECTS"}:
         if key in decl.lists:
             if not decl.lists[key]:
                 decl.errors.append(f"{key} names nothing")
@@ -144,6 +144,7 @@ def check(decls: list[Declaration]) -> list[tuple[Declaration | None, str]]:
 
     declared          every system names at least one contract keyword
     unique writer     a resource has one OWNS
+    unique aspect     a prop.json aspect has one owner
     provider          every READS names an owned resource; every CONSUMES has an EMITS
     dead emission     every EMITS has a CONSUMES
     phase safety      an emitter runs strictly before each consumer, or the queue is cleared unread
@@ -164,6 +165,15 @@ def check(decls: list[Declaration]) -> list[tuple[Declaration | None, str]]:
         if not any(k in d.lists for k in CONTRACT_KEYS):
             bad(d, f"{d.name} declares no contract; add OWNS, READS, EMITS, CONSUMES or AFTER "
                    f"(docs/contracts.md)")
+
+    aspect_owners: dict[str, Declaration] = {}
+    for d in decls:
+        for a in d.get("ASPECTS"):
+            if a in aspect_owners and aspect_owners[a] is not d:
+                bad(d, f"aspect {a} is also owned by {aspect_owners[a].name}; an aspect has one owner")
+                bad(aspect_owners[a], f"aspect {a} is also owned by {d.name}; an aspect has one owner")
+            else:
+                aspect_owners[a] = d
 
     owners: dict[str, Declaration] = {}
     snapshots: set[str] = set()

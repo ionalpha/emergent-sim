@@ -1,11 +1,14 @@
 {
   "id": "test_lantern",
   "name": "Test lantern",
-  "kind": "prop",
   "material": "lamp_shade",
-  "static": true,
-  "continuous": false,
-  "collision": [{ "box": { "half": [0.1, 0.1, 0.1] } }],
-  "convex_radius": 0.01,
-  "light": { "colour": [0.4, 0.7, 1.0], "energy": 1.5, "range": 5.0, "offset": [0.0, 0.2, 0.0], "follows_temperature": true }
+  "aspects": {
+    "body": {
+      "static": true,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.1, 0.1, 0.1] } }],
+      "convex_radius": 0.01
+    },
+    "light": { "colour": [0.4, 0.7, 1.0], "energy": 1.5, "range": 5.0, "offset": [0.0, 0.2, 0.0], "follows_temperature": true }
+  }
 }

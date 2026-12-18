@@ -128,15 +128,10 @@ int sim_world_wipe(SimWorld* world, SimObjectId actor);
 
 typedef enum SimObjectKind
 {
-    SIM_OBJECT_ROOM = 0,
-    SIM_OBJECT_RADIATOR = 1,
-    SIM_OBJECT_TOWEL = 2,
-    SIM_OBJECT_PHOTOGRAPH = 3,
-    SIM_OBJECT_CRATE = 4,
-    SIM_OBJECT_CHARACTER = 5,
-    SIM_OBJECT_PROP = 6, /* any prop whose prop.json names no more specific kind */
-    SIM_OBJECT_LAMP = 7, /* a lamp hanging on a chain */
-    SIM_OBJECT_CHAIN_LINK = 8 /* one link of a hanging chain */
+    SIM_OBJECT_ROOM = 0,       /* the room shell: floor, ceiling and walls */
+    SIM_OBJECT_CHARACTER = 5,  /* a character */
+    SIM_OBJECT_PROP = 6,       /* anything placed from a prop file; what it is and does comes from its aspects */
+    SIM_OBJECT_CHAIN_LINK = 8  /* one link of a hanging chain */
 } SimObjectKind;
 
 typedef enum SimShape

@@ -1,4 +1,4 @@
-// A scene made only of content files: a prop with a `light` block and a stove with a switch. Nothing
+// A scene made only of content files: a prop with a `light` aspect and a stove with a switch. Nothing
 // here names that scene in C++ beyond its id; the same calls would run any other scene.
 // The loader's refusals for the `heater` and `light` blocks are tested with a file that is valid
 // except for the one value under test.
@@ -67,11 +67,13 @@ const char* const kScene = R"({
   "place": [{ "prop": "box", "at": [1.0, 1.0, 1.0] }]
 })";
 
+// `extra` is one more aspect block, written as `"name": { ... }`; it goes beside `body`.
 std::string propWith(const std::string& extra, bool isStatic = true)
 {
-    return std::string(R"({"id": "box", "kind": "prop", "material": "m", "static": )") + (isStatic ? "true" : "false") +
-           R"(, "continuous": false, "collision": [{ "box": { "half": [0.1, 0.1, 0.1] } }], "convex_radius": 0.01)" +
-           (extra.empty() ? "" : ", " + extra) + "}";
+    return std::string(R"({"id": "box", "material": "m", "aspects": { "body": { "static": )") +
+           (isStatic ? "true" : "false") +
+           R"(, "continuous": false, "collision": [{ "box": { "half": [0.1, 0.1, 0.1] } }], "convex_radius": 0.01 })" +
+           (extra.empty() ? "" : ", " + extra) + "} }";
 }
 
 Bundle fixture(const std::string& prop, const std::string& scene = kScene)
