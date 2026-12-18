@@ -82,7 +82,7 @@ radiator warming the air beside it, `H` hides it. The overlay's colour range is 
 warms the room by about a degree and a half in this time, so the range is narrow.
 
 `python -I tools/media/strip_png.py <png>...` removes metadata from pictures. The GIF is built by
-`tools/media/make_gif.py`, which needs ffmpeg on PATH, scales to 800 px wide at 15 fps, builds a
+`tools/media/make_gif.py`, which needs ffmpeg on PATH, scales to 640 px wide at 10 fps, builds a
 palette, fails if the file is 8 MB or more, and removes all metadata, so the GIF holds no timestamp or
 time zone.
 
