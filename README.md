@@ -19,7 +19,7 @@ The room is the start. The same code is meant to run many rooms once one room is
 Reality goes all the way down, so we draw a line. We simulate what a person in the room could see, feel or measure with ordinary instruments. Below that scale, a material's measured properties stand in for the mechanism.
 
 - **Air** is a grid of 25 cm cells, each with its own temperature, and humidity next. Air molecules are never simulated.
-- **Water** is an amount, held by a cell of air, a towel or a pane of glass, and we track where every gram goes. Drops appear where you could see them, as a bead running down the glass.
+- **Water** is always held by something: a drinking glass or a kettle, a puddle on the floor, a towel, a film on the window, or the air in one 25 cm cell. We track where every gram goes. Pour it, spill it or, later, break the glass it is in, and it ends up somewhere you can find it. Drops appear where you could see them, as a bead running down the window.
 - **Materials** carry numbers: how well they conduct heat, how much water they hold and how fast they give it up. A towel's fibres are a number for its absorbency.
 - **Solid objects** are rigid bodies with mass, friction and a material.
 - **Nothing atomic.** No chemistry, no molecules, no quantum effects.
@@ -40,6 +40,7 @@ The pull request adds what is missing (a material value, a rule, an object) with
 - **Same input, same result.** The simulation is exactly repeatable on any machine. Record a session and anyone can replay it to the same outcome, so every surprise can be studied.
 - **Shared rooms.** Several people can be in the room at once, each on their own machine. Every machine runs the whole simulation and they exchange only what each person does, so the network carries the same few bytes however deep the room gets. [docs/multiplayer.md](docs/multiplayer.md) has the model.
 - **Built to grow.** The world will be a grid of chunks: one room is one chunk, more rooms are more chunks, and chunks where nothing is happening sleep. Going deeper in one room should never force a rewrite later.
+- **Tune it without code.** Every number someone might want to change, from a towel's absorbency to walking speed, is data in `content/`. Code holds only what keeps the simulation exact and repeatable.
 - **Anyone can add what's missing.** The room grows by people spotting what it gets wrong and fixing it, one object or rule at a time.
 - **One room before two.** Before we add a second room, we want to see what people do with this one.
 
