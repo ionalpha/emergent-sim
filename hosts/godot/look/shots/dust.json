@@ -1,0 +1,74 @@
+{
+  "name": "dust",
+  "fps": 30,
+  "warmup_steps": 60,
+  "end_step": 300,
+  "report_from": 60,
+  "spawn": [
+    3.04,
+    0.05,
+    1.1
+  ],
+  "segments": [
+    {
+      "step": 0,
+      "steps_per_frame": 2
+    }
+  ],
+  "gif_windows": [
+    {
+      "from": 60,
+      "to": 300
+    }
+  ],
+  "stills": [
+    {
+      "name": "dust_before",
+      "step": 60
+    },
+    {
+      "name": "dust_after",
+      "step": 294
+    }
+  ],
+  "camera": [
+    {
+      "step": 0,
+      "eye": [
+        2.08,
+        1.22,
+        1.44
+      ],
+      "look": [
+        3.12,
+        1.05,
+        0.47
+      ],
+      "fov": 54
+    },
+    {
+      "step": 300,
+      "eye": [
+        2.08,
+        1.22,
+        1.44
+      ],
+      "look": [
+        3.12,
+        1.05,
+        0.47
+      ],
+      "fov": 54
+    }
+  ],
+  "inputs": [
+    {
+      "step": 90,
+      "press": "R"
+    },
+    {
+      "step": 91,
+      "release": "R"
+    }
+  ]
+}
