@@ -8,6 +8,7 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/json.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/plane_mesh.hpp>
@@ -25,13 +26,10 @@ using namespace godot;
 
 namespace
 {
-constexpr float kSliceMinC = 16.0f; // ambient: blue
-constexpr float kSliceMaxC = 40.0f; // red and above
-
-Color heatColor(int32_t cell)
+Color heatColor(int32_t cell, float coldC, float hotC)
 {
     const float c = static_cast<float>(cell) / static_cast<float>(SIM_FIXED_ONE);
-    const float t = std::clamp((c - kSliceMinC) / (kSliceMaxC - kSliceMinC), 0.0f, 1.0f);
+    const float t = std::clamp((c - coldC) / (hotC - coldC), 0.0f, 1.0f);
     return Color(0.15f, 0.25f, 0.9f).lerp(Color(1.0f, 0.15f, 0.05f), t);
 }
 
@@ -263,7 +261,8 @@ void SimRoom::_ready()
     m_inspector->add_theme_font_size_override("font_size", 14);
     m_inspectorLayer->add_child(m_inspector);
     add_child(m_inspectorLayer);
-    buildHeatSlice();
+    if (loadOverlayRange())
+        buildHeatSlice();
     syncObjects();
     updateHeatSlice();
     updateLabel();
@@ -614,6 +613,34 @@ void SimRoom::_physics_process(double)
     updateLabel();
 }
 
+// The temperatures the heat overlay draws as blue and as red come from look/heat_overlay.json
+// (units and valid range are in look/README.md). Bad data is refused: the overlay is not built.
+bool SimRoom::loadOverlayRange()
+{
+    const String path = "res://look/heat_overlay.json";
+    const Variant parsed = FileAccess::file_exists(path) ? JSON::parse_string(FileAccess::get_file_as_string(path))
+                                                         : Variant();
+    if (parsed.get_type() != Variant::DICTIONARY)
+    {
+        UtilityFunctions::push_error("SimRoom: ", path, " is missing or is not a JSON object; no heat overlay");
+        return false;
+    }
+    const Dictionary d = parsed;
+    const Variant cold = d.get("cold_c", Variant());
+    const Variant hot = d.get("hot_c", Variant());
+    const bool numbers = (cold.get_type() == Variant::FLOAT || cold.get_type() == Variant::INT) &&
+                         (hot.get_type() == Variant::FLOAT || hot.get_type() == Variant::INT);
+    if (!numbers || static_cast<double>(cold) < -100.0 || static_cast<double>(hot) > 1000.0 ||
+        !(static_cast<double>(cold) < static_cast<double>(hot)))
+    {
+        UtilityFunctions::push_error("SimRoom: ", path, ": cold_c and hot_c must be numbers, -100 <= cold_c < hot_c <= 1000");
+        return false;
+    }
+    m_overlayColdC = static_cast<float>(static_cast<double>(cold));
+    m_overlayHotC = static_cast<float>(static_cast<double>(hot));
+    return true;
+}
+
 void SimRoom::buildHeatSlice()
 {
     m_heatImage = Image::create_empty(m_cellsX, m_cellsZ, false, Image::FORMAT_RGB8);
@@ -691,7 +718,7 @@ void SimRoom::updateHeatSlice()
     const int32_t* cells = sim_world_heat_cells(m_world, &count);
     for (int32_t z = 0; z < hp.size_z; ++z)
         for (int32_t x = 0; x < hp.size_x; ++x)
-            m_heatImage->set_pixel(x, z, heatColor(cells[(z * hp.size_y + m_sliceY) * hp.size_x + x]));
+            m_heatImage->set_pixel(x, z, heatColor(cells[(z * hp.size_y + m_sliceY) * hp.size_x + x], m_overlayColdC, m_overlayHotC));
     m_heatTexture->update(m_heatImage);
 }
 

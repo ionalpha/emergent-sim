@@ -93,6 +93,7 @@ protected:
     static void _bind_methods();
 
 private:
+    bool loadOverlayRange();
     void buildHeatSlice();
     void stepOnce();
     void syncObjects();
@@ -131,5 +132,7 @@ private:
     godot::Ref<godot::ImageTexture> m_heatTexture;
     godot::MeshInstance3D* m_slice = nullptr;
     int m_sliceY = 0;
+    float m_overlayColdC = 0.0f; // drawn blue, from look/heat_overlay.json
+    float m_overlayHotC = 1.0f;  // drawn red
     godot::Label* m_label = nullptr;
 };

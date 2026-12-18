@@ -56,19 +56,35 @@ will join the same `material.json`.
 Godot --path hosts/godot --resolution 1280x720 -s res://tools/capture.gd -- <output prefix>
 ```
 
-`tools/movie.gd` plays a fixed 6 second shot with Godot's Movie Maker: a pan from the door to the
-window in daylight, then `H` is pressed twice to show and hide the heat overlay. The camera path is
-fixed and no player input is sent, so every run starts from the same room. The output directory
-must exist:
+`tools/movie.gd` plays a shot file with Godot's Movie Maker. `tools/media/record_shot.py` runs it and
+turns the frames into a GIF; see `hosts/godot/README.md` for the command.
 
-```
-Godot --path hosts/godot --resolution 1280x720 --write-movie <dir>/frame.png --fixed-fps 30 -s res://tools/movie.gd
-python -I tools/media/make_gif.py <dir> room.gif
-```
+**Shot file** (`look/shots/<name>.json`). Everything is keyed by simulation step (60 per second), never
+by time, so the same file gives the same pictures at any frame rate.
 
-`make_gif.py` needs ffmpeg on PATH. It drops the 2 second warmup, scales to 800 px wide at 15 fps,
-builds a palette and fails if the file is 8 MB or more. It removes all metadata, so the GIF holds no
-timestamp or time zone. `python -I tools/media/strip_png.py <png>...` does the same for pictures.
+| Field | Unit, range | Meaning |
+|---|---|---|
+| `name` | text | printed with the end hash |
+| `fps` | 1 to 60, whole | frames per second of the recording; steps per frame is 60 / `fps` |
+| `warmup_steps` | 0 or more | steps at the start left out of the GIF while global illumination settles |
+| `end_step` | 1 or more | the shot ends at the first frame whose step count reaches this |
+| `camera` | list, steps ascending | keyframes `{step, eye, look, fov}`; `eye` and `look` are `[x, y, z]` in metres, or `{"character": [x, y, z]}` for an offset from the character's feet; `fov` in degrees; motion between keys is a smoothstep |
+| `inputs` | list, steps ascending | `{step, press: KEY}`, `{step, release: KEY}` or `{step, mouse: [dx, dy]}` (pixels); delivered as key and mouse events just before the step they name |
+| `stills` | list | `{name, step}`: frames `record_shot.py --stills` saves as pictures |
+
+A step count seen at frame time is odd when `fps` is 30 (two steps per frame), so an input at step 5 is
+delivered before the step the room takes next at or after 5.
+
+The showcase is one continuous take of the room in daylight: `V` for third person, `F` shakes the
+room and the crates tumble, `W` walks the character into a crate, `H` shows the heat slice with the
+radiator warming the air beside it, `H` hides it. The overlay's colour range is data too:
+`look/heat_overlay.json` (`cold_c` to `hot_c`, degrees Celsius, `cold_c` below `hot_c`). The radiator
+warms the room by about a degree and a half in this time, so the range is narrow.
+
+`python -I tools/media/strip_png.py <png>...` removes metadata from pictures. The GIF is built by
+`tools/media/make_gif.py`, which needs ffmpeg on PATH, scales to 800 px wide at 15 fps, builds a
+palette, fails if the file is 8 MB or more, and removes all metadata, so the GIF holds no timestamp or
+time zone.
 
 The pictures and the GIF are not kept in the repository: they are hosted with the pull request that
 shows them.

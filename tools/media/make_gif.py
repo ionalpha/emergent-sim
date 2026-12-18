@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Turns the frames Godot's Movie Maker wrote (hosts/godot/tools/movie.gd) into a GIF.
 
-    python -I tools/media/make_gif.py <frames dir> <output.gif>
+    python -I tools/media/make_gif.py <frames dir> <output.gif> [--skip N] [--source-fps N]
 
-The warmup frames of the movie are dropped (the global illumination is still settling) and the
+The first N frames of the movie are dropped (the global illumination is still settling) and the
 rest is scaled to 800 px wide at 15 fps with a generated palette. All metadata is removed, so the
 file carries no timestamp or timezone. Needs ffmpeg on PATH. Fails if the result is 8 MB or more.
+tools/media/record_shot.py passes --skip and --source-fps from the shot file.
 """
 import glob
 import os
@@ -13,8 +14,8 @@ import shutil
 import subprocess
 import sys
 
-WARMUP = 60        # equal to WARMUP in hosts/godot/tools/movie.gd
-SOURCE_FPS = 30    # equal to --fixed-fps
+WARMUP = 60        # frames dropped when --skip is not given
+SOURCE_FPS = 30    # the --fixed-fps the movie was recorded at, when --source-fps is not given
 GIF_FPS = 15
 WIDTH = 800
 COLORS = 128       # a smaller palette keeps the textured room under the size limit
@@ -22,13 +23,27 @@ LIMIT_BYTES = 8 * 1024 * 1024
 
 
 def main(argv):
-    if len(argv) != 3:
+    args = argv[1:]
+    warmup, source_fps = WARMUP, SOURCE_FPS
+    try:
+        while "--skip" in args:
+            i = args.index("--skip")
+            warmup = int(args[i + 1])
+            del args[i:i + 2]
+        while "--source-fps" in args:
+            i = args.index("--source-fps")
+            source_fps = int(args[i + 1])
+            del args[i:i + 2]
+    except (IndexError, ValueError):
         print(__doc__)
         return 2
-    frames, out = argv[1], argv[2]
+    if len(args) != 2 or warmup < 0 or source_fps <= 0:
+        print(__doc__)
+        return 2
+    frames, out = args
     count = len(glob.glob(os.path.join(frames, "frame*.png")))
-    if count <= WARMUP:
-        print(f"error: {count} frames in {frames}, need more than {WARMUP}")
+    if count <= warmup:
+        print(f"error: {count} frames in {frames}, need more than {warmup}")
         return 1
     if shutil.which("ffmpeg") is None:
         print("error: ffmpeg is not on PATH")
@@ -40,7 +55,7 @@ def main(argv):
              "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle")
     cmd = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-framerate", str(SOURCE_FPS), "-start_number", str(WARMUP), "-i", pattern,
+        "-framerate", str(source_fps), "-start_number", str(warmup), "-i", pattern,
         "-filter_complex", graph,
         "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-loop", "0", out,
     ]

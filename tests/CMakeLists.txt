@@ -73,6 +73,17 @@ if(SIM_BUILD_GODOT)
             TIMEOUT 120 FIXTURES_REQUIRED godot_project
             PASS_REGULAR_EXPRESSION "autopilot: step [0-9]+, view first person, feet"
             FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|Cannot get class|Parse Error")
+
+        # The README showcase shot, played twice headless (no window): both runs must end in the same
+        # state hash. Recording the GIF itself needs a rendering window and is not part of CTest.
+        if(Python3_FOUND)
+            add_test(NAME godot.showcase_shot_hash
+                     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tools/media/record_shot.py"
+                             --hash-only --godot "${SIM_GODOT_EXE}")
+            set_tests_properties(godot.showcase_shot_hash PROPERTIES
+                TIMEOUT 180 FIXTURES_REQUIRED godot_project
+                PASS_REGULAR_EXPRESSION "showcase: [0-9]+ steps, hash ([0-9a-f]+) then")
+        endif()
     endif()
 endif()
 
