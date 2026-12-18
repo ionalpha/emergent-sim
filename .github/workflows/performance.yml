@@ -1,0 +1,43 @@
+name: Simulation performance
+
+on:
+  pull_request:
+    paths:
+      - 'sim/**'
+      - 'content/**'
+      - 'hosts/headless/**'
+      - 'experiments/**'
+      - 'tests/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'tools/bootstrap.cmake'
+      - '.github/workflows/performance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  room-costs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Bootstrap pinned tools
+        run: cmake -P tools/bootstrap.cmake
+      - name: Configure the simulation without Godot
+        run: cmake --preset linux -DSIM_BUILD_GODOT=OFF -DSIM_WARNINGS_AS_ERRORS=ON
+      - name: Build the performance tests
+        run: cmake --build --preset linux --target sim_costs --parallel 4
+      # Count allocations and compare state hashes. The speed check uses a local reference loop.
+      - name: Check simulation work budgets
+        run: ctest --preset linux -L '^perf$' --no-tests=error -V
