@@ -168,10 +168,24 @@ TEST_CASE("the shipped room has the objects, poses and heat source the old hard-
     CHECK(heat.source_index == 3 + 1 * 16 + 0 * 16 * 10); // the cell holding the radiator's centre
     CHECK(heat.source_amount == SIM_FIXED_ONE / 2);
 
-    // Shell 6, placements 18, lamp chain 9, blind 15, cord links 16 and plug.
-    REQUIRE(sim_world_object_count(w.ptr) == 65);
+    // Shell 6, placements 19, lamp chain 9, blind 15, cord links 16 and plug.
+    REQUIRE(sim_world_object_count(w.ptr) == 66);
     CHECK(std::string(sim_world_object_prop(w.ptr, 22)) == "wall_socket");
     CHECK(std::string(sim_world_object_prop(w.ptr, 23)) == "aquarium");
+    CHECK(std::string(sim_world_object_prop(w.ptr, 24)) == "aquarium_cabinet");
+    SimObjectInfo tank{}, cabinet{};
+    float tankAt[3]{}, cabinetAt[3]{}, rotation[4]{};
+    REQUIRE(sim_world_object_info(w.ptr, 23, &tank));
+    REQUIRE(sim_world_object_info(w.ptr, 24, &cabinet));
+    REQUIRE(sim_world_object_pose(w.ptr, 23, tankAt, rotation));
+    REQUIRE(sim_world_object_pose(w.ptr, 24, cabinetAt, rotation));
+    CHECK(cabinet.is_static == 1);
+    CHECK(cabinetAt[1] == doctest::Approx(cabinet.extents[1]));
+    CHECK(tankAt[1] - tank.extents[1] == doctest::Approx(cabinetAt[1] + cabinet.extents[1]));
+    for (int axis : {0, 2})
+        CHECK(std::abs(tankAt[axis] - cabinetAt[axis]) + tank.extents[axis] <= cabinet.extents[axis]);
+    CHECK(cabinetAt[2] + cabinet.extents[2] < 0.6f);
+    CHECK(tankAt[2] + 0.158f > cabinetAt[2] + cabinet.extents[2]);
     struct Expect
     {
         const char* prop;

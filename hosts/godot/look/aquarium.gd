@@ -34,6 +34,18 @@ func _ready() -> void:
     global_transform = body.global_transform
     var trim := solid(Color("263538"), 0.27)
     var brass := solid(Color("ba9460"), 0.24)
+    var cabinet := room.prop_node("aquarium_cabinet")
+    if cabinet:
+        var center := to_local(cabinet.global_position)
+        var wood := solid(Color("82583d"), 0.43)
+        var inset := solid(Color("67442f"), 0.51)
+        box(Vector3(0.78, 0.028, 0.392), center + Vector3(0, 0.406, 0), wood)
+        box(Vector3(0.764, 0.061, 0.384), center + Vector3(0, -0.389, 0), trim)
+        for side in [-1.0, 1.0]:
+            var door := center + Vector3(side * 0.187, 0.018, 0.193)
+            box(Vector3(0.367, 0.723, 0.009), door, wood)
+            box(Vector3(0.307, 0.659, 0.004), door + Vector3(0, 0, 0.006), inset)
+            box(Vector3(0.009, 0.093, 0.016), door + Vector3(-side * 0.134, 0.231, 0.015), brass)
     var glass := ShaderMaterial.new()
     glass.shader = preload("res://look/aquarium.gdshader")
     glass.set_shader_parameter("thickness", 0.12)
@@ -56,10 +68,11 @@ func _ready() -> void:
             Vector3(-0.205, -0.11 + mark * 0.02, 0.126), brass)
     water = box(Vector3(0.469, 1, 0.239), Vector3.ZERO, liquid)
     box(Vector3(0.028, 0.022, 0.038), Vector3(0.15, -0.038, 0.14), brass)
-    stream = box(Vector3(0.006, 0.102, 0.006), Vector3(0.15, -0.089, 0.158), liquid)
+    var drop := global_position.y - 0.038
+    stream = box(Vector3(0.006, drop, 0.006), Vector3(0.15, -0.038 - drop * 0.5, 0.158), liquid)
     pool = MeshInstance3D.new()
     pool.mesh = SphereMesh.new()
-    pool.position = Vector3(0.15, -0.138, 0.19)
+    pool.position = Vector3(0.15, 0.002 - global_position.y, 0.158)
     pool.material_override = liquid
     add_child(pool)
     box(Vector3(0.23, 0.035, 0.006), Vector3(-0.005, -0.109, 0.13), trim)
@@ -83,6 +96,7 @@ func _process(_dt: float) -> void:
     var width := clampf(sqrt(maxf(flow, 0.0) / 960.0), 0.05, 1.5)
     stream.scale = Vector3(width, 1.0, width)
     var radius := minf(0.47, sqrt(maxf(0, room.measure("tank_pool_mg")) / 16000000.0))
+    pool.position.z = 0.158 + radius * 0.70
     pool.visible = radius > 0
     pool.scale = Vector3(maxf(0.001, radius * 2), 0.003, maxf(0.001, radius * 1.5))
     if height <= 0:

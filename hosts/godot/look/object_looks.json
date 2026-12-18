@@ -33,6 +33,11 @@
       ],
       "roughness": 0.5
     },
+    "aquarium_cabinet": {
+      "tile": 1.5,
+      "tint": [0.73, 0.55, 0.38],
+      "roughness": 0.45
+    },
     "blind_slat": {
       "tile": 2.0,
       "tint": [
