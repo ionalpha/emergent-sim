@@ -1,0 +1,78 @@
+{
+  "name": "gallery_shake",
+  "fps": 30,
+  "warmup_steps": 60,
+  "end_step": 360,
+  "report_from": 80,
+  "spawn": [
+    3.2,
+    0.05,
+    0.9
+  ],
+  "segments": [
+    {
+      "step": 0,
+      "steps_per_frame": 2
+    }
+  ],
+  "gif_windows": [
+    {
+      "from": 80,
+      "to": 360
+    }
+  ],
+  "stills": [
+    {
+      "name": "rest",
+      "step": 110
+    },
+    {
+      "name": "shake",
+      "step": 162
+    },
+    {
+      "name": "settle",
+      "step": 340
+    }
+  ],
+  "camera": [
+    {
+      "step": 0,
+      "eye": [
+        0.24,
+        1.37,
+        2.76
+      ],
+      "look": [
+        2.26,
+        1.07,
+        1.19
+      ],
+      "fov": 62
+    },
+    {
+      "step": 360,
+      "eye": [
+        0.24,
+        1.37,
+        2.76
+      ],
+      "look": [
+        2.26,
+        1.07,
+        1.19
+      ],
+      "fov": 62
+    }
+  ],
+  "inputs": [
+    {
+      "step": 130,
+      "press": "F"
+    },
+    {
+      "step": 131,
+      "release": "F"
+    }
+  ]
+}
