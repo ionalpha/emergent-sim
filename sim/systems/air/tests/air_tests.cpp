@@ -17,7 +17,7 @@ namespace
 std::unique_ptr<simtest::Scene> editedRoom(const std::vector<std::pair<std::string, std::string>>& edits,
                                            simtest::Bundle& bundle)
 {
-    bundle = simtest::shippedContent();
+    bundle = simtest::roomFixture();
     for (const auto& [from, to] : edits)
     {
         bool found = false;

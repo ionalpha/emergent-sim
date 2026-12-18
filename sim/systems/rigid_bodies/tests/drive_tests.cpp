@@ -42,7 +42,7 @@ struct EditedRoom
 {
     EditedRoom(const std::string& from, const std::string& to)
     {
-        bundle = simtest::shippedContent();
+        bundle = simtest::roomFixture();
         bool found = false;
         for (auto& text : bundle.texts)
         {

@@ -35,7 +35,7 @@ struct Bundle
     }
 };
 
-inline Bundle readDirectory(const std::filesystem::path& root)
+inline Bundle readDirectory(const std::filesystem::path& root, const std::string& sceneFolder = {})
 {
     std::vector<std::filesystem::path> paths;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(root))
@@ -48,7 +48,11 @@ inline Bundle readDirectory(const std::filesystem::path& root)
         const std::string name = path.filename().string();
         int32_t kind = -1;
         if (name == "scene.json")
+        {
+            if (!sceneFolder.empty() && path.parent_path().filename() != sceneFolder)
+                continue;
             kind = SIM_CONTENT_SCENE;
+        }
         else if (name == "prop.json")
             kind = SIM_CONTENT_PROP;
         else if (name == "material.json")
@@ -83,6 +87,13 @@ struct Scene
 inline Bundle& shippedContent()
 {
     static Bundle bundle = readDirectory(SIM_CONTENT_DIR);
+    return bundle;
+}
+
+// Tests that patch a room placement must not patch a matching placement in a different scene.
+inline const Bundle& roomFixture()
+{
+    static const Bundle bundle = readDirectory(SIM_CONTENT_DIR, "room");
     return bundle;
 }
 
