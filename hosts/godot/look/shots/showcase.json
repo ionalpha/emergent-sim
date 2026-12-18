@@ -1,30 +1,106 @@
 {
   "name": "showcase",
   "fps": 30,
-  "warmup_steps": 120,
-  "end_step": 840,
+  "warmup_steps": 60,
+  "end_step": 12600,
+  "report_from": 12300,
+  "spawn": [
+    3.2,
+    0.05,
+    0.9
+  ],
+  "segments": [
+    {
+      "step": 0,
+      "steps_per_frame": 60
+    },
+    {
+      "step": 12300,
+      "steps_per_frame": 2
+    }
+  ],
+  "gif_windows": [
+    {
+      "from": 12300,
+      "to": 12600
+    }
+  ],
   "stills": [
-    {"name": "shake", "step": 250},
-    {"name": "push", "step": 490},
-    {"name": "heat", "step": 740}
+    {
+      "name": "before",
+      "step": 12320
+    },
+    {
+      "name": "shake",
+      "step": 12400
+    },
+    {
+      "name": "settled",
+      "step": 12590
+    }
   ],
   "camera": [
-    {"step": 0, "eye": [3.7, 2.1, 0.4], "look": [1.5, 0.5, 1.8], "fov": 70},
-    {"step": 300, "eye": [3.5, 2.0, 0.5], "look": [1.6, 0.5, 1.8], "fov": 70},
-    {"step": 440, "eye": [3.6, 1.8, 1.4], "look": {"character": [0.0, 0.8, 0.0]}, "fov": 66},
-    {"step": 570, "eye": [3.6, 1.8, 1.4], "look": {"character": [0.0, 0.8, 0.0]}, "fov": 66},
-    {"step": 670, "eye": [0.2, 2.1, 1.7], "look": [1.2, 0.3, 0.2], "fov": 70},
-    {"step": 840, "eye": [0.2, 2.1, 1.7], "look": [1.2, 0.3, 0.2], "fov": 70}
+    {
+      "step": 0,
+      "eye": [
+        3.8,
+        1.45,
+        2.6
+      ],
+      "look": [
+        3.0,
+        1.1,
+        0.4
+      ],
+      "fov": 55
+    },
+    {
+      "step": 12600,
+      "eye": [
+        3.8,
+        1.45,
+        2.6
+      ],
+      "look": [
+        3.0,
+        1.1,
+        0.4
+      ],
+      "fov": 55
+    }
   ],
   "inputs": [
-    {"step": 5, "press": "V"},
-    {"step": 190, "press": "F"},
-    {"step": 191, "release": "F"},
-    {"step": 450, "press": "W"},
-    {"step": 495, "release": "W"},
-    {"step": 640, "press": "H"},
-    {"step": 641, "release": "H"},
-    {"step": 780, "press": "H"},
-    {"step": 781, "release": "H"}
+    {
+      "step": 5,
+      "press": "E"
+    },
+    {
+      "step": 6,
+      "release": "E"
+    },
+    {
+      "step": 20,
+      "press": "S"
+    },
+    {
+      "step": 260,
+      "release": "S"
+    },
+    {
+      "step": 270,
+      "press": "A"
+    },
+    {
+      "step": 600,
+      "release": "A"
+    },
+    {
+      "step": 12340,
+      "press": "F"
+    },
+    {
+      "step": 12341,
+      "release": "F"
+    }
   ]
 }

@@ -24,6 +24,10 @@ extends SceneTree
 # Because the scale changes how many steps a frame holds, the script prints one line per frame,
 # `f <frame index> <step>`, and record_shot.py uses them to find the frame for a step. A second
 # user argument `--no-plume` leaves the steam out; the hash must not change.
+#
+# "report_from" (a step) makes the script print, when the shot ends, one `moved` line for every object
+# that travelled or turned since that step. That is how a shot's claim ("these crates travel and
+# rotate") is checked from numbers.
 
 const DEFAULT_SHOT := "res://look/shots/showcase.json"
 
@@ -40,6 +44,8 @@ var _segments: Array = []
 var _lights: Array = []
 var _fps := 30
 var _next_light := 0
+var _report_from := -1
+var _report_start := {}
 
 
 func _initialize() -> void:
@@ -61,6 +67,7 @@ func _initialize() -> void:
     _fps = int(_shot["fps"])
     _segments = _shot.get("segments", [])
     _lights = _shot.get("lights", [])
+    _report_from = int(_shot.get("report_from", -1))
     var main := (load("res://main.tscn") as PackedScene).instantiate()
     if _shot.has("spawn"):
         var at: Array = _shot["spawn"]
@@ -116,6 +123,10 @@ func _process(_delta: float) -> bool:
             inspector.visible = false
     var step := _room.step_count() as int
     print("f %d %d" % [_frame - 1, step])
+    if _report_from >= 0 and _report_start.is_empty() and step >= _report_from:
+        for node in _room.get_children():
+            if node is Node3D and String(node.name).begins_with("Object"):
+                _report_start[node.name] = node.global_transform
     _place_camera(step)
     if _shot.has("profile_steps"):
         var window: Array = _shot["profile_steps"]
@@ -126,6 +137,7 @@ func _process(_delta: float) -> bool:
                 RenderingServer.viewport_get_measured_render_time_gpu(viewport),
                 RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)])
     if step >= _end_step:
+        _print_report()
         print("shot %s steps %d frames %d hash %s" % [_shot.get("name", "?"), step, _frame, _room.state_hash()])
         quit()
         return true
@@ -182,3 +194,16 @@ func _character_feet() -> Vector3:
     var id := _player.call("get_character") as int
     var state := _room.call("character_state", id) as Dictionary
     return state["feet"] if state.has("feet") else Vector3.ZERO
+
+
+# One line per object that moved more than 5 cm or turned more than 5 degrees since "report_from".
+func _print_report() -> void:
+    for name in _report_start:
+        var node := _room.get_node_or_null(NodePath(name)) as Node3D
+        if node == null:
+            continue
+        var before: Transform3D = _report_start[name]
+        var metres := node.global_position.distance_to(before.origin)
+        var degrees := rad_to_deg((node.global_basis.get_rotation_quaternion() * before.basis.get_rotation_quaternion().inverse()).get_angle())
+        if metres > 0.05 or degrees > 5.0:
+            print("moved %s %.2f m, turned %.0f deg" % [name, metres, degrees])

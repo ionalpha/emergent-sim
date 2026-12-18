@@ -4,7 +4,7 @@
     python -I tools/media/make_gif.py <frames dir> <output.gif> [--skip N] [--source-fps N]
 
 The first N frames of the movie are dropped (the global illumination is still settling) and the
-rest is scaled to 800 px wide at 15 fps with a generated palette. All metadata is removed, so the
+rest is scaled to 640 px wide at 10 fps with a generated palette. All metadata is removed, so the
 file carries no timestamp or timezone. Needs ffmpeg on PATH. Fails if the result is 8 MB or more.
 tools/media/record_shot.py passes --skip and --source-fps from the shot file.
 """
@@ -16,9 +16,9 @@ import sys
 
 WARMUP = 60        # frames dropped when --skip is not given
 SOURCE_FPS = 30    # the --fixed-fps the movie was recorded at, when --source-fps is not given
-GIF_FPS = 15
-WIDTH = 800
-COLORS = 128       # a smaller palette keeps the textured room under the size limit
+GIF_FPS = 10
+WIDTH = 640
+COLORS = 96        # a smaller palette keeps the textured room under the size limit
 LIMIT_BYTES = 8 * 1024 * 1024
 
 
