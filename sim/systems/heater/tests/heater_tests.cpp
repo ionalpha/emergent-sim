@@ -31,10 +31,10 @@ SimObjectId idOfProp(const World& w, const char* prop)
 const float kNearHob[3] = {3.15f, 0.05f, 1.2f}; // in front of the counter, inside the hob's reach
 const float kFarAway[3] = {0.5f, 0.05f, 2.6f};  // across the room
 
-// The pan: 0.2 m x 0.2 m x 0.015 m of aluminium (2700 kg/m3, 897 J/(kg K)) heated by 1500 W.
-constexpr double kPanCapacityJPerK = 0.2 * 0.2 * 0.015 * 2700.0 * 897.0; // 1453.14
+// A 1.62 kg aluminium shell heated by 1500 W.
+constexpr double kPanCapacityJPerK = 1.62 * 897.0; // 1453.14
 constexpr double kHobPowerW = 1500.0;
-constexpr double kAluminiumCouplingWM2K = 10.0; // content/materials/aluminium/material.json
+constexpr double kAluminiumCouplingWM2K = 10.0; // content/materials/pan_shell/material.json
 
 double panC(const World& w)
 {
@@ -84,7 +84,7 @@ TEST_CASE("a switched-on hob warms the pan by power times time over heat capacit
     // per step, where r = h A / 60 / C (h = the aluminium's air coupling, A = the pan's surface),
     // so after m heated steps the excess is (q / r) (1 - (1 - r)^m). With no loss it is P t / C.
     const double q = kHobPowerW / 60.0 / kPanCapacityJPerK;
-    const double area = 2.0 * (0.2 * 0.2 + 2.0 * 0.2 * 0.015);
+    const double area = 0.092; // m2, walls, opening and handle
     const double r = kAluminiumCouplingWM2K * area / 60.0 / kPanCapacityJPerK;
     const int heated = n + 1;
     const double expected = q / r * (1.0 - std::pow(1.0 - r, heated));
@@ -155,7 +155,7 @@ TEST_CASE("the pan levels off at the hob's limit because its air loss is far bel
     REQUIRE(w.ptr != nullptr);
     const SimObjectId cook = sim_world_add_character(w.ptr, kNearHob);
     REQUIRE(sim_world_input_heater(w.ptr, cook, idOfProp(w, "hob"), 1) == 1);
-    // The aluminium hands the air 10 W/(m2 K) over 0.092 m2, under 1 W per kelvin, so 1500 W
+    // The pan hands the air 10 W/(m2 K) over 0.092 m2, 0.92 W per kelvin, so 1500 W
     // would level it near 1600 K above the air. The hob's 250 C limit comes first, in about 220 s.
     steps(w, 60 * 300);
     const double t300 = panC(w);

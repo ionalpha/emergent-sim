@@ -17,5 +17,6 @@ void fragment() {
 }
 
 void light() {
-    DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * mix(0.86, 0.22, resting);
+    float forward_peak = pow(max(dot(-LIGHT, VIEW), 0.0), 5.0);
+    DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * mix(0.76 + 0.68 * forward_peak, 0.22, resting);
 }

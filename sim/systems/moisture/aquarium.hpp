@@ -1,5 +1,6 @@
 #pragma once
 #include "core/hash.hpp"
+#include "floor_film.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -8,7 +9,7 @@ namespace sim
 {
 struct TankProfile
 {
-    std::int32_t height, outlet, area, exchange, initial, interval;
+    std::int32_t height, outlet, area, exchange, initial, interval, tapX, tapZ, pitch, spread;
 };
 
 struct Aquarium
@@ -18,6 +19,9 @@ struct Aquarium
     std::size_t index{};
     bool open{};
     Mass pool{}, poolEnergy{}, oxygen{}, lastLeak{}, gasRemainder{};
+
+    FloorFilm floor;
+    Mass hitMm{}, caught{};
 
     Mass level(Mass water, Mass capacity) const
     {
@@ -34,6 +38,12 @@ struct Aquarium
         h.value(oxygen);
         h.value(gasRemainder);
         h.value(lastLeak);
+        if (profile.spread)
+        {
+            h.value(hitMm);
+            h.value(caught);
+            floor.hash(h);
+        }
     }
 
     template<class Vessel>

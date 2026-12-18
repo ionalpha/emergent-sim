@@ -3,7 +3,11 @@
 ## Fishless glass tank
 
 Press L within reach to toggle a side leak. sim_tank_toggle queues this for the character or world. Spectators never send it. The aquarium aspect requires a single static container. height_mm (1..2000) and outlet_mm (1..height-1) specify liquid column and aperture. area_mm2 (1..1000) is effective outlet area. evaporation_interval_steps (1..3600) spaces whole-milligram surface exchange. exchange_steps (1..1000000) relaxes dissolved oxygen towards atmospheric equilibrium from initial_ug_l (0..30000). The sea-level approximation interpolates [NC State's table](https://haywood.ces.ncsu.edu/dissolvedoxygensaturationinfreshwater/) between 0 and 30 C. The gas reservoir is external.
-Read tank_um, tank_pa, tank_open, tank_leak_mg (last step), tank_pool_mg and tank_oxygen_ug_l with sim_world_measure. Liquid and sensible heat move into a pooled store. Pressure and efflux assume a level free surface. The static collision envelope does not admit submerged bodies.
+Read tank_um, tank_pa, tank_open, tank_leak_mg (last step), tank_pool_mg and tank_oxygen_ug_l with sim_world_measure. Liquid and sensible heat move into a pooled store or the highest upward-facing vessel under the spout. Catch volume is limited to free capacity. The stream intersects a rectangular top face. Other obstructions and tipping liquid out of vessels are outside this model.
+
+For the room's axis-aligned aquarium, supply tap_x_mm (-2000..2000) and tap_z_mm (1..2000) from the tank centre, film_pitch_mm (1..200) and spread_steps (1..3600) together. Omit all four for the pooled model. Read tap_x_mm, tap_y_mm, tap_z_mm, film_pitch_mm, tank_hit_mm (height from floor), tank_caught_mg (last step) and floor_cells (wet count) through sim_world_measure.
+
+sim_floor_read copies a 24 by 16 grid of milligrams in +X then +Z order. Excess lands at (12,1). Each spread step sends one eighth of each positive neighbour difference across that edge. Closed boundaries retain water. The grid describes the distribution of tank_pool_mg and shares its heat total. It cannot evaporate or exchange water with the tabletop experiment yet. The existing valve input retains its seat rules. Peers hash and restore the grid and catch readings with the aquarium. Pressure and efflux assume a level free surface. The static collision envelope does not admit submerged bodies.
 
 - **Aspect:** owns `container` (`aspects.container` in a prop.json: capacity, starting contents, opening, evaporation). Fields and ranges are in [content/props/README.md](../../../content/props/README.md#container).
 

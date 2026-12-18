@@ -35,7 +35,7 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | `physical.density` | kg/m³ | above 0 to 30000 | yes | rigid bodies |
 | `physical.friction` | none | 0 to 10 | yes | rigid bodies |
 | `physical.restitution` | none | 0 to 1 | yes | rigid bodies |
-| `air_coupling` | W/(m^2 K), heat a vessel or prop of this material exchanges with the room air per square metre of its outside | 0 to 1000 | no. 0 uses the room-wide exchange divisor | the pan's aluminium uses 10 (a placeholder for still air) |
+| `air_coupling` | W/(m^2 K), heat a vessel or prop of this material exchanges with the room air per square metre of its outside | 0 to 1000 | no. 0 uses the room-wide exchange divisor | the pan shell uses 10 over its exposed area |
 | `physical.conductivity` | W/(m·K) | above 0 to 1000 | no | carried and hashed; no system reads it yet |
 | `physical.specific_heat` | J/(kg·K) | above 0 to 20000 | no | carried and hashed; no system reads it yet |
 | `physical.ignition_temperature` | K | above 0 to 5000 | no | carried and hashed; no system reads it yet |

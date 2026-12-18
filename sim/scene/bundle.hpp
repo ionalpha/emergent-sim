@@ -59,6 +59,7 @@ struct PropDesc
     // the scene gives none, which means the prop starts at the room's ambient temperature.
     std::int32_t initialC = INT32_MIN;
     // An open vessel (a pan): its water is not held by the material. 0 means the prop is no vessel.
+    std::int32_t exposedAreaCm2 = 0; // 0 uses the collision surface
     std::int64_t vesselCapacityMg = 0;     // most water it holds
     std::int32_t vesselEvaporationMgPerStep = 0; // most it loses to the air per step below boiling
 };

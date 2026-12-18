@@ -29,12 +29,21 @@ bool readTank(AspectRead& in)
     r.integer("exchange_steps", 1, 1000000, exchange);
     r.integer("evaporation_interval_steps", 1, 3600, interval);
     r.integer("initial_ug_l", 0, 30000, initial);
+    std::int64_t x{}, z{}, pitch{}, spread{};
+    if (r.get("tap_x_mm", false))
+    {
+        r.integer("tap_x_mm", -2000, 2000, x);
+        r.integer("tap_z_mm", 1, 2000, z);
+        r.integer("film_pitch_mm", 1, 200, pitch);
+        r.integer("spread_steps", 1, 3600, spread);
+    }
     if (outlet >= height)
         r.fail("outlet_mm", "must be below rim");
     if (!r.finish())
         return false;
     scene::putAspect(in.bytes, TankProfile{static_cast<int>(height), static_cast<int>(outlet),
-        static_cast<int>(area), static_cast<int>(exchange), static_cast<int>(initial), static_cast<int>(interval)});
+        static_cast<int>(area), static_cast<int>(exchange), static_cast<int>(initial), static_cast<int>(interval),
+        static_cast<int>(x), static_cast<int>(z), static_cast<int>(pitch), static_cast<int>(spread)});
     return true;
 }
 
@@ -53,6 +62,9 @@ bool readContainer(AspectRead& in)
             c.fail("contents_g", "is " + std::to_string(d) + ", more than capacity_g (" + std::to_string(capacity) + ")");
         out.contentsG = static_cast<float>(d);
     }
+    std::int64_t area = 0;
+    if (c.get("exposed_area_cm2", false) && c.integer("exposed_area_cm2", 1, 1000000, area))
+        out.exposedAreaCm2 = static_cast<std::int32_t>(area);
     std::int64_t evaporation = 0;
     if (c.get("evaporation_mg_per_step", false) && c.integer("evaporation_mg_per_step", 0, 10000000, evaporation))
         out.evaporationMgPerStep = static_cast<std::int32_t>(evaporation);
