@@ -1,23 +1,54 @@
-![The room as it runs today: a pan steams on the hob, then a shake bounces the crates and swings the ceiling lamp](https://media.githubusercontent.com/media/ionalpha/emergent-sim/media/showcase/room.gif)
+# How much of the world can we simulate in one room?
 
-How much of the world can we simulate in one room?
+So far we’ve got four metres by three, six crates of questionable stability and a desk fan with just enough cord to get into trouble.
 
-So far we’ve got four metres by three, a stack of crates of questionable stability, and a desk fan with just enough cord to get into trouble.
+[Run the room](#build-and-run) · [Change the rules](#change-the-rules) · [Contribute](#contributing)
 
 ## A look around the room
 
-**On the kitchen counter.** Watch the candle as the fan sweeps past. The flame leans and the smoke drifts sideways. Press **R** nearby to pull the plug and watch the blades coast to a stop. Plug it back in, then knock the fan off the counter. See how far it gets before the cord pulls the plug out for you.
+### Shake the room
 
-**In the air.** Look for specks of dust in the light. Walk through a patch that’s settled on the floor and turn around to see what you’ve stirred up. The fan can lift dust off the furniture too.
+Press **F**. Try following the pan on the first shake and the crates on the next. Once everything hits the floor, look up. The pendant is still swinging.
 
-**By the radiator.** Press **H** to see where the warmth spreads. Over on the hob, press **E** to heat the pan. Give it a little time and you’ll see steam rising as the water boils.
+<img src="https://github.com/user-attachments/assets/86ee46bb-1071-4feb-b1da-282b2175eb27" alt="Six crates lift off the floor as the pan leaves the hob and the pendant swings" width="100%">
 
-**On the pine cabinet.** The aquarium has 24 litres of water and no fish yet. Stand close and press **L** to open the outlet. Watch the stream get thinner as the water level drops and the puddle spreads across the floor. Press **L** again to close it.
+### Bring the pan to a boil
 
-**In the middle of the room.** Shove a crate out from under the pile, or press **F** to shake the whole room. Once the crates settle, look up. The ceiling lamp is still swinging.
+Press **E** by the hob. The ring glows before the water gets hot. Look inside the rim for the first bubbles, then watch the steam rise. This clip skips the wait for the water to boil.
 
-You can [run the room](#build-and-run), [change the rules](#change-the-rules) or [contribute something of your own](#contributing).
+<img src="https://github.com/user-attachments/assets/438397f2-46a7-444a-a539-fa19eb6abf5f" alt="The hob glows under the round pan, bubbles break the surface and steam rises" width="100%">
 
+### Follow the draft
+
+The candle flame straightens as the fan turns away. The smoke above it keeps drifting. Press **R** near the fan to pull the plug and watch the blades coast to a stop.
+
+<img src="https://github.com/user-attachments/assets/aa130995-1151-4bcd-bb23-961f8004f52a" alt="The fan sweeps past the candle, bending its flame and leaving a curved trail of smoke" width="100%">
+
+Look for dust in the sunlight. Walk through a patch that’s settled on the floor, then turn around to see what you’ve stirred up. Press **H** by the radiator to see how heat spreads through the room.
+
+### Watch the blinds swing
+
+That same **F** key gives the five wooden slats a shove. Watch the gaps between them and the strips of sunlight they let through as they swing on their cords.
+
+<img src="https://github.com/user-attachments/assets/800c71de-9c39-439a-a7c2-c996df9638ba" alt="Wooden slats swing on their cords and shift the sunlight through the window" width="100%">
+
+### Tug the net curtain
+
+Run the `net` scene and aim through a gap in the blinds. Hold the **left mouse button** over the embroidered hem and drag. The cloth stretches around the spot you grabbed. Let go and watch the folds settle.
+
+<img src="https://github.com/user-attachments/assets/f0177fb9-9b50-4c4e-b030-8d45db70cf6b" alt="The embroidered net curtain stretches at the point of a pull and settles after release" width="100%">
+
+### Open the aquarium tap
+
+The tank holds 24 litres of water and, so far, no fish. Stand by the pine cabinet and press **L**. Follow the stream down past the cabinet doors. Leave the tap open and the flow slows as the water level drops.
+
+<img src="https://github.com/user-attachments/assets/114a04a8-b9aa-4005-86a4-f0eed4a3f21f" alt="Water runs from the aquarium outlet past the cabinet doors to the floor" width="100%">
+
+### Watch the floorboards get wet
+
+Here’s the leak from floor level. Watch the rings where the stream lands and the reflection spreading towards the crate. Press **L** again to close the tap, or put the pan under the stream and see how long it takes to overflow.
+
+<img src="https://github.com/user-attachments/assets/aec9ed70-dddd-4fb1-8896-a6b99245396f" alt="Ripples form under the stream as a reflective patch spreads across the floorboards" width="100%">
 ## Change the rules
 
 The laws are code: heat spreads to neighbouring air, water moves between air, cloth and glass, bodies collide. The numbers those laws use are data in [`content/`](content/README.md): gravity, the starting temperature, how fast heat spreads, what each material weighs and how much water it holds. A few numbers are still in code, and we're moving them out.
