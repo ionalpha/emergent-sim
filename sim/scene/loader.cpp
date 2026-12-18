@@ -1007,6 +1007,34 @@ bool resolveScene(const Entry& entry, const Library& lib, const AspectRegistry& 
             if (!readChain(chains->items[i], where + ".chains[" + std::to_string(i) + "]", lib, scene, error))
                 return false;
     }
+    if (const Value* nets = r.get("curtains", false))
+    {
+        if (nets->type != Value::Type::Array || nets->items.size() > 16)
+            return r.fail("curtains", "expected an array of up to 16 curtains");
+        for (std::size_t i = 0; i < nets->items.size(); ++i)
+        {
+            Reader c(nets->items[i], where + ".curtains[" + std::to_string(i) + "]", error);
+            double top[3]{}, width{}, drop{}, fold{}, density{}, drag{}, damping{}, shear{}, bend{};
+            c.vec3("top", 0.0, kMaxLength, false, top);
+            c.number("width", 0.2, 4, false, width);
+            c.number("drop", 0.1, 2, false, drop);
+            c.number("fold", 0, 0.05, false, fold);
+            c.number("kg_m2", 0.02, 2, false, density);
+            c.number("drag", 0, 30, false, drag);
+            c.number("damping", 0, 20, false, damping);
+            c.number("shear", 0, 0.1, false, shear);
+            c.number("bend", 0, 0.1, false, bend);
+            if (!c.finish())
+                return false;
+            const double cell = scene.cellSize;
+            if (top[0] < fold || top[0] + fold > cell * scene.cellsX || top[1] < drop ||
+                top[1] > cell * scene.cellsY || top[2] < width / 2 || top[2] + width / 2 > cell * scene.cellsZ)
+                return c.fail("top", "the gathered panel must fit inside the grid");
+            scene.curtains.push_back({{float(top[0]), float(top[1]), float(top[2])}, float(width),
+                                      float(drop), float(fold), float(density), float(drag),
+                                      float(damping), float(shear), float(bend)});
+        }
+    }
     if (const Value* blinds = r.get("blinds", false))
     {
         if (blinds->type != Value::Type::Array)
@@ -1145,6 +1173,23 @@ std::uint64_t Scene::hash() const
         h.value(c.swingTwist);
         h.value(c.swingLimit);
         h.value(c.damping);
+    }
+    if (!curtains.empty())
+    {
+        h.value(std::uint8_t{0xC7});
+        h.value(static_cast<std::uint64_t>(curtains.size()));
+        for (const auto& c : curtains)
+        {
+            h.value(c.top);
+            h.value(c.width);
+            h.value(c.drop);
+            h.value(c.fold);
+            h.value(c.density);
+            h.value(c.drag);
+            h.value(c.damping);
+            h.value(c.shear);
+            h.value(c.bend);
+        }
     }
     // As chains: only a scene with blinds hashes them.
     if (!blinds.empty())

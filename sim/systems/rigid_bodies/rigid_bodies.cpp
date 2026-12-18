@@ -28,6 +28,9 @@
 #include <Jolt/Physics/Constraints/PointConstraint.h>
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/SoftBody/SoftBodyCreationSettings.h>
+#include <Jolt/Physics/SoftBody/SoftBodyMotionProperties.h>
+#include <Jolt/Physics/SoftBody/SoftBodySharedSettings.h>
 #include <Jolt/Physics/StateRecorderImpl.h>
 #include <Jolt/RegisterTypes.h>
 
@@ -190,6 +193,7 @@ struct RigidBodiesSystem::Impl
         SimObjectId actor;
         SimObjectId object;
         std::uint32_t charge;
+        int vertex = -1;
     };
     std::vector<Grip> grips;
     std::vector<BodyRecord> bodies; // in creation order
@@ -915,6 +919,124 @@ struct RigidBodiesSystem::Impl
         return {};
     }
 
+    struct Panel
+    {
+        JPH::BodyID body;
+        SimObjectId object;
+        Vec3 top;
+        float drag;
+    };
+    std::vector<Panel> panels;
+
+    bool buildCurtain(const scene::Curtain& c)
+    {
+        using Mesh = JPH::SoftBodySharedSettings;
+        JPH::Ref<Mesh> mesh = new Mesh;
+        const float invMass = float(SIM_NET_COLS * SIM_NET_ROWS) / (c.density * c.width * c.drop);
+        for (unsigned row = 0; row < SIM_NET_ROWS; ++row)
+        {
+            for (unsigned col = 0; col < SIM_NET_COLS; ++col)
+            {
+                const float y = -c.drop * float(row) / (SIM_NET_ROWS - 1);
+                const float z = c.width * (float(col) / (SIM_NET_COLS - 1) - 0.5f);
+                const float x = col % 2 == 0 ? c.fold : -c.fold;
+                mesh->mVertices.emplace_back(JPH::Float3(x, y, z), JPH::Float3(0, 0, 0), row ? invMass : 0.0f);
+                if (row && col)
+                {
+                    const unsigned i = row * SIM_NET_COLS + col;
+                    mesh->AddFace(Mesh::Face(i - SIM_NET_COLS - 1, i - 1, i));
+                    mesh->AddFace(Mesh::Face(i - SIM_NET_COLS - 1, i, i - SIM_NET_COLS));
+                }
+            }
+        }
+        const Mesh::VertexAttributes cloth(0.0f, c.shear, c.bend);
+        mesh->CreateConstraints(&cloth, 1);
+        mesh->Optimize();
+        JPH::SoftBodyCreationSettings settings;
+        settings.mSettings = mesh;
+        settings.mPosition = JPH::RVec3(toJolt(c.top));
+        settings.mObjectLayer = Layers::Moving;
+        settings.mFacesDoubleSided = true;
+        settings.mUpdatePosition = false;
+        settings.mLinearDamping = c.damping;
+        settings.mVertexRadius = 0.003f;
+        settings.mMaxLinearVelocity = 8.0f;
+        const auto index = world->objects.size();
+        const auto object = world->objects.add(self, SIM_OBJECT_CURTAIN, SIM_SHAPE_SHEET,
+                                               {c.fold, c.drop * 0.5f, c.width * 0.5f}, false, c.top, {});
+        settings.mUserData = object;
+        const auto id = system.GetBodyInterface().CreateAndAddSoftBody(settings, JPH::EActivation::Activate);
+        if (id.IsInvalid())
+        {
+            world->fault = "rigid_bodies: no body available for curtain";
+            return false;
+        }
+        bodies.push_back({id, index, true});
+        panels.push_back({id, object, c.top, c.drag});
+        return true;
+    }
+
+    // Physics runs before air, so these samples are from the last completed tick.
+    void blowCurtains()
+    {
+        const auto& air = world->air;
+        if (air.jets.empty() && air.wakes.empty())
+            return;
+        for (const Panel& panel : panels)
+        {
+            if (panel.drag == 0)
+                continue;
+            JPH::BodyLockWrite lock(system.GetBodyLockInterfaceNoLock(), panel.body);
+            if (!lock.Succeeded())
+                continue;
+            auto& vertices = static_cast<JPH::SoftBodyMotionProperties*>(lock.GetBody().GetMotionProperties())->GetVertices();
+            bool wake = false;
+            for (unsigned i = SIM_NET_COLS; i < vertices.size(); ++i)
+            {
+                auto& v = vertices[i];
+                const Vec3 wind = air.sample(panel.top + fromJolt(v.mPosition));
+                if (dot(wind, wind) < 0.0001f)
+                    continue;
+                v.mVelocity += (toJolt(wind) - v.mVelocity) * (panel.drag * SIM_STEP_SECONDS);
+                wake = true;
+            }
+            if (wake)
+                system.GetBodyInterfaceNoLock().ActivateBody(panel.body);
+        }
+    }
+
+    // Remember the material point selected on press, even when the hem swings past the ray.
+    int nearestFreeVertex(JPH::BodyID id, Vec3 point) const
+    {
+        JPH::BodyLockRead lock(system.GetBodyLockInterfaceNoLock(), id);
+        if (!lock.Succeeded())
+            return -1;
+        const auto& v = static_cast<const JPH::SoftBodyMotionProperties*>(lock.GetBody().GetMotionProperties())->GetVertices();
+        int best = -1;
+        float distance = 1.0f;
+        for (unsigned i = SIM_NET_COLS; i < v.size(); ++i)
+        {
+            const float d = (toJolt(point) - v[i].mPosition).LengthSq();
+            if (d < distance)
+            {
+                best = static_cast<int>(i);
+                distance = d;
+            }
+        }
+        return best;
+    }
+
+    void pullCurtain(JPH::BodyID id, int vertex, Vec3 localTarget)
+    {
+        JPH::BodyLockWrite lock(system.GetBodyLockInterfaceNoLock(), id);
+        if (!lock.Succeeded())
+            return;
+        auto& v = static_cast<JPH::SoftBodyMotionProperties*>(lock.GetBody().GetMotionProperties())->GetVertices()[vertex];
+        const Vec3 delta = localTarget - fromJolt(v.mPosition);
+        v.mVelocity = toJolt(delta * (6.0f / std::max(0.25f, length(delta))));
+        system.GetBodyInterfaceNoLock().ActivateBody(id);
+    }
+
     void applyGrips(const InputQueue& inputs)
     {
         const auto& pending = inputs.pending();
@@ -940,11 +1062,19 @@ struct RigidBodiesSystem::Impl
                 if (!world->collision->raycast(eye, aim * 2.5f, in.actor, hit))
                     continue;
                 const Object* target = world->objects.find(hit.object);
-                if (!target || target->kind != SIM_OBJECT_PROP || target->isStatic || cableOfPlug(hit.object) >= 0)
+                if (!target || (target->kind != SIM_OBJECT_PROP && target->kind != SIM_OBJECT_CURTAIN) ||
+                    target->isStatic || cableOfPlug(hit.object) >= 0)
                     continue;
                 if (std::any_of(grips.begin(), grips.end(), [&](const Grip& g) { return g.object == hit.object; }))
                     continue;
-                grips.push_back({in.actor, hit.object, 0});
+                int vertex = -1;
+                if (target->kind == SIM_OBJECT_CURTAIN)
+                {
+                    vertex = nearestFreeVertex(bodyOf(hit.object), hit.position - target->position);
+                    if (vertex < 0)
+                        continue;
+                }
+                grips.push_back({in.actor, hit.object, 0, vertex});
             }
             auto grip = std::find_if(grips.begin(), grips.end(), [&](const Grip& g) { return g.actor == in.actor; });
             if (grip == grips.end())
@@ -954,6 +1084,14 @@ struct RigidBodiesSystem::Impl
             if (!target || id.IsInvalid() || length(target->position - eye) > 3.0f)
             {
                 grips.erase(grip);
+                continue;
+            }
+            if (grip->vertex >= 0)
+            {
+                if (in.flags == SIM_GRIP_THROW)
+                    grips.erase(grip);
+                else
+                    pullCurtain(id, grip->vertex, eye + aim * 0.78f - target->position);
                 continue;
             }
             constexpr std::uint32_t kFullCharge = 60;
@@ -985,7 +1123,7 @@ struct RigidBodiesSystem::Impl
         int n = 0;
         for (const BodyRecord& b : bodies)
         {
-            if (!b.owned || world->objects[b.objectIndex].isStatic)
+            if (!b.owned || world->objects[b.objectIndex].isStatic || world->objects[b.objectIndex].kind == SIM_OBJECT_CURTAIN)
                 continue;
             // A fixed spread of directions, chosen by body index, so the input is reproducible.
             const float side = (n % 2 == 0) ? 1.0f : -1.0f;
@@ -1007,7 +1145,8 @@ struct RigidBodiesSystem::Impl
             for (const BodyRecord& b : bodies)
                 if (b.owned && world->objects[b.objectIndex].id == p.object)
                     record = &b;
-            if (!record || bi.GetMotionType(record->body) != JPH::EMotionType::Dynamic)
+            if (!record || world->objects[record->objectIndex].kind == SIM_OBJECT_CURTAIN ||
+                bi.GetMotionType(record->body) != JPH::EMotionType::Dynamic)
                 continue;
             float inverseMass = 0.0f;
             {
@@ -1128,6 +1267,9 @@ struct RigidBodiesSystem::Impl
             if (!world->fault.empty())
                 return false;
         }
+        for (const auto& panel : scene.curtains)
+            if (!buildCurtain(panel))
+                return false;
         system.OptimizeBroadPhase();
         return world->fault.empty();
     }
@@ -1204,6 +1346,7 @@ void RigidBodiesSystem::step(WorldState& world)
     m->carryPlugs();
     if (!world.fault.empty())
         return;
+    m->blowCurtains();
     m->applyGrips(world.inputs);
     m->driveMotors();
     const JPH::EPhysicsUpdateError error = m->system.Update(SIM_STEP_SECONDS, 1, &m->tempAllocator, &m->jobs);
@@ -1221,6 +1364,28 @@ void RigidBodiesSystem::step(WorldState& world)
 bool RigidBodiesSystem::ready() const
 {
     return m->ready;
+}
+
+bool RigidBodiesSystem::curtain(int32_t index, SimCurtain& out) const
+{
+    if (index < 0 || static_cast<std::size_t>(index) >= m->panels.size())
+        return false;
+    const auto& panel = m->panels[index];
+    JPH::BodyLockRead lock(m->system.GetBodyLockInterfaceNoLock(), panel.body);
+    if (!lock.Succeeded())
+        return false;
+    const auto& body = lock.GetBody();
+    out.object = panel.object;
+    out.awake = body.IsActive() ? 1 : 0;
+    const auto& v = static_cast<const JPH::SoftBodyMotionProperties*>(body.GetMotionProperties())->GetVertices();
+    for (unsigned i = 0; i < v.size(); ++i)
+    {
+        const Vec3 p = panel.top + fromJolt(v[i].mPosition);
+        out.points[i][0] = p.x;
+        out.points[i][1] = p.y;
+        out.points[i][2] = p.z;
+    }
+    return true;
 }
 
 int32_t RigidBodiesSystem::cableCount() const
@@ -1296,6 +1461,27 @@ void RigidBodiesSystem::hashState(Hasher& hasher) const
             hasher.value(grip.actor);
             hasher.value(grip.object);
             hasher.value(grip.charge);
+            if (grip.vertex >= 0)
+                hasher.value(grip.vertex);
+        }
+    }
+    if (!m->panels.empty())
+    {
+        const auto& air = m->world->air;
+        hasher.value(static_cast<std::uint64_t>(air.jets.size()));
+        for (const auto& jet : air.jets)
+        {
+            hasher.value(jet.hub);
+            hasher.value(jet.axis);
+            hasher.value(jet.speed);
+        }
+        hasher.value(static_cast<std::uint64_t>(air.wakes.size()));
+        for (const auto& wake : air.wakes)
+        {
+            hasher.value(wake.start);
+            hasher.value(wake.motion);
+            hasher.value(wake.half);
+            hasher.value(wake.inverseLengthSquared);
         }
     }
     // Only a world with motors hashes them, so one without keeps the hash it had before motors.
@@ -1368,6 +1554,12 @@ std::unique_ptr<System> createSystem_rigid_bodies(SystemContext& context)
     return system;
 }
 } // namespace sim
+
+extern "C" int32_t sim_world_curtain(const SimWorld* world, int32_t index, SimCurtain* out)
+{
+    const auto* system = sim::findSystem<sim::RigidBodiesSystem>(world);
+    return system && out && system->curtain(index, *out) ? 1 : 0;
+}
 
 extern "C" int32_t sim_world_input_grip(SimWorld* world, SimObjectId actor, const float aim[3], int32_t command)
 {

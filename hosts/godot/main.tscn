@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Environment" path="res://look/room_environment.tres" id="1_env"]
 
@@ -10,6 +10,8 @@
 
 [ext_resource type="Script" path="res://look/aquarium.gd" id="5_tank"]
 [ext_resource type="Script" path="res://look/daylight.gd" id="6_day"]
+
+[ext_resource type="Script" path="res://look/curtains.gd" id="6_net"]
 
 [node name="Main" type="Node3D"]
 
@@ -39,6 +41,10 @@ scene_id = "room"
 room = NodePath("../Room")
 help_label = NodePath("../HUD/Help")
 spawn = Vector3(1, 0.05, 2.4)
+
+[node name="Curtains" type="Node3D" parent="."]
+script = ExtResource("6_net")
+process_physics_priority = 10
 
 [node name="Air" type="Node3D" parent="."]
 script = ExtResource("2_air")

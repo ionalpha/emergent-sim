@@ -126,6 +126,8 @@ Godot --path hosts/godot --resolution 1280x720 -s res://tools/capture.gd -- <out
 `tools/movie.gd` plays a shot file with Godot's Movie Maker. `tools/media/record_shot.py` runs it and
 turns the frames into a GIF; see `hosts/godot/README.md` for the command.
 
+**Net curtain.** The optional `scene` key in a shot selects the room by id before it enters the tree. `shots/curtain.json` uses the net room. The shader interpolates 102 simulation points on a 65 by 16 mesh, filters the weave by pixel size and draws the embroidery and scallops. The mesh never drives collision.
+
 **Shot file** (`look/shots/<name>.json`). Everything is keyed by simulation step (60 per second), never
 by time, so the same file gives the same pictures at any frame rate.
 

@@ -233,6 +233,13 @@ struct Cable
     float seatSpeed = 0.0f;       // m/s, how fast a character carries the plug to the socket to seat it
 };
 
+struct Curtain
+{
+    Vec3 top; // centre of the fixed top edge, in metres along the Z wall span
+    float width, drop, fold;
+    float density, drag, damping, shear, bend;
+};
+
 struct Scene
 {
     std::string id;
@@ -256,6 +263,7 @@ struct Scene
     std::vector<Prop> props;
     std::vector<Placement> placements; // in the order the objects are created, after the shell
     std::vector<Chain> chains;         // hanging lamps, created after the placements
+    std::vector<Curtain> curtains;
     std::vector<Blind> blinds;         // slatted blinds, created after the chains
     std::vector<Joint> joints;         // hinges between placements, created after the blinds
     std::vector<Cable> cables;         // power cords, created after the blinds
@@ -299,7 +307,7 @@ struct Scene
             n += 3u * b.slats;
         for (const Cable& c : cables)
             n += c.links + 1u;
-        return n;
+        return n + curtains.size();
     }
     std::uint64_t hash() const;
     // The numeric world description for this scene, with `scene` left null for the caller to set.
