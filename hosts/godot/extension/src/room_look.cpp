@@ -287,29 +287,6 @@ void addWindow(Node3D* root, const Opening& o, float thickness, float frame, con
     glass->set_specular(0.9f);
     root->add_child(box(Vector3(0.006f, o.size.y, o.size.z), o.centre, glass, false));
 
-    // Half-drawn wooden blinds break the sun into bands. The same slats shadow the floor and fog.
-    const double count = number(o.data, "blind_slats", 0);
-    if (count >= 1 && count <= 16 && count == static_cast<int>(count))
-    {
-        const float pitch = o.size.y * 0.5f / static_cast<float>(count);
-        for (float side : {-0.4f, 0.4f})
-        {
-            const float x = -thickness - pitch * 0.4f;
-            root->add_child(box(Vector3(0.008f, o.size.y * 0.5f, 0.008f),
-                                o.centre + Vector3(x, o.size.y * 0.25f, side * o.size.z), trim));
-        }
-        root->add_child(box(Vector3(thickness * 1.5f, frame, o.size.z + frame * 2),
-                            o.centre + Vector3(-thickness, o.size.y * 0.5f, 0), trim));
-        for (int i = 0; i < static_cast<int>(count); ++i)
-        {
-            const float y = o.size.y * 0.5f - (static_cast<float>(i) + 0.5f) * pitch;
-            auto* slat = box(Vector3(pitch * 0.78f, pitch * 0.09f, o.size.z),
-                             o.centre + Vector3(-thickness - pitch * 0.4f, y, 0), trim);
-            slat->rotate_z(-0.32f);
-            root->add_child(slat);
-        }
-    }
-
     const float bar = static_cast<float>(number(o.data, "mullion_width", 0.04));
     if (bar > 0.0f)
     {

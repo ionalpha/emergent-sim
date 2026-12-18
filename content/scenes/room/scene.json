@@ -18,7 +18,8 @@
     { "prop": "crate", "at": [2.3, 1.9, 1.6], "rotation": { "axis": [0, 1, 0], "radians": 2.0 } },
     { "prop": "counter", "at": [3.15, 0.45, 0.3] },
     { "prop": "hob", "at": [3.15, 0.9, 0.3] },
-    { "prop": "pan", "at": [3.15, 0.9185, 0.3], "contents_g": 250.0 }
+    { "prop": "pan", "at": [3.15, 0.9185, 0.3], "contents_g": 250.0 },
+    { "prop": "blind_rail", "at": [3.95, 2.17, 1.5] }
   ],
   "chains": [
     {
@@ -31,6 +32,23 @@
       "lamp": "ceiling_lamp",
       "joint": "point",
       "damping": 0.15
+    }
+  ],
+  "blinds": [
+    {
+      "top": [3.95, 2.15, 1.5],
+      "along": "z",
+      "slat": "blind_slat",
+      "slats": 5,
+      "pitch": 0.12,
+      "tilt": 0.32,
+      "cord_inset": 0.2,
+      "link_half_width": 0.0015,
+      "link_mass": 0.02,
+      "link_material": "default_solid",
+      "joint": "swing_twist",
+      "swing_limit": 0.35,
+      "damping": 0.4
     }
   ]
 }

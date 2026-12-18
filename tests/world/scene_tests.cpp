@@ -168,7 +168,8 @@ TEST_CASE("the shipped room has the objects, poses and heat source the old hard-
     CHECK(heat.source_index == 3 + 1 * 16 + 0 * 16 * 10); // the cell holding the radiator's centre
     CHECK(heat.source_amount == SIM_FIXED_ONE / 2);
 
-    REQUIRE(sim_world_object_count(w.ptr) == 27);
+    // Shell 6, placements 13 (the blind's rail is the last), the lamp's chain 9, the blind 15.
+    REQUIRE(sim_world_object_count(w.ptr) == 43);
     struct Expect
     {
         const char* prop;
@@ -532,5 +533,93 @@ TEST_CASE("a chain with bad numbers is refused with the field named")
         refused(fixture(kMaterial, kProp, sceneWithChain(with(kChain, v.from, v.to))), v.field);
     }
     refused(fixture(kMaterial, kProp, sceneWithChain(with(kChain, "\"damping\": 0.1", "\"damping\": 0.1, \"colour\": 1"))),
+            "colour");
+}
+
+namespace
+{
+const char* const kBlind = R"("blinds": [{
+    "top": [1.0, 1.9, 1.0], "along": "z", "slat": "box", "slats": 2, "pitch": 0.45, "tilt": 0.3,
+    "cord_inset": 0.05, "link_half_width": 0.005, "link_mass": 0.02, "link_material": "m",
+    "joint": "swing_twist", "swing_limit": 0.3, "damping": 0.4
+  }])";
+
+std::string sceneWithBlind(const std::string& blind = kBlind)
+{
+    return with(kScene, "\"place\"", blind + ", \"place\"");
+}
+} // namespace
+
+TEST_CASE("a blind is data: its cord links and slats become objects and change the world hash")
+{
+    Bundle b = fixture(kMaterial, kProp, sceneWithBlind());
+    simtest::Scene s(b, "s");
+    REQUIRE_MESSAGE(s.ptr != nullptr, s.error);
+    CHECK(sim_scene_object_count(s.ptr) == 7 + 2 * 3);
+    World w(sim_scene_world_desc(s.ptr));
+    REQUIRE(w.ptr != nullptr);
+    REQUIRE(sim_world_object_count(w.ptr) == 13);
+    // Per slat, top to bottom: its two cord links, then the slat.
+    const SimObjectKind expected[] = {SIM_OBJECT_CHAIN_LINK, SIM_OBJECT_CHAIN_LINK, SIM_OBJECT_PROP,
+                                      SIM_OBJECT_CHAIN_LINK, SIM_OBJECT_CHAIN_LINK, SIM_OBJECT_PROP};
+    for (int32_t i = 0; i < 6; ++i)
+    {
+        SimObjectInfo info{};
+        REQUIRE(sim_world_object_info(w.ptr, 7 + i, &info) == 1);
+        CHECK(info.kind == expected[i]);
+    }
+    CHECK(std::string(sim_world_object_prop(w.ptr, 9)) == "box");
+    CHECK(worldHash(b) != worldHash(fixture()));
+    const struct
+    {
+        const char* what;
+        std::string from, to;
+    } variants[] = {
+        {"slats", "\"slats\": 2", "\"slats\": 1"},
+        {"pitch", "\"pitch\": 0.45", "\"pitch\": 0.46"},
+        {"tilt", "\"tilt\": 0.3", "\"tilt\": 0.2"},
+        {"cord inset", "\"cord_inset\": 0.05", "\"cord_inset\": 0.06"},
+        {"along", "\"along\": \"z\"", "\"along\": \"x\""},
+        {"link mass", "\"link_mass\": 0.02", "\"link_mass\": 0.03"},
+        {"damping", "\"damping\": 0.4", "\"damping\": 0.5"},
+        {"top", "[1.0, 1.9, 1.0]", "[1.1, 1.9, 1.0]"},
+        {"joint", "\"joint\": \"swing_twist\", \"swing_limit\": 0.3", "\"joint\": \"point\""},
+    };
+    for (const auto& v : variants)
+    {
+        INFO("changing ", v.what);
+        CHECK(worldHash(fixture(kMaterial, kProp, sceneWithBlind(with(kBlind, v.from, v.to)))) != worldHash(b));
+    }
+}
+
+TEST_CASE("a blind with bad numbers is refused with the field named")
+{
+    const struct
+    {
+        const char* field;
+        std::string from, to;
+    } bad[] = {
+        {"slats", "\"slats\": 2", "\"slats\": 0"},
+        {"slats", "\"slats\": 2", "\"slats\": 65"},
+        {"below the floor", "\"slats\": 2", "\"slats\": 4"},
+        {"pitch", "\"pitch\": 0.45", "\"pitch\": 0"},
+        {"pitch", "\"pitch\": 0.45", "\"pitch\": 0.3"},
+        {"tilt", "\"tilt\": 0.3", "\"tilt\": 2"},
+        {"cord_inset", "\"cord_inset\": 0.05", "\"cord_inset\": 0.1"},
+        {"along", "\"along\": \"z\"", "\"along\": \"y\""},
+        {"link_half_width", "\"link_half_width\": 0.005", "\"link_half_width\": 0.3"},
+        {"link_mass", "\"link_mass\": 0.02", "\"link_mass\": 0"},
+        {"link_material", "\"link_material\": \"m\"", "\"link_material\": \"nothing\""},
+        {"slat", "\"slat\": \"box\"", "\"slat\": \"nothing\""},
+        {"swing_limit", "\"swing_limit\": 0.3", "\"swing_limit\": 0"},
+        {"joint", "\"swing_twist\"", "\"hinge\""},
+        {"top", "[1.0, 1.9, 1.0]", "[1.0, 2.5, 1.0]"},
+    };
+    for (const auto& v : bad)
+    {
+        INFO("changing ", v.field, " from ", v.from, " to ", v.to);
+        refused(fixture(kMaterial, kProp, sceneWithBlind(with(kBlind, v.from, v.to))), v.field);
+    }
+    refused(fixture(kMaterial, kProp, sceneWithBlind(with(kBlind, "\"damping\": 0.4", "\"damping\": 0.4, \"colour\": 1"))),
             "colour");
 }

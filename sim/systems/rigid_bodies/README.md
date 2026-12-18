@@ -21,6 +21,9 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   chain keep Jolt's defaults. `SaveState` writes constraint state, so the hash and the snapshot
   cover chains with no extra code. A towel hung by a corner can reuse `addPointJoint` and
   `addSwingTwistJoint`, which join any two bodies (or one body and the world) at a world point.
+- **Blinds:** a scene's `blinds` use the same joints: for each slat, two cord links joined at the
+  top to the world (first slat) or the slat above, then the slat joined to the bottom of both. Built
+  after the chains, in scene order, with the same solver overrides and one collision group per blind.
 - **Writes to the world:** the room shell and the placed props in the object table (in scene
   order, after the shell), and their poses after every step. Sets `WorldState::collision`: this
   system answers the world's raycast and capsule-sweep queries.

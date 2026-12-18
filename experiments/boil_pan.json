@@ -2,14 +2,14 @@
   "format": "sim-experiment/1",
   "id": "boil_pan",
   "title": "Boil a 250 g pan of water dry on the hob",
-  "description": "A cook switches the hob on at tick 0. The 250 g of water in the pan warms behind the metal, holds at 100 C once it boils and leaves as vapour into the closed room, then the dry pan heats on. The assertions at ticks 9088 and 9089 bracket the first boil; those at 35639 and 35640 bracket the dry step.",
+  "description": "A cook switches the hob on at tick 0. The 250 g of water in the pan warms behind the metal, holds at 100 C once it boils and leaves as vapour into the closed room, then the dry pan heats on. The assertions at ticks 9088 and 9089 bracket the first boil; those at 35640 and 35641 bracket the dry step.",
   "mechanism": "boil_off",
   "provenance": {
     "author": "Simulation team",
     "source": "hosts/headless, written for the repository",
     "license": "MIT"
   },
-  "claim": "Water in the pan reaches 100 C at tick 9089 and boils off by tick 35640. All of it is vapour in the room, and the room's air reads close to saturated at its peak.",
+  "claim": "Water in the pan reaches 100 C at tick 9089 and boils off by tick 35641. All of it is vapour in the room, and the room's air reads close to saturated at its peak.",
   "steps": 36000,
   "limits": { "max_steps": 40000, "max_total_steps": 120000 },
   "seats": [{ "name": "cook" }],
@@ -22,9 +22,9 @@
     { "id": "not_boiling_yet", "evidence": "measured", "kind": "measure", "at": 9088, "key": "boiling:pan", "op": "eq", "value": 0 },
     { "id": "first_boil", "evidence": "measured", "kind": "measure", "at": 9089, "key": "boiling:pan", "op": "eq", "value": 1 },
     { "id": "water_at_100c", "evidence": "measured", "kind": "measure", "at": 9089, "key": "water_mc:pan", "op": "eq", "value": 100000 },
-    { "id": "water_still_in_pan", "evidence": "measured", "kind": "measure", "at": 35639, "key": "holder:pan", "op": "gt", "value": 0 },
-    { "id": "dry", "evidence": "measured", "kind": "measure", "at": 35640, "key": "holder:pan", "op": "eq", "value": 0 },
-    { "id": "peak_humidity", "evidence": "measured", "kind": "measure", "at": 35640, "key": "humidity_permille", "op": "within", "value": 1000, "tolerance": 100 },
+    { "id": "water_still_in_pan", "evidence": "measured", "kind": "measure", "at": 35640, "key": "holder:pan", "op": "gt", "value": 0 },
+    { "id": "dry", "evidence": "measured", "kind": "measure", "at": 35641, "key": "holder:pan", "op": "eq", "value": 0 },
+    { "id": "peak_humidity", "evidence": "measured", "kind": "measure", "at": 35641, "key": "humidity_permille", "op": "within", "value": 1000, "tolerance": 100 },
     { "id": "water_kept", "evidence": "measured", "kind": "measure", "at": 36000, "key": "exported_mg", "op": "eq", "value": 0 },
     { "id": "repeat", "evidence": "determinism", "kind": "replay_matches" }
   ]

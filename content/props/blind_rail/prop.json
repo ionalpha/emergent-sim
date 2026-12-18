@@ -1,0 +1,14 @@
+{
+  "id": "blind_rail",
+  "name": "Blind rail",
+  "tags": ["window"],
+  "material": "pine",
+  "aspects": {
+    "body": {
+      "static": true,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.02, 0.015, 0.72] } }],
+      "convex_radius": 0.005
+    }
+  }
+}

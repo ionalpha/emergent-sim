@@ -1,0 +1,23 @@
+{
+  "name": "blinds",
+  "fps": 30,
+  "warmup_steps": 60,
+  "end_step": 420,
+  "report_from": 60,
+  "spawn": [1, 0.05, 2.4],
+  "segments": [{ "step": 0, "steps_per_frame": 2 }],
+  "gif_windows": [{ "from": 60, "to": 420 }],
+  "stills": [
+    { "name": "blinds_still", "step": 110 },
+    { "name": "blinds_swing", "step": 150 }
+  ],
+  "camera": [
+    { "step": 0, "eye": [2.3, 1.55, 2.6], "look": [3.95, 1.75, 1.5], "fov": 55 },
+    { "step": 300, "eye": [2.3, 1.55, 2.6], "look": [3.95, 1.75, 1.5], "fov": 55 },
+    { "step": 420, "eye": [1.2, 1.5, 0.6], "look": [3.6, 0.9, 1.6], "fov": 62 }
+  ],
+  "inputs": [
+    { "step": 130, "press": "F" },
+    { "step": 131, "release": "F" }
+  ]
+}
