@@ -73,6 +73,12 @@ if(SIM_BUILD_GODOT)
             PASS_REGULAR_EXPRESSION "spill replay passed"
             FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|instances were leaked")
 
+        add_test(NAME godot.room_motion
+                 COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                         -s res://tests/room_motion.gd)
+        set_tests_properties(godot.room_motion PROPERTIES TIMEOUT 30 FIXTURES_REQUIRED godot_project
+            FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:")
+
         add_test(NAME godot.daylight
                  COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
                          -s res://tests/daylight.gd)

@@ -18,7 +18,7 @@ changing the lighting or plaster. The test assumes the current 4 by 3 metre room
 
 Forward+ groups up to 192 sampled dust positions into six haze volumes. bin_metres specifies the horizontal cell size and haze_density the maximum local density. mist_density limits the diffuse fringe over the pan, using room humidity, evaporation and the local wind. The afternoon shot compresses about ten minutes into five seconds.
 
-The Sun sweeps 12 degrees either side of its starting angle over a 180 minute cycle. Both exported settings are in daylight.gd. Motion follows simulation ticks and only affects the view. The aquarium cabinet uses a procedural approximation of caustics tied to water depth, valve flow and sun direction. The floor reads the film every three ticks while wet. Record look/shots/floor_film.json to inspect the rim and impact ripples. Steam samples the air at the pan opening and shifts the particle plume and local fog together.
+The Sun sweeps 12 degrees either side of its starting angle over a 180 minute cycle. Both exported settings are in daylight.gd. Motion follows simulation ticks and only affects the view. The tank bed estimates refracted light by comparing the area of neighbouring rays bent by the same four waves used for surface normals. Only direct light crossing the water surface contributes to the pattern. Cabinet wood responds to ordinary scene lighting. The floor reads the film every three ticks while wet. Record look/shots/floor_film.json to inspect the rim and impact ripples. Steam samples the air at the pan opening and shifts the particle plume and local fog together.
 
 ## Planar reflections
 
@@ -175,4 +175,4 @@ writes nothing back. A value outside its range is refused with an error naming t
 Shot files may also set `spawn` (the character's start), `segments` (`steps_per_frame` from a step on, to
 compress long stretches; Movie Maker ignores `Engine.time_scale`, so the physics tick rate is raised),
 `lights` (`{"step", "node", "on"}`) and `gif_windows` (`{"from", "to"}` steps that go into the GIF). The
-E key (hob on or off) is delivered as an input like any other. `shots/steam.json` is the pan shot.
+E key (hob on or off) is delivered as an input like any other. `shots/steam.json` is the pan shot. Its visible windows run at 60 simulation steps per second. Accelerate only between cuts to avoid aliasing the fan sweep. The 50 mm high pan's 188 mm square interior fits 1.5 L below the lip.

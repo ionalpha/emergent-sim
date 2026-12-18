@@ -62,6 +62,9 @@ bool readContainer(AspectRead& in)
             c.fail("contents_g", "is " + std::to_string(d) + ", more than capacity_g (" + std::to_string(capacity) + ")");
         out.contentsG = static_cast<float>(d);
     }
+    std::int64_t area = 0;
+    if (c.get("exposed_area_cm2", false) && c.integer("exposed_area_cm2", 1, 1000000, area))
+        out.exposedAreaCm2 = static_cast<std::int32_t>(area);
     std::int64_t evaporation = 0;
     if (c.get("evaporation_mg_per_step", false) && c.integer("evaporation_mg_per_step", 0, 10000000, evaporation))
         out.evaporationMgPerStep = static_cast<std::int32_t>(evaporation);

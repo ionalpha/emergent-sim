@@ -2,19 +2,20 @@
   "id": "pan",
   "name": "Aluminium pan",
   "tags": ["kitchen", "metal"],
-  "material": "aluminium",
+  "material": "pan_shell",
   "aspects": {
     "body": {
       "static": false,
       "continuous": true,
-      "collision": [{ "box": { "half": [0.1, 0.0075, 0.1] } }],
+      "collision": [{ "box": { "half": [0.1, 0.025, 0.1] } }],
       "convex_radius": 0.005
     },
     "container": {
       "capacity_g": 1500.0,
+      "exposed_area_cm2": 920,
       "contents_g": 0.0,
       "evaporation_mg_per_step": 0,
-      "opening": { "at": [0.0, 0.0074, 0.0], "direction": [0.0, 1.0, 0.0] }
+      "opening": { "at": [0.0, 0.025, 0.0], "direction": [0.0, 1.0, 0.0] }
     }
   }
 }

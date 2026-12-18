@@ -9,15 +9,14 @@ var tap: Vector3
 var film := ShaderMaterial.new()
 var film_map: ImageTexture
 var last_update := -1
-var panels: Array[ShaderMaterial] = []
-@onready var sun: DirectionalLight3D = $"../Sun"
+var bed := ShaderMaterial.new()
+var surface: ShaderMaterial
+
 
 func timber(tint: Color) -> ShaderMaterial:
     var mat := ShaderMaterial.new()
     mat.shader = preload("res://look/cabinet.gdshader")
     mat.set_shader_parameter("oak", tint)
-    mat.set_shader_parameter("tank_center", Vector2(global_position.x, global_position.y))
-    panels.append(mat)
     return mat
 
 
@@ -83,7 +82,11 @@ func _ready() -> void:
     for mark in 13:
         box(Vector3(0.012 if mark % 5 else 0.023, 0.0016, 0.002),
             Vector3(-0.205, -0.11 + mark * 0.02, 0.126), brass)
-    water = box(Vector3(0.469, 1, 0.239), Vector3.ZERO, liquid)
+    bed.shader = preload("res://look/tank_bed.gdshader")
+    box(Vector3(0.468, 0.001, 0.238), Vector3(0, -0.1275, 0), bed)
+    surface = liquid.duplicate() as ShaderMaterial
+    surface.set_shader_parameter("waves", true)
+    water = box(Vector3(0.469, 1, 0.239), Vector3.ZERO, surface)
     tap = Vector3(room.measure("tap_x_mm"), room.measure("tap_y_mm"), room.measure("tap_z_mm")) * 0.001
     var reach := tap.z - 0.125
     if reach <= 0.0:
@@ -131,12 +134,10 @@ func _process(_dt: float) -> void:
     stream.position = tap - Vector3.UP * drop * 0.5
     stream.scale = Vector3(width, drop, width)
     var tick := room.step_count()
-    for mat in panels:
-        mat.set_shader_parameter("time_s", tick / 60.0)
-        mat.set_shader_parameter("wet_height", height)
-        mat.set_shader_parameter("agitation", width * 0.35 if flow > 0 else 0.0)
-        mat.set_shader_parameter("sun_angle", sun.global_basis.z.z)
-        mat.set_shader_parameter("sun_strength", minf(sun.light_energy * maxf(sun.global_basis.z.y, 0), 1.0) if sun.visible else 0.0)
+    bed.set_shader_parameter("depth_m", height)
+    for mat in [surface, bed]:
+        mat.set_shader_parameter("seconds", tick / 60.0)
+        mat.set_shader_parameter("agitation", width * 0.45 if flow > 0 else 0.0)
     pool.visible = room.measure("tank_pool_mg") > 0
     if pool.visible:
         film.set_shader_parameter("time_s", tick / 60.0)

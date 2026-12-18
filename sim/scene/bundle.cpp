@@ -598,6 +598,8 @@ std::uint64_t sceneDigest(const Scene& s)
         h.value(p.initialC);
         h.value(p.vesselCapacityMg);
         h.value(p.vesselEvaporationMgPerStep);
+        if (p.vesselCapacityMg)
+            h.value(p.exposedAreaCm2);
     }
     return h.result();
 }
@@ -875,6 +877,7 @@ Scene sceneFromContent(const SimWorldDesc& desc, const scene::Scene* content)
                 p.waterMg = std::llround(static_cast<double>(grams) * 1000.0);
                 p.vesselCapacityMg = std::llround(static_cast<double>(container.capacityG) * 1000.0);
                 p.vesselEvaporationMgPerStep = container.evaporationMgPerStep;
+                p.exposedAreaCm2 = container.exposedAreaCm2;
             }
             s.props.push_back(std::move(p));
         }

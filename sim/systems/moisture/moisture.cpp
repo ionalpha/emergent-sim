@@ -109,10 +109,11 @@ public:
             }
             if (mat.airCouplingWM2K > 0)
             {
-                // Whole outside area times W/(m^2 K), per step of 1/60 s, in uJ per K.
-                const double area = p.shape == SIM_SHAPE_CAPSULE
+                // A hollow vessel's exposed area can differ from its collision envelope.
+                const double outside = p.shape == SIM_SHAPE_CAPSULE
                     ? 4.0 * 3.141592653589793 * radius * radius + 4.0 * 3.141592653589793 * radius * e.y
                     : 8.0 * (e.x * e.y + e.y * e.z + e.z * e.x);
+                const double area = p.exposedAreaCm2 ? p.exposedAreaCm2 / 10000.0 : outside;
                 holder.couple = static_cast<Amount>(std::clamp(area * mat.airCouplingWM2K * 1.0e6 / 60.0, 1.0, 1.0e12));
             }
             if (holder.vessel)

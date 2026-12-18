@@ -41,14 +41,14 @@ TEST_CASE("aquarium loses head as it drains and keeps water and heat")
 TEST_CASE("a pan under the tap catches only what fits and the floor retains the rest")
 {
     auto bundle = simtest::shippedContent();
-    const std::string original = "[3.15, 0.9185, 0.3]";
+    const std::string original = "[3.15, 0.936, 0.3]";
     bool moved = false;
     for (auto& json : bundle.texts)
     {
         const auto at = json.find(original);
         if (at == std::string::npos)
             continue;
-        json.replace(at, original.size(), "[2.17, 0.008, 0.557]");
+        json.replace(at, original.size(), "[2.17, 0.0255, 0.557]");
         const std::string fill = "\"contents_g\": 250.0";
         const auto start = json.find(fill, at);
         REQUIRE(start != std::string::npos);
@@ -68,6 +68,7 @@ TEST_CASE("a pan under the tap catches only what fits and the floor retains the 
     REQUIRE(first > 0);
     REQUIRE(first < 2000);
     CHECK(m("holder:pan") == 1498000 + first);
+    CHECK(m("tank_hit_mm") == doctest::Approx(50).epsilon(0.04));
     CHECK(m("tank_pool_mg") == 0);
     auto leaked = first;
     for (int i = 0; i < 12; ++i)
