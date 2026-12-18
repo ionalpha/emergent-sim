@@ -1,5 +1,23 @@
 # Room look
 
+## Candle and moving air
+
+The Air node in main.tscn draws a candle relative to the counter and samples rendered body
+positions every 50 ms. A swept body carries nearby smoke and leaves a fading pair of fog volumes
+in Forward+. Other renderers keep the flame, light and soft smoke sprites. The effect has no
+collision, fuel, heat or mass. The pan's existing steam still follows simulated evaporation.
+The mesh, shader and smoke are original procedural work under the repository licence.
+
+Air's exported defaults live in air.gd. counter_offset is a local displacement in metres.
+smoke_seconds and wake_seconds are positive lifetimes in seconds. rise_speed is positive in m/s
+and reach is a positive distance in metres beyond a body. flame_energy, smoke_density and
+wake_strength are nonnegative Godot light energy and fog density multipliers respectively.
+The room_shell.json window accepts blind_slats, an integer from 0 (absent) to 16,
+covering the upper half of the opening. The blinds cast real shadows.
+
+Record the counter close-up and room shake from the repository root with
+`python -I tools/media/record_shot.py hosts/godot/look/shots/candle.json --out build/candle.gif --verify`.
+
 How the room looks in the Godot host. Presentation only: nothing here changes simulation state,
 and collision stays the simulation's solid boxes (a window or doorway stops a character like any
 other wall).
@@ -7,7 +25,7 @@ other wall).
 | File | Holds |
 |---|---|
 | `room_environment.tres` | sky (HDRI choice), SDFGI, SSAO, SSIL, tonemapper and exposure, volumetric fog |
-| `../main.tscn` | the sun (colour, energy, position). Interior lights are not here: a prop's `light` block in its `prop.json` makes one, with a bulb, at the prop. |
+| `../main.tscn` | the sun (colour, energy, position). For simulated props, a prop's `light` block in its `prop.json` makes one, with a bulb, at the prop. |
 | `object_looks.json` | per prop id: texture tile scale, tint, roughness; where to find `prop.json` files |
 | `room_shell.json` | floor, wall, ceiling, trim and ground materials; window and door size and position |
 | `../../../content/props/<id>/prop.json` | which material a prop is made of (`material`) |
