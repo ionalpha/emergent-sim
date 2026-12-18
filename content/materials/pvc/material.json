@@ -1,0 +1,12 @@
+{
+  "id": "pvc",
+  "name": "PVC",
+  "tags": ["plastic", "electrical"],
+  "source": "Density is the typical figure for rigid PVC (about 1.38 g/cm3), as used for plug bodies, socket faces and cord sheathing. Friction and restitution are placeholders copied from default_solid, not measurements.",
+  "licence": "CC0-1.0",
+  "physical": {
+    "density": 1380.0,
+    "friction": 0.6,
+    "restitution": 0.1
+  }
+}

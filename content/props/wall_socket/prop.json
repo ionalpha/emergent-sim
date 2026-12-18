@@ -1,0 +1,17 @@
+{
+  "id": "wall_socket",
+  "name": "Wall socket",
+  "tags": ["electrical"],
+  "material": "pvc",
+  "aspects": {
+    "body": {
+      "static": true,
+      "continuous": false,
+      "collision": [{ "box": { "half": [0.043, 0.043, 0.006] } }],
+      "convex_radius": 0.003
+    },
+    "power": {
+      "ports": [{ "id": "outlet", "role": "source", "watts": 3000 }]
+    }
+  }
+}

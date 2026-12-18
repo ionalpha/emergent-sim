@@ -67,5 +67,23 @@ func _check() -> void:
         assert(air._light.light_energy > 0)
         assert(room.state_hash() == original)
     assert(saw_wake and spun and swept and recovered and smoke_moved)
+
+    # R at the counter pulls the plug: the rotor coasts down. R again carries the plug back in.
+    assert(room.plug_state() == 1)
+    var cook := room.add_character(Vector3(3.6, 0.05, 1.0))
+    var running: float = absf(room.fan_pose(0).rotor_rad_s)
+    assert(room.toggle_plug(cook))
+    var pulled_at := room.step_count()
+    while room.step_count() < pulled_at + 2:
+        await physics_frame
+    assert(room.plug_state() == 0)
+    while room.step_count() < pulled_at + 300:
+        await physics_frame
+    assert(absf(room.fan_pose(0).rotor_rad_s) < 0.5 * running)
+    assert(room.toggle_plug(cook))
+    var seated_at := room.step_count()
+    while room.plug_state() != 1 and room.step_count() < seated_at + 90:
+        await physics_frame
+    assert(room.plug_state() == 1)
     print("air response passed, volumetrics ", air._forward)
     quit()

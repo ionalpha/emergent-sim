@@ -97,6 +97,14 @@ public:
     // 1 on, 0 off, -1 if the room has no hob.
     int hob_state() const;
 
+    // Pulls the plug nearest to the acting character, or seats it if it is out: queues an input,
+    // nothing else. Reach and how near the plug is to its socket are decided by the step. False if
+    // nothing was queued (not a character, or the room has no cables).
+    bool toggle_plug(int64_t actor);
+    // 1 if the room's first cable is plugged in, 2 while its plug is carried to the socket, 0 if
+    // out, -1 if the room has none.
+    int plug_state() const;
+
     // Read-only views for presentation. measure returns the exact integer reading for a
     // sim_world_measure key, or INT64_MIN if unknown. prop_transform is where the first object made
     // from this prop is drawn (empty dictionary if there is none).

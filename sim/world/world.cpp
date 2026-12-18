@@ -209,6 +209,8 @@ SimWorld* sim_world_clone(const SimWorld* source)
         copy->state.wipeActor = source->state.wipeActor;
         copy->state.heaterOn = source->state.heaterOn;
         copy->state.drives = source->state.drives;
+        copy->state.plugSeated = source->state.plugSeated;
+        copy->state.powerSupply = source->state.powerSupply;
         for (std::size_t i = 0; i < copy->systems.size(); ++i)
             if (!copy->systems[i]->restoreFrom(*source->systems[i]))
                 return nullptr;

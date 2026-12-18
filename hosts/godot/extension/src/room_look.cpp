@@ -339,6 +339,10 @@ void styleMesh(GeometryInstance3D* mesh, const SimObjectInfo& info, const String
     if (!propId.is_empty())
         entry["material"] = propMaterial(propId);
     mesh->set_material_override(materialFor(entry));
+    // A prop that presentation draws in full itself (the desk fan) keeps its node, which still
+    // follows the body, but not the box.
+    if (bool(entry.get("hidden", false)))
+        mesh->set_visible(false);
     if (!info.is_static)
         mesh->set_gi_mode(GeometryInstance3D::GI_MODE_DISABLED);
 }

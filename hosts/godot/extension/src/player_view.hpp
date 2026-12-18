@@ -82,6 +82,7 @@ private:
     bool m_shakeQueued = false;
     bool m_wipeQueued = false;
     bool m_hobQueued = false;
+    bool m_plugQueued = false;
 
     bool m_autopilot = false;
     int m_autopilotTick = 0;

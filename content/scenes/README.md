@@ -109,11 +109,35 @@ A blind whose bottom slat would reach the floor is refused. With `point` joints 
 | `joints[].motor.geared_to` | the `name` of a placement turned by a `speed` motor. The sweep's rate is scaled by that motor's measured speed over its target, as a crank off a rotor would: no spin, no sweep. | | no; `sweep` only |
 | `joints[].motor.max_torque_n_m` | N m, the most the motor applies. A `speed` motor applies it at rest (stall torque), falling linearly to zero at `speed_rad_s`, so it eases into speed and brakes above it, as an electric motor does. | above 0 to 1000 | yes, if `motor` is given |
 | `joints[].motor.on` | whether the motor runs as the world is created | `true` or `false` | yes, if `motor` is given |
+| `joints[].motor.powered_by` | the `name` of a placement whose prop has a `power` load port. The motor runs only while the power system gives that prop a share of its watts, with its torque scaled by the share: unplugged, it acts as switched off. | | no; absent runs without power |
 | `joints[].motor.switch.reach_m` | m: a character whose centre is this close to `b` may switch the motor with `sim_world_input_drive`. Absent: only a world event may. | above 0 to 100 | no |
 
 A body takes at most one motor. Switched off, a `speed` motor lets its body coast against `friction_n_m`; a `sweep` holds where it is. Each motor's measured angle and speed are read with `sim_world_drive` (`sim/rigid_bodies.h`). A scene without `joints` hashes as it did before the field existed.
 
-`shell` is optional: the room's six walls, floor and ceiling as boxes around the grid. Objects appear in the world's object table in this order: the shell boxes, then the entries of `place` in file order, then chains and blinds, then characters as they are added. Joints add no objects.
+`cables` is optional: power cords from an appliance to a wall socket, built by `rigid_bodies` and read by `power`. Each entry makes `links` cord links (`SIM_OBJECT_CHAIN_LINK`) and then the plug (`SIM_OBJECT_PROP`), after every blind. The cord is laid along the path from the appliance point through `via` to the socket point, and the plug lies on the last stretch with its tip in the socket, seated. Both ends must be placed props with a `power` aspect (see the props README).
+
+| Field | Unit | Valid | Required |
+|---|---|---|---|
+| `cables` | | at most 16 entries | no |
+| `cables[].appliance.place` | | index into `place` of the appliance | yes |
+| `cables[].appliance.at` | m, in the appliance's frame: where the cord leaves it | each axis within the prop's half extent plus 0.05 | yes |
+| `cables[].appliance.port` | | the id of a `load` port of the appliance | yes |
+| `cables[].socket.place`, `.at`, `.port` | as for `appliance`; the placement's prop must be static and the port a `source` | | yes |
+| `cables[].via` | m, world points the cord passes through as laid, appliance to socket | at most 8, each inside the grid | no |
+| `cables[].links` | count | 1 to 64 | yes |
+| `cables[].link_half_width` | m, half the side of a square link | above 0, at most 0.1, and less than half a link's length | yes |
+| `cables[].link_mass` | kg per link | above 0, at most 100 | yes |
+| `cables[].link_material` | id of a material | | yes |
+| `cables[].plug` | id of a non-static prop | | yes |
+| `cables[].damping` | 1/s, linear and angular damping of the links and plug | 0 to 10 | yes |
+| `cables[].break_force_n` | N, the pull on the seat over one step that takes the plug out | above 0, at most 100000 | yes |
+| `cables[].reach_m` | m, how near a character's centre must be to the plug to pull or seat it | above 0, at most 100 | yes |
+| `cables[].seat_m` | m, how near the plug's tip must be to the socket point to seat it | above 0, at most 10 | yes |
+| `cables[].seat_speed_m_s` | m/s, how fast a character carries the plug to the socket to seat it | above 0, at most 10 | yes |
+
+The cord's length is the length of the laid path less the plug: the appliance can move no farther from the plug than that. A path too short for the plug and its links is refused when the world is created. A scene without `cables` hashes as it did before the field existed.
+
+`shell` is optional: the room's six walls, floor and ceiling as boxes around the grid. Objects appear in the world's object table in this order: the shell boxes, then the entries of `place` in file order, then chains, blinds and each cable's links and plug, then characters as they are added. Joints add no objects.
 
 ## Not supported yet
 

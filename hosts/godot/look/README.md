@@ -38,6 +38,9 @@ Frame intervals include subviewports. The main viewport GPU timer alone does not
 
 ## Candle and moving air
 
+The fan's power cord links and plug are drawn as their boxes; R pulls the plug
+or seats it again.
+
 The Air node in main.tscn draws a candle and a desk fan. The fan is three
 simulated bodies (fan_base, fan_head, fan_rotor) joined by motorised hinges in
 the room's scene.json; look/fan.gd hides their boxes and hangs the stand, motor

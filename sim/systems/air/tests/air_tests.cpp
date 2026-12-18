@@ -144,7 +144,8 @@ TEST_CASE("a fan rotor that no motor turns is refused")
     auto scene = editedRoom({{",\n        \"geared_to\": \"fan_rotor\"", ""},
                              {"\"friction_n_m\": 0.02,\n      \"motor\": {\n        \"mode\": \"speed\",\n"
                               "        \"speed_rad_s\": 40,\n        \"max_torque_n_m\": 0.12,\n"
-                              "        \"on\": true,\n        \"switch\": { \"reach_m\": 1.5 }\n      }",
+                              "        \"on\": true,\n        \"switch\": { \"reach_m\": 1.5 },\n"
+                              "        \"powered_by\": \"fan_base\"\n      }",
                               "\"friction_n_m\": 0.02"}},
                             bundle);
     REQUIRE(scene->ptr);

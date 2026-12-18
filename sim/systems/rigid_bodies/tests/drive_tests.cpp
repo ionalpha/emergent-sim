@@ -146,8 +146,8 @@ TEST_CASE("a plate in the rotor's path stalls it")
 {
     // A static hob plate under the hub, inside the circle the rotor's corners sweep but clear of
     // the rotor as placed, so the rotor turns a little and then jams.
-    EditedRoom room("{ \"prop\": \"fan_base\"",
-                    "{ \"prop\": \"hob\", \"at\": [3.37, 0.985, 0.44] },\n    { \"prop\": \"fan_base\"");
+    EditedRoom room("{ \"prop\": \"wall_socket\", \"at\": [3.6, 1.15, 0.006] }",
+                    "{ \"prop\": \"wall_socket\", \"at\": [3.6, 1.15, 0.006] },\n    { \"prop\": \"hob\", \"at\": [3.37, 0.985, 0.44] }");
     REQUIRE(room.scene->ptr);
     World blocked(sim_scene_world_desc(room.scene->ptr));
     World free(simtest::roomDesc());

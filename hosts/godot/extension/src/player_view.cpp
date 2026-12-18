@@ -182,6 +182,11 @@ void PlayerView::_unhandled_input(const Ref<InputEvent>& event)
             return;
         m_hobQueued = true;
         break;
+    case KEY_R:
+        if (m_mode == Mode::Ghost)
+            return;
+        m_plugQueued = true;
+        break;
     case KEY_F1: m_room->toggle_inspector(); break;
     default: return;
     }
@@ -207,6 +212,7 @@ void PlayerView::sendInput()
         m_shakeQueued = false;
         m_wipeQueued = false;
         m_hobQueued = false;
+        m_plugQueued = false;
         return;
     }
     Vector2 move;
@@ -236,7 +242,10 @@ void PlayerView::sendInput()
         m_room->wipe(m_character);
     if (m_hobQueued)
         m_room->toggle_hob(m_character);
+    if (m_plugQueued)
+        m_room->toggle_plug(m_character);
     m_hobQueued = false;
+    m_plugQueued = false;
     m_jumpQueued = false;
     m_shakeQueued = false;
     m_wipeQueued = false;

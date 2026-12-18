@@ -33,6 +33,12 @@ constexpr std::size_t kMaxJoints = 256;
 // turn per step at 60 steps per second), so a motor target above it could never be reached.
 constexpr double kMaxMotorSpeed = 47.0;
 constexpr double kPi = 3.14159265358979323846;
+constexpr std::size_t kMaxCables = 16;
+constexpr std::int64_t kMaxCableLinks = 64;
+constexpr std::size_t kMaxCableVia = 8;
+// m: how far outside its prop's box a cable end may sit, so a cord can leave the surface without
+// its first link starting inside the box.
+constexpr double kCableEndClearance = 0.05;
 constexpr std::int32_t kMaxHeatDivisor = 1 << 20;
 
 std::int32_t toFixed(double degrees)
@@ -378,6 +384,7 @@ bool readRange(Reader& c, const std::string& key, float& lo, float& hi)
 // every joint is read.
 bool readHinge(const Value& value, const std::string& where, Scene& scene, std::string& gearName, std::string& error)
 {
+    std::string powerName;
     Reader c(value, where, error);
     Joint joint;
     std::string type;
@@ -431,6 +438,7 @@ bool readHinge(const Value& value, const std::string& where, Scene& scene, std::
         if (mr.number("max_torque_n_m", 0.0, 1000.0, true, d))
             motor.maxTorque = static_cast<float>(d);
         mr.boolean("on", motor.on);
+        mr.text("powered_by", powerName, false);
         if (const Value* s = mr.get("switch", false))
         {
             Reader sr(*s, where + ".motor.switch", error);
@@ -461,6 +469,17 @@ bool readHinge(const Value& value, const std::string& where, Scene& scene, std::
             return c.fail("motor", "a sweep needs the joint's limits_rad");
         if (joint.motor->sweepMin < joint.limitMin || joint.motor->sweepMax > joint.limitMax)
             return c.fail("motor.range_rad", "reaches past the joint's limits_rad");
+    }
+    if (!powerName.empty())
+    {
+        std::uint32_t place = 0;
+        if (powerName == "world")
+            return c.fail("motor.powered_by", "must be a placement");
+        if (!placementNamed(c, "motor.powered_by", powerName, scene, place))
+            return false;
+        if (!scene.props[scene.placements[place].prop].has(aspectId("power")))
+            return c.fail("motor.powered_by", "names a placement whose prop has no power aspect");
+        joint.motor->poweredBy = static_cast<std::int32_t>(place);
     }
     for (const Joint& other : scene.joints)
         if (joint.motor && other.motor && other.b == joint.b)
@@ -646,6 +665,115 @@ bool readBlind(const Value& value, const std::string& where, const Library& lib,
     if (!(bottom > 0.0))
         return c.fail("slats", "the blind hangs below the floor");
     scene.blinds.push_back(blind);
+    return true;
+}
+
+// One end of a cable: {place, at, port}.
+bool readCableEnd(Reader& c, const char* key, const Scene& scene, const std::string& where, std::string& error,
+                  CableEnd& out)
+{
+    const Value* v = c.get(key, true);
+    if (!v)
+        return false;
+    Reader e(*v, where + "." + key, error);
+    std::int64_t place = 0;
+    double at[3] = {0.0, 0.0, 0.0};
+    e.integer("place", 0, static_cast<std::int64_t>(scene.placements.size()) - 1, place);
+    e.vec3("at", -kMaxLength, kMaxLength, false, at);
+    e.text("port", out.port);
+    if (!e.finish())
+        return false;
+    out.place = static_cast<std::uint32_t>(place);
+    const Prop& prop = scene.props[scene.placements[out.place].prop];
+    const double half[3] = {prop.half.x, prop.half.y, prop.half.z};
+    for (int i = 0; i < 3; ++i)
+        if (std::fabs(at[i]) > half[i] + kCableEndClearance)
+            return e.fail("at", "lies more than 0.05 m outside the prop's box");
+    out.at = {static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])};
+    return true;
+}
+
+// One "cables" entry: a cord of links from an appliance to a plug seated in a socket.
+bool readCable(const Value& value, const std::string& where, const Library& lib, Scene& scene, std::string& error)
+{
+    Reader c(value, where, error);
+    Cable cable;
+    double d = 0.0;
+    std::int64_t n = 0;
+    readCableEnd(c, "appliance", scene, where, error, cable.appliance);
+    readCableEnd(c, "socket", scene, where, error, cable.socket);
+    if (const Value* via = c.get("via", false))
+    {
+        if (via->type != Value::Type::Array || via->items.size() > kMaxCableVia)
+            c.fail("via", "must be an array of at most 8 points");
+        const double extent[3] = {scene.cellsX * static_cast<double>(scene.cellSize),
+                                  scene.cellsY * static_cast<double>(scene.cellSize),
+                                  scene.cellsZ * static_cast<double>(scene.cellSize)};
+        for (std::size_t i = 0; c.ok() && i < via->items.size(); ++i)
+        {
+            const Value& p = via->items[i];
+            const std::string key = "via[" + std::to_string(i) + "]";
+            if (p.type != Value::Type::Array || p.items.size() != 3)
+            {
+                c.fail(key, "must be an array of three numbers");
+                break;
+            }
+            double xyz[3] = {0.0, 0.0, 0.0};
+            for (std::size_t k = 0; k < 3; ++k)
+                if (!c.numberFrom(key, p.items[k], 0.0, extent[k], false, xyz[k]))
+                    break;
+            cable.via.push_back({static_cast<float>(xyz[0]), static_cast<float>(xyz[1]), static_cast<float>(xyz[2])});
+        }
+    }
+    if (c.integer("links", 1, kMaxCableLinks, n))
+        cable.links = static_cast<std::uint32_t>(n);
+    if (c.number("link_half_width", 0.0, 0.1, true, d))
+        cable.linkHalfWidth = static_cast<float>(d);
+    if (c.number("link_mass", 0.0, 100.0, true, d))
+        cable.linkMass = static_cast<float>(d);
+    if (c.number("damping", 0.0, 10.0, false, d))
+        cable.damping = static_cast<float>(d);
+    if (c.number("break_force_n", 0.0, 100000.0, true, d))
+        cable.breakForceN = static_cast<float>(d);
+    if (c.number("reach_m", 0.0, 100.0, true, d))
+        cable.reachM = static_cast<float>(d);
+    if (c.number("seat_m", 0.0, 10.0, true, d))
+        cable.seatM = static_cast<float>(d);
+    if (c.number("seat_speed_m_s", 0.0, 10.0, true, d))
+        cable.seatSpeed = static_cast<float>(d);
+    std::string materialId;
+    std::string plugId;
+    c.text("link_material", materialId);
+    c.text("plug", plugId);
+    c.finish();
+    if (!c.ok())
+        return false;
+
+    if (cable.appliance.place == cable.socket.place)
+        return c.fail("socket", "is the same placement as the appliance");
+    // Which ports a power block has is its owner's to read; the world is refused at creation if a
+    // named port is missing. That both ends carry a power block at all is checked here.
+    if (!scene.props[scene.placements[cable.appliance.place].prop].has(aspectId("power")))
+        return c.fail("appliance", "names a placement whose prop has no power aspect");
+    if (!scene.props[scene.placements[cable.socket.place].prop].has(aspectId("power")))
+        return c.fail("socket", "names a placement whose prop has no power aspect");
+    if (!scene.props[scene.placements[cable.socket.place].prop].isStatic)
+        return c.fail("socket", "names a placement that is not static; a plug seats in something fixed");
+    const int mi = indexOfId(lib.materials, materialId);
+    if (mi < 0)
+        return c.fail("link_material", "names no material: '" + materialId + "'");
+    cable.linkMaterial = useMaterial(lib, scene, mi);
+    const int pi = indexOfId(lib.props, plugId);
+    if (pi < 0)
+        return c.fail("plug", "names no prop: '" + plugId + "'");
+    if (lib.props[static_cast<std::size_t>(pi)].prop.isStatic)
+        return c.fail("plug", "names a static prop; a plug must move");
+    std::uint32_t propIndex = 0;
+    std::string why;
+    if (!useProp(lib, scene, pi, propIndex, why))
+        return c.fail("plug", why);
+    cable.plug = propIndex;
+    scene.cables.push_back(std::move(cable));
     return true;
 }
 
@@ -902,6 +1030,16 @@ bool resolveScene(const Entry& entry, const Library& lib, const AspectRegistry& 
         if (!resolveGears(scene, gearNames, where, error))
             return false;
     }
+    if (const Value* cables = r.get("cables", false))
+    {
+        if (cables->type != Value::Type::Array)
+            return r.fail("cables", "must be an array");
+        if (cables->items.size() > kMaxCables)
+            return r.fail("cables", "holds more than 16 entries");
+        for (std::size_t i = 0; i < cables->items.size(); ++i)
+            if (!readCable(cables->items[i], where + ".cables[" + std::to_string(i) + "]", lib, scene, error))
+                return false;
+    }
     return r.finish();
 }
 
@@ -1057,6 +1195,35 @@ std::uint64_t Scene::hash() const
         h.value(j.motor->on);
         h.value(j.motor->gearedTo);
         h.value(j.motor->switchReach);
+        h.value(j.motor->poweredBy);
+    }
+    // As chains: only a scene with cables hashes them.
+    if (!cables.empty())
+    {
+        h.value(std::uint8_t{0xCA});
+        h.value(static_cast<std::uint64_t>(cables.size()));
+    }
+    for (const Cable& c : cables)
+    {
+        for (const CableEnd* e : {&c.appliance, &c.socket})
+        {
+            h.value(e->place);
+            h.value(e->at);
+            hashString(h, e->port);
+        }
+        h.value(static_cast<std::uint64_t>(c.via.size()));
+        for (const Vec3& p : c.via)
+            h.value(p);
+        h.value(c.links);
+        h.value(c.linkHalfWidth);
+        h.value(c.linkMass);
+        h.value(c.linkMaterial);
+        h.value(c.plug);
+        h.value(c.damping);
+        h.value(c.breakForceN);
+        h.value(c.reachM);
+        h.value(c.seatM);
+        h.value(c.seatSpeed);
     }
     h.value(sourceX);
     h.value(sourceY);

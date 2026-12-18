@@ -135,6 +135,9 @@ struct Motor
     // m: a character whose centre is within this distance of body b may switch the motor. 0: only a
     // world event (SIM_NO_OBJECT) may.
     float switchReach = 0.0f;
+    // Index into Scene::placements of a prop with a power load: the motor runs only while the power
+    // system gives that prop a share above zero, with its torque scaled by the share. -1: no power needed.
+    std::int32_t poweredBy = -1;
 };
 
 // A "joints" entry: body b turns relative to body a about `axis` through `at`, in world space as placed.
@@ -199,6 +202,37 @@ struct Blind
     float damping = 0.0f;         // 1/s, linear and angular damping of every body in the blind
 };
 
+// One end of a cable: a point on a placed prop and the power port the cable meets there.
+struct CableEnd
+{
+    std::uint32_t place = 0; // index into Scene::placements
+    Vec3 at;                 // m, in the prop's own frame (origin at its box centre, axes as the box)
+    std::string port;        // id of a port in the prop's `power` aspect
+};
+
+// A power cord (a "cables" entry of a scene): a chain of thin links from a point on an appliance to
+// a plug seated in a socket. The first link is joined to the appliance for good; the plug is joined
+// to the socket by a seat that lets go when the cord pulls on it harder than `breakForceN`, and that
+// a character may open or close. The links are laid from the appliance point through `via` to the
+// seat at creation, evenly along that path, and the plug fills the last stretch. Created after the
+// blinds, links first, then the plug.
+struct Cable
+{
+    CableEnd appliance;           // where the cord is fixed; its port is the load the cord feeds
+    CableEnd socket;              // where the plug seats; must be a static prop; its port supplies
+    std::vector<Vec3> via;        // m, world points the cord is laid through, 0..8
+    std::uint32_t links = 0;      // number of links, 1..64
+    float linkHalfWidth = 0.0f;   // m, half the side of a link's square cross section
+    float linkMass = 0.0f;        // kg per link
+    std::uint32_t linkMaterial = 0; // index into Scene::materials
+    std::uint32_t plug = 0;       // index into Scene::props: the plug body, its long side on its own y
+    float damping = 0.0f;         // 1/s, linear and angular damping of every link and the plug
+    float breakForceN = 0.0f;     // N, pull on the seat above which the plug comes out
+    float reachM = 0.0f;          // m, farthest a character's centre may be from the plug to pull or seat it
+    float seatM = 0.0f;           // m, farthest the plug's tip may be from the seat for a character to seat it
+    float seatSpeed = 0.0f;       // m/s, how fast a character carries the plug to the socket to seat it
+};
+
 struct Scene
 {
     std::string id;
@@ -224,6 +258,7 @@ struct Scene
     std::vector<Chain> chains;         // hanging lamps, created after the placements
     std::vector<Blind> blinds;         // slatted blinds, created after the chains
     std::vector<Joint> joints;         // hinges between placements, created after the blinds
+    std::vector<Cable> cables;         // power cords, created after the blinds
 
     // The one heater that warms the air: the cell holding the centre of the placed prop. Derived by
     // the heater aspect's placement hook: sourceAmount is its watts as degrees per step in a cell this size.
@@ -253,7 +288,8 @@ struct Scene
     }
 
     // Number of objects a world gets from this scene: the shell (6), the placements, and for each
-    // chain its links and its lamp, and for each blind its slats and two cord links per slat.
+    // chain its links and its lamp, for each blind its slats and two cord links per slat, and for
+    // each cable its links and its plug.
     std::size_t objectCount() const
     {
         std::size_t n = (shell ? 6u : 0u) + placements.size();
@@ -261,6 +297,8 @@ struct Scene
             n += c.links + 1u;
         for (const Blind& b : blinds)
             n += 3u * b.slats;
+        for (const Cable& c : cables)
+            n += c.links + 1u;
         return n;
     }
     std::uint64_t hash() const;

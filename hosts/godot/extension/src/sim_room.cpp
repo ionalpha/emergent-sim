@@ -1,5 +1,6 @@
 #include "sim_room.hpp"
 #include "sim/air.h"
+#include "sim/rigid_bodies.h"
 
 #include "room_look.hpp"
 #include "steam_plume.hpp"
@@ -309,6 +310,8 @@ void SimRoom::_bind_methods()
     ClassDB::bind_method(D_METHOD("wipe", "actor"), &SimRoom::wipe);
     ClassDB::bind_method(D_METHOD("toggle_hob", "actor"), &SimRoom::toggle_hob);
     ClassDB::bind_method(D_METHOD("input_hob", "actor", "on"), &SimRoom::input_hob);
+    ClassDB::bind_method(D_METHOD("toggle_plug", "actor"), &SimRoom::toggle_plug);
+    ClassDB::bind_method(D_METHOD("plug_state"), &SimRoom::plug_state);
     ClassDB::bind_method(D_METHOD("hob_state"), &SimRoom::hob_state);
     ClassDB::bind_method(D_METHOD("measure", "key"), &SimRoom::measure);
     ClassDB::bind_method(D_METHOD("prop_transform", "prop"), &SimRoom::prop_transform);
@@ -545,6 +548,58 @@ int SimRoom::hob_state() const
     if (i < 0 || sim_world_object_info(m_world, i, &info) != 1)
         return -1;
     return sim_world_heater_state(m_world, info.id);
+}
+
+namespace
+{
+// Index in the object table of `id`, or -1.
+int32_t objectIndex(const SimWorld* world, SimObjectId id)
+{
+    for (int32_t i = 0; i < sim_world_object_count(world); ++i)
+    {
+        SimObjectInfo info{};
+        if (sim_world_object_info(world, i, &info) == 1 && info.id == id)
+            return i;
+    }
+    return -1;
+}
+} // namespace
+
+bool SimRoom::toggle_plug(int64_t actor)
+{
+    SimCharacterState s{};
+    if (!m_world || sim_world_character_state(m_world, static_cast<SimObjectId>(actor), &s) != 1)
+        return false;
+    int32_t best = -1;
+    float bestD = 0.0f;
+    SimCable nearest{};
+    for (int32_t c = 0; c < sim_world_cable_count(m_world); ++c)
+    {
+        SimCable cable{};
+        float pos[3]{}, rot[4]{};
+        if (sim_world_cable(m_world, c, &cable) != 1 ||
+            sim_world_object_pose(m_world, objectIndex(m_world, cable.plug), pos, rot) != 1)
+            continue;
+        const float dx = pos[0] - s.feet[0], dy = pos[1] - s.feet[1], dz = pos[2] - s.feet[2];
+        const float d = dx * dx + dy * dy + dz * dz;
+        if (best < 0 || d < bestD)
+        {
+            best = c;
+            bestD = d;
+            nearest = cable;
+        }
+    }
+    if (best < 0)
+        return false;
+    return sim_world_input_plug(m_world, static_cast<SimObjectId>(actor), nearest.plug, nearest.seated || nearest.seating ? 0 : 1) == 1;
+}
+
+int SimRoom::plug_state() const
+{
+    SimCable cable{};
+    if (!m_world || sim_world_cable(m_world, 0, &cable) != 1)
+        return -1;
+    return cable.seating ? 2 : cable.seated;
 }
 
 int64_t SimRoom::measure(const String& key) const

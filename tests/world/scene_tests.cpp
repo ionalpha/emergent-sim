@@ -168,9 +168,9 @@ TEST_CASE("the shipped room has the objects, poses and heat source the old hard-
     CHECK(heat.source_index == 3 + 1 * 16 + 0 * 16 * 10); // the cell holding the radiator's centre
     CHECK(heat.source_amount == SIM_FIXED_ONE / 2);
 
-    // Shell 6, placements 16 (the fan's base, head and rotor are the last three), the lamp's
-    // chain 9, the blind 15.
-    REQUIRE(sim_world_object_count(w.ptr) == 46);
+    // Shell 6, placements 17 (the fan's base, head and rotor, then the wall socket, are the last
+    // four), the lamp's chain 9, the blind 15, the fan's cord 16 links and its plug.
+    REQUIRE(sim_world_object_count(w.ptr) == 64);
     struct Expect
     {
         const char* prop;

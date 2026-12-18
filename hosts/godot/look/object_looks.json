@@ -51,6 +51,22 @@
       ],
       "roughness": 0.6
     },
+    "wall_socket": {
+      "tint": [
+        0.94,
+        0.93,
+        0.9
+      ],
+      "roughness": 0.35
+    },
+    "plug": {
+      "tint": [
+        0.12,
+        0.12,
+        0.13
+      ],
+      "roughness": 0.45
+    },
     "character": {
       "tint": [
         0.85,
