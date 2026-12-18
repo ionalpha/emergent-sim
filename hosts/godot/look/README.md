@@ -65,8 +65,10 @@ Record the fan spinning up and sweeping with the fan.json shot in look/shots usi
 
 Air's exported defaults live in air.gd. counter_offset is a local displacement in metres.
 smoke_seconds and wake_seconds are positive lifetimes in seconds. rise_speed is positive in m/s
-and reach is a positive distance in metres beyond a body. flame_energy, smoke_density and
-wake_strength are nonnegative Godot light energy and fog density multipliers respectively.
+and reach is a positive distance in metres beyond a body. flame_energy and smoke_density
+set light energy and smoke density. wake_strength is the fraction of the initial room fog
+density that all overlapping wakes together can add. It defaults to 0.5. This keeps a walk
+through direct sunlight from producing a white cloud in front of the player.
 The window's blinds are simulation bodies (`blinds` in the room's scene.json), drawn like any
 other object, so they cast shadows into the sun shafts and swing when something hits them.
 

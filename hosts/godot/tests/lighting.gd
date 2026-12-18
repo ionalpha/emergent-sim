@@ -92,4 +92,23 @@ func run() -> void:
         if samples.min() < (0.20 if h < 0.2 else 0.225):
             push_error("Insufficient diffuse light at the wall junction")
             failed = true
+    # Look down through the sun shaft. Hold the lens still to separate haze
+    # from the change in floor brightness as the player approaches the sill.
+    camera.position = Vector3(3.18, 1.6, 1.65)
+    camera.rotation = Vector3(-0.66, -PI / 2.0, 0.0)
+    var air := main.get_node("Air")
+    air.set_process(false)
+    for frame in 60:
+        await RenderingServer.frame_post_draw
+    var floor_pixel := Vector2i(size * Vector2(0.5, 0.78))
+    var still := patch(root.get_texture().get_image(), floor_pixel)
+    for i in 10:
+        air._stamp(Vector3(3.1 - i * 0.055, 0.9, 1.65), Vector3(0.03, 0, 0), Vector3(0.32, 0.9, 0.32))
+    for frame in 60:
+        await RenderingServer.frame_post_draw
+    var moving := patch(root.get_texture().get_image(), floor_pixel)
+    print("Sunlit floor before and during wake %.3f %.3f" % [still, moving])
+    if absf(moving - still) > 0.03:
+        push_error("Walking through the sun shaft changed floor luminance by more than 0.03")
+        failed = true
     quit(1 if failed else 0)
