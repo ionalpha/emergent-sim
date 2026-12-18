@@ -4,7 +4,7 @@ Two things live here: the contracts each simulation system declares about the da
 
 ## System contracts
 
-`sim/systems/<name>/system.cmake` may declare what a system owns and what it exchanges with others. The keywords are optional per system. When present, `tools/guards/contracts.py` checks every system's declarations as one graph. `cmake/SimSystem.cmake` runs it at configure time, and `tools/guards/check.py` runs it as the `contracts` rule (CTest label `guards`, CI).
+`sim/systems/<name>/system.cmake` may declare what a system owns and what it exchanges with others. Every system declares at least one keyword, and `tools/guards/contracts.py` checks all declarations as one graph. `cmake/SimSystem.cmake` runs it at configure time, and `tools/guards/check.py` runs it as the `contracts` rule (CTest label `guards`, CI).
 
 | Keyword | Meaning |
 |---|---|

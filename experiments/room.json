@@ -1,0 +1,30 @@
+{
+  "format": "sim-experiment/1",
+  "id": "room",
+  "title": "A player walks and the room shakes",
+  "description": "One player walks across the room, jumps and shakes it. The run must replay exactly from its input history, and a world restored at tick 55 from the same history must match the original for 60 more steps.",
+  "mechanism": "replay_and_restore",
+  "provenance": {
+    "author": "Simulation team",
+    "source": "hosts/headless, written for the repository",
+    "license": "MIT"
+  },
+  "claim": "The same inputs give the same world, from the start or from a restored tick, and the player stays on the floor.",
+  "steps": 120,
+  "seats": [
+    { "name": "p1" }
+  ],
+  "events": [
+    { "tick": 60, "seat": "p1", "type": "move", "seq": 2, "move": [1.0, 0.0], "flags": ["jump"] },
+    { "tick": 0, "seat": "p1", "type": "move", "seq": 1, "move": [0.0, -1.0] },
+    { "tick": 50, "seat": "world", "type": "shake", "seq": 3, "strength": 4.0 },
+    { "tick": 0, "seat": "p1", "type": "spawn", "position": [1.0, 0.05, 2.4] }
+  ],
+  "assertions": [
+    { "id": "pane_starts_wet", "evidence": "measured", "kind": "measure", "at": 0, "key": "glass_mg", "op": "eq", "value": 30000 },
+    { "id": "towel_starts_dry", "evidence": "measured", "kind": "measure", "at": 0, "key": "towel_mg", "op": "eq", "value": 0 },
+    { "id": "feet_stay_above_floor", "evidence": "observed", "kind": "character", "seat": "p1", "field": "feet_y", "op": "ge", "value": -0.01 },
+    { "id": "replays_exactly", "evidence": "determinism", "kind": "replay_matches" },
+    { "id": "restores_at_55", "evidence": "determinism", "kind": "restore_matches", "at": 55, "steps": 60 }
+  ]
+}

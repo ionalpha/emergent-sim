@@ -4,7 +4,7 @@ There's a wet towel, a radiator and a cold window. Hang the towel over the radia
 
 That chain is the standard every object in the room is held to. Which objects the room holds, and how big it is, are still open.
 
-**Status:** early. Today's room is 4 m by 3 m with a 2.5 m ceiling, with crates and a radiator. You can walk around it, push the crates and watch heat spread from the radiator. Water comes next.
+**Status:** early. Today's room is 4 m by 3 m with a 2.5 m ceiling, with crates and a radiator. You can walk around it, push the crates and watch heat spread from the radiator. The room scene includes a moisture model and a cold pane.
 
 ## One room, simulated as deeply as we can
 
@@ -93,7 +93,23 @@ ctest --preset windows              # simulation tests, guards, GPU parity, scri
 .deps/godot-4.8-stable/Godot_v4.8-stable_win64.exe --path hosts/godot
 ```
 
-**Controls:** WASD move, mouse look, Space jump, Shift sprint, F shake the room. V switches first and third person; G leaves your body as a ghost and comes back. Click captures the mouse, Esc releases it.
+**Controls:** WASD move, mouse look, Space jump, Shift sprint, F shake the room, X wipe nearby glass with a nearby cloth, F1 toggle the transfer inspector. V switches first and third person; G leaves your body as a ghost and comes back. Click captures the mouse, Esc releases it.
+
+## Run an experiment
+
+From the repository root after building on Windows, run
+
+```
+build/windows/hosts/headless/Release/sim_headless --experiment experiments/room.json --scene content/scenes/room/scene.json
+```
+
+See [experiments and replay](docs/experiments.md) for the file format. For a new rule, check the [system contracts](docs/contracts.md) before choosing its phase.
+
+Run `ctest --preset windows -R world.costs -V` to compare 1,920 and 15,360 cells. Each row gives total microseconds for 120 simulation steps and 120 separate whole-world hashes on the resulting state. Field bytes count one CPU heat field. Timings vary by machine and stay out of replay hashes.
+
+## Investigate a difference
+
+Use `sim_world_clone(world)` to take an independent in-memory copy at a step boundary. It includes pending inputs. Step both worlds with the same actions and compare `sim_world_state_hash` after each step. At the first difference, enumerate `sim_world_system_name` from index zero until it returns null and compare `sim_world_system_hash` for each name. If all private hashes match, check the shared object table and input queues. Free both worlds with `sim_world_destroy`.
 
 ## Roadmap
 
@@ -127,4 +143,4 @@ For example: wipe two identical panes with two identical towels, one dry and one
 
 ## License
 
-MIT
+[MIT](LICENSE)

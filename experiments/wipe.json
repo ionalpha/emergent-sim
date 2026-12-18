@@ -1,0 +1,26 @@
+{
+  "format": "sim-experiment/1",
+  "id": "wipe",
+  "title": "Trace water from glass to cloth to air",
+  "description": "The pane starts with 30000 mg. One step adds 20 mg. Wipe that film, then let the cloth evaporate for a step.",
+  "mechanism": "water_transfer",
+  "provenance": {
+    "author": "Reality Sim contributors",
+    "source": "Original room fixture and material rates",
+    "license": "MIT"
+  },
+  "claim": "A wipe takes existing film, the cloth evaporates and all water stays in the closed room.",
+  "steps": 3,
+  "seats": [{ "name": "observer" }],
+  "events": [
+    { "tick": 0, "seat": "observer", "type": "spawn", "position": [2.4, 0.05, 1.1] },
+    { "tick": 1, "seat": "observer", "type": "wipe", "seq": 1 }
+  ],
+  "assertions": [
+    { "id": "film", "evidence": "measured", "kind": "measure", "key": "glass_mg", "at": 1, "op": "eq", "value": 30020 },
+    { "id": "taken", "evidence": "measured", "kind": "measure", "key": "wiped_mg", "at": 2, "op": "eq", "value": 30020 },
+    { "id": "dried", "evidence": "measured", "kind": "measure", "key": "evaporated_mg", "op": "eq", "value": 40 },
+    { "id": "total", "evidence": "measured", "kind": "measure", "key": "water_mg", "op": "eq", "value": 174000 },
+    { "id": "repeat", "evidence": "determinism", "kind": "replay_matches" }
+  ]
+}

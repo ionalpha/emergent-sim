@@ -25,7 +25,7 @@ sim/                      the simulation library. No engine code, ever.
     compute.h               the GPU interface a host implements
     <system>.h              a system's own inputs and reads (heat.h, rigid_bodies.h, ...)
   core/                   maths, hashing, grid indexing. No simulation meaning.
-  scene/                  the scene description a world is created from (planned)
+  scene/                  scene descriptions, validation and loading
   world/                  what systems share: object table, inputs, pushes, collision queries
   systems/<name>/         one aspect of the simulation: system.cmake, README.md, code, tests/
   gen/<name>/             a deterministic generator that outputs a scene description (planned)
@@ -68,7 +68,8 @@ A system is a directory under `sim/systems/`. Nothing else lists systems: the bu
 2. `README.md` says, in this order: what the system simulates, its state, what it reads from and writes to the world, its inputs, how it steps, its invariants, how it behaves in multiplayer (a `- **Multiplayer:**` entry, see below), and its C API. Look at `sim/systems/heat/README.md`.
 3. `tests/` has at least one test that fails without the system.
 4. A public header, if the system takes inputs or exposes reads of its own, goes in `sim/include/sim/<name>.h`, never inside the system directory.
-5. Every byte of private state that can change a later step goes into `hashState`.
+5. Every byte of private state that can change a later step goes into `hashState`. Restore that same state in `restoreFrom` on a fresh system in an identical scene. Rebind any borrowed pointers to the destination.
+6. Declare shared resource ownership, producers and consumers in [the system contract](docs/contracts.md). Exercise the system in a snapshot test with live state and queued input. Compare hashes over subsequent steps.
 
 ## Determinism
 
@@ -107,7 +108,7 @@ To add an engine, add `hosts/<engine>/` with its own `CMakeLists.txt`, an `optio
 
 ## Content, scenes and modes (planned)
 
-The folders and rules exist; the loader and the first generator do not. Until they do, the room comes from `sim_default_room_desc()`. `content/README.md` and the README in each content folder give the formats.
+See [the room](content/scenes/room/scene.json) for the supported scene format. Hosts pass bytes to `sim_world_create_scene`. The descriptor API remains available for programmatic worlds. The generator layout below describes planned extensions.
 
 - **A scene** is a place (the room, the museum) in `content/scenes/<id>/scene.json`. It places props, runs generators, and may include other scenes, so each museum exhibit can also load and be tested alone.
 - **Generation** combines three independent choices: a structure type (`content/structures/`), a theme (`content/themes/`) and a seed. The generator in `sim/gen/` outputs roles (door, wall run, pipe); the theme fills each role with a prop. Never nest one choice inside another's folder.

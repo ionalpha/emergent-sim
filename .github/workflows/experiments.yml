@@ -1,0 +1,120 @@
+# Evaluates pull requests that add experiments/<id>.json, with a runner built from the BASE branch.
+#
+# Trust model (docs/contracts.md, "Experiment intake"):
+#   - pull_request_target, so this file and every script come from the base branch, never from the PR.
+#   - The PR head is fetched as git objects and read as bytes by tools/intake/evaluate.py. It is never
+#     checked out, built or executed.
+#   - No secrets are referenced. The token is read-only (contents: read), is passed to the one fetch
+#     command that needs it and is not persisted. Nothing is commented, pushed or merged. A pass
+#     tells a reviewer the experiment is worth reading.
+#   - A change that is not purely new experiments/<id>.json files (code, shaders, workflows, content,
+#     an edit to an existing experiment) is reported as "needs review" and nothing is built or run.
+#   - Limits: files, bytes, time, CPU, memory and output are bounded by evaluate.py and the job timeout.
+#
+# No third-party actions are used, not even actions/checkout, so there is nothing to pin: every step
+# is a shell command on the hosted image. The readable report goes to the run summary and the
+# machine report is printed to the log as a collapsed group.
+
+name: experiments
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: experiments-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      data_only: ${{ steps.scope.outputs.data_only }}
+    steps:
+      - name: Fetch the base and the pull request as objects only
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          auth="Authorization: basic $(printf 'x-access-token:%s' "$GH_READ_TOKEN" | base64 -w0)"
+          git init -q src
+          cd src
+          git -c "http.extraheader=$auth" fetch -q --no-tags --depth=200 "https://github.com/$REPO" "$BASE_SHA" "pull/$PR_NUMBER/head:refs/pr/head"
+          # The ref can move if the author pushes while this runs. Evaluate exactly the commit that
+          # triggered the event, and stop if the fetched ref is something else.
+          [ "$(git rev-parse refs/pr/head)" = "$HEAD_SHA" ] || { echo "pull request head moved; a newer run will evaluate it"; exit 1; }
+          git checkout -q --detach "$BASE_SHA"
+      - name: Intake selftests
+        working-directory: src
+        run: python3 -I tools/intake/test_evaluate.py
+      - name: Is the change data only
+        id: scope
+        working-directory: src
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set +e
+          python3 -I tools/intake/evaluate.py --repo . --scope-only --out intake-report --git-diff "$BASE_SHA" "$HEAD_SHA"
+          code=$?
+          if [ "$code" = 0 ]; then echo "data_only=true" >> "$GITHUB_OUTPUT"; else echo "data_only=false" >> "$GITHUB_OUTPUT"; fi
+          # 2 means "needs review", which is a result and not a failure of this job.
+          [ "$code" = 0 ] || [ "$code" = 2 ] || exit "$code"
+          cat intake-report/report.md >> "$GITHUB_STEP_SUMMARY"
+
+  evaluate:
+    needs: scope
+    if: needs.scope.outputs.data_only == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Fetch the base and the pull request as objects only
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          auth="Authorization: basic $(printf 'x-access-token:%s' "$GH_READ_TOKEN" | base64 -w0)"
+          git init -q src
+          cd src
+          git -c "http.extraheader=$auth" fetch -q --no-tags --depth=200 "https://github.com/$REPO" "$BASE_SHA" "pull/$PR_NUMBER/head:refs/pr/head"
+          # The ref can move if the author pushes while this runs. Evaluate exactly the commit that
+          # triggered the event, and stop if the fetched ref is something else.
+          [ "$(git rev-parse refs/pr/head)" = "$HEAD_SHA" ] || { echo "pull request head moved; a newer run will evaluate it"; exit 1; }
+          git checkout -q --detach "$BASE_SHA"
+      - name: Linux packages
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Bootstrap
+        working-directory: src
+        run: cmake -P tools/bootstrap.cmake
+      - name: Build the runner from the base branch
+        working-directory: src
+        run: |
+          # Only the headless runner is needed: no Godot host, no engine download.
+          cmake --preset linux -DSIM_WARNINGS_AS_ERRORS=ON -DSIM_BUILD_GODOT=OFF
+          cmake --build --preset linux --target sim_headless
+      - name: Evaluate
+        working-directory: src
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set +e
+          python3 -I tools/intake/evaluate.py --repo . --out intake-report \
+            --runner build/linux/hosts/headless/Release/sim_headless \
+            --git-diff "$BASE_SHA" "$HEAD_SHA"
+          code=$?
+          cat intake-report/report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::report.json"
+          cat intake-report/report.json
+          echo "::endgroup::"
+          exit "$code"

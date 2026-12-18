@@ -97,12 +97,11 @@ hosts/<engine>/      the transport and the drawing, including drawing the local 
 |---|---|
 | Deterministic step, state hash, Windows and Linux agree | built, checked in CI |
 | Inputs name their actor and are validated | built |
-| Inputs carry a seat and the step they apply on; applied in seat order | **not yet**: today an input applies at the next step in the order it was queued |
-| Seats own actors; the world refuses an input from the wrong seat | **not yet** |
-| Snapshot and load, one test per system | **not yet** |
-| Per-system hashes readable through the C API | **not yet** (the world hash is) |
-| Content hash at session start | **not yet** |
+| Tick, seat, sequence and actor ownership | Enforced by the headless session. Raw C inputs are trusted host calls. |
+| Checkpoints | `sim_world_clone` copies live state. The headless checkpoint rebuilds from recorded inputs and verifies hashes. A portable network snapshot remains open. |
+| Per-system hashes | `sim_world_system_name` and `sim_world_system_hash` |
+| Scene identity | Scene digest in the world hash. Network negotiation remains open. |
 | `net/`: sessions, input exchange, hash checks | **not yet** |
 | GPU kernels identical across GPU vendors | checked against the CPU on one machine only |
 
-The proof of concept builds these in this order: stamped and seat-ordered inputs, snapshots, per-system hashes, then `net/` with two worlds in one process, then two headless processes over a real socket, then two Godot windows.
+The next network proof should compare two sessions in one process, then two headless processes over a socket, then two Godot windows.
