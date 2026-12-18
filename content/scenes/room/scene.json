@@ -4,6 +4,7 @@
   "grid": { "cells": [16, 10, 12], "cell_size": 0.25 },
   "heat": { "ambient": 16.0, "conductivity": 1, "divisor": 8 },
   "physics": { "gravity": [0.0, -9.81, 0.0], "foreign_material": "default_solid" },
+  "air": { "exchange_divisor": 1000 },
   "shell": { "material": "plaster", "thickness": 0.1, "convex_radius": 0.01 },
   "place": [
     { "prop": "radiator", "at": [0.875, 0.375, 0.125] },
@@ -14,6 +15,9 @@
     { "prop": "crate", "at": [2.3, 1.0, 1.4], "rotation": { "axis": [0, 1, 0], "radians": 0.8 } },
     { "prop": "crate", "at": [1.6, 1.3, 1.6], "rotation": { "axis": [0, 1, 0], "radians": 1.2 } },
     { "prop": "crate", "at": [1.95, 1.6, 1.4], "rotation": { "axis": [0, 1, 0], "radians": 1.6 } },
-    { "prop": "crate", "at": [2.3, 1.9, 1.6], "rotation": { "axis": [0, 1, 0], "radians": 2.0 } }
+    { "prop": "crate", "at": [2.3, 1.9, 1.6], "rotation": { "axis": [0, 1, 0], "radians": 2.0 } },
+    { "prop": "counter", "at": [3.15, 0.45, 0.3] },
+    { "prop": "hob", "at": [3.15, 0.9, 0.3] },
+    { "prop": "pan", "at": [3.15, 0.9185, 0.3] }
   ]
 }

@@ -1,0 +1,11 @@
+{
+  "id": "counter",
+  "name": "Kitchen counter",
+  "tags": ["kitchen"],
+  "kind": "prop",
+  "material": "pine",
+  "static": true,
+  "continuous": false,
+  "collision": [{ "box": { "half": [0.6, 0.45, 0.3] } }],
+  "convex_radius": 0.01
+}

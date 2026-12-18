@@ -819,6 +819,8 @@ Scene sceneFromContent(const SimWorldDesc& desc, const scene::Scene* content)
     s.maxBodies = 1024;
     if (content)
     {
+        if (content->exchangeDivisor)
+            s.exchangeDivisor = *content->exchangeDivisor;
         for (const scene::Material& m : content->materials)
         {
             MaterialDesc d;

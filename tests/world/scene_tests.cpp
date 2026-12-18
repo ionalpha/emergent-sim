@@ -149,7 +149,7 @@ TEST_CASE("the shipped room has the objects, poses and heat source the old hard-
     CHECK(heat.source_index == 3 + 1 * 16 + 0 * 16 * 10); // the cell holding the radiator's centre
     CHECK(heat.source_amount == SIM_FIXED_ONE / 2);
 
-    REQUIRE(sim_world_object_count(w.ptr) == 15);
+    REQUIRE(sim_world_object_count(w.ptr) == 18);
     struct Expect
     {
         const char* prop;

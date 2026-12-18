@@ -49,7 +49,7 @@ TEST_CASE("loose bodies settle inside the room")
         CHECK(pos[2] > 0.0f);
         CHECK(pos[2] < depth);
     }
-    CHECK(dynamicBodies == 8); // towel, photograph, six crates
+    CHECK(dynamicBodies == 9); // towel, photograph, six crates, pan
 }
 
 TEST_CASE("the radiator sits on the heat source cell")

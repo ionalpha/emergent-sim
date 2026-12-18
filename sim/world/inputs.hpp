@@ -20,6 +20,7 @@ enum class InputKind : std::uint32_t
 {
     Shake = 1,         // rigid_bodies: values[0] = strength
     CharacterMove = 2, // characters: values[0..1] = wish direction x, z; values[2] = yaw; flags = SIM_MOVE_*
+    HobSwitch = 3,     // hob: values[0] = the hob's object id (exact below 2^24); flags = 1 on, 0 off
 };
 
 struct Input

@@ -40,9 +40,27 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | `convex_radius` | m, rounding of the box edges | 0 to 100, and no more than the smallest half extent | yes |
 | `heat_source.degrees_per_step` | degrees Celsius added to the source cell each step | above 0 to 100 | no |
 | `container` | see below | | no |
+| `hob` | see below; static props only | | no |
 | `name`, `tags`, `visual` | | a string, an array of strings, an object | no |
 
 A scene may place at most one prop with a `heat_source`; the heat system takes a single source cell for now.
+
+## hob
+
+A prop a character switches on and off. While on, it warms every loose box resting on its top face. The hob system reads this block; the heat lands in the resting object's temperature.
+
+```json
+{ "hob": { "power_w": 1500.0, "max_c": 250.0, "reach_m": 1.5, "contact_m": 0.02 } }
+```
+
+| Field | Unit | Range | Required |
+|---|---|---|---|
+| `power_w` | W handed to each object resting on the hob while it is on | 0 to 100000 | yes |
+| `max_c` | degrees Celsius; a resting object is never warmed past it | 0 to 1000 | yes |
+| `reach_m` | m, farthest a character's centre may be from the hob's centre and still switch it | 0 to 100 | yes |
+| `contact_m` | m, how far above or below the top face an object's bottom face may be and still count as resting | 0 to 1 | yes |
+
+An unknown key, a value outside its range, or a hob that is not `"static": true` is refused with an error naming the field.
 
 ## container
 

@@ -409,6 +409,27 @@ bool readProp(const Entry& entry, RawProp& out, std::string& error)
     }
     if (const Value* container = r.get("container", false))
         readContainer(*container, entry.id, out.prop, error);
+    if (const Value* hob = r.get("hob", false))
+    {
+        Reader h(*hob, "prop " + entry.id + ".hob", error);
+        Hob out2;
+        if (h.number("power_w", 0.0, 100000.0, true, d))
+            out2.powerW = static_cast<float>(d);
+        if (h.number("max_c", 0.0, 1000.0, true, d))
+            out2.maxC = static_cast<float>(d);
+        if (h.number("reach_m", 0.0, 100.0, true, d))
+            out2.reachM = static_cast<float>(d);
+        if (h.number("contact_m", 0.0, 1.0, true, d))
+            out2.contactM = static_cast<float>(d);
+        h.finish();
+        if (error.empty())
+        {
+            if (!out.prop.isStatic)
+                r.fail("hob", "applies to static props only");
+            else
+                out.prop.hob = out2;
+        }
+    }
     r.finish();
     return error.empty();
 }
@@ -488,6 +509,13 @@ bool resolveScene(const Entry& entry, const Library& lib, Scene& scene, std::str
         if (h.ok() && scene.divisor <= 6 * scene.conductivity)
             h.fail("divisor", "must be more than 6 times the conductivity or the heat kernel is unstable");
         h.finish();
+    }
+    if (const Value* air = r.get("air", false))
+    {
+        Reader a(*air, where + ".air", error);
+        if (a.integer("exchange_divisor", 2, 1000, n))
+            scene.exchangeDivisor = static_cast<std::int32_t>(n);
+        a.finish();
     }
     std::string foreignMaterial;
     if (const Value* physics = r.get("physics", true))
@@ -656,6 +684,12 @@ std::uint64_t Scene::hash() const
     for (float g : gravity)
         h.value(g);
     h.value(foreignMaterial);
+    // Written only when a scene sets it, so scenes that do not keep their earlier hash.
+    if (exchangeDivisor)
+    {
+        h.value(std::uint8_t{0xA1});
+        h.value(*exchangeDivisor);
+    }
     h.value(static_cast<std::uint8_t>(shell.has_value() ? 1 : 0));
     if (shell)
     {
@@ -695,6 +729,15 @@ std::uint64_t Scene::hash() const
             h.value(p.container->contentsG);
             h.value(p.container->openingAt);
             h.value(p.container->openingDir);
+        }
+        // Written only for a hob, so scenes without one keep the hash they had before hobs existed.
+        if (p.hob)
+        {
+            h.value(std::uint8_t{0xB0});
+            h.value(p.hob->powerW);
+            h.value(p.hob->maxC);
+            h.value(p.hob->reachM);
+            h.value(p.hob->contactM);
         }
     }
     h.value(static_cast<std::uint64_t>(placements.size()));

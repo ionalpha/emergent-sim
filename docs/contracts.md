@@ -41,6 +41,8 @@ Every system must declare at least one contract keyword. A system with none is r
 heat          100  OWNS heat_field SNAPSHOTS heat_field
 characters    150  READS heat_field EMITS pushes
 rigid_bodies  200  CONSUMES pushes
+hob           240  OWNS hob_switch EMITS contact_heat AFTER rigid_bodies
+moisture      250  OWNS moisture READS heat_field CONSUMES contact_heat AFTER rigid_bodies heat
 ```
 
 A moisture system declares what it uses in the same way, for example `OWNS moisture` and `READS heat_field` (heat snapshots the field, so any phase may read it), and picks a phase that satisfies the table above. If it emits pushes (a wiped towel shoving something), its phase must be below 200.

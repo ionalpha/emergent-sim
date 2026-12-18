@@ -52,6 +52,16 @@ struct Container
     Vec3 openingDir;        // unit vector pointing out of the opening, in the prop's own frame
 };
 
+// A prop that is a cooking hob: switched on and off by a player, and while on it warms whatever
+// rests on its top face.
+struct Hob
+{
+    float powerW = 0.0f;   // W handed to each object resting on it while on
+    float maxC = 0.0f;     // degrees Celsius: the surface temperature; a resting object is never warmed past it
+    float reachM = 0.0f;   // m, farthest a character's centre may be from the hob's centre and still switch it
+    float contactM = 0.0f; // m, how far above or below the top face an object's bottom face may be and still rest on it
+};
+
 // One object kind (prop.json): its collision box, material and how it moves.
 struct Prop
 {
@@ -64,6 +74,7 @@ struct Prop
     float convexRadius = 0.0f;  // m, rounding of the box edges the collision engine uses, <= smallest half extent
     std::optional<float> heatSource; // degrees Celsius added per step to the cell holding the centre
     std::optional<Container> container; // present when the prop holds liquid water
+    std::optional<Hob> hob;             // present when the prop is a hob
 };
 
 struct Placement
@@ -96,6 +107,9 @@ struct Scene
     // Material of the kinematic bodies that stand in for objects other systems move (characters).
     std::uint32_t foreignMaterial = 0;
     std::optional<Shell> shell;
+    // Steps a prop takes to give up (or take) a share of its temperature difference with the air.
+    // Absent: the moisture defaults in content/defaults/moisture.json apply.
+    std::optional<std::int32_t> exchangeDivisor;
 
     // Only what the scene places, in order of first use, so extra files in a bundle change nothing.
     std::vector<Material> materials;

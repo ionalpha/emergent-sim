@@ -4,6 +4,7 @@
 #include "scene/bundle.hpp"
 #include "scene/scene.hpp"
 #include "sim/sim.h"
+#include "world/contact_heat.hpp"
 #include "world/inputs.hpp"
 #include "world/objects.hpp"
 #include "world/pushes.hpp"
@@ -27,6 +28,7 @@ struct WorldState
     ObjectTable objects;
     InputQueue inputs;
     PushQueue pushes; // made and applied within one step
+    ContactHeatQueue contactHeat; // likewise: a hob's heat into what rests on it
     // Set by the one system that answers collision queries; null if no such system is built.
     const CollisionQueries* collision = nullptr;
     // Ids of the props the world was created from, indexed by Object::prop - 1. Hosts use them to

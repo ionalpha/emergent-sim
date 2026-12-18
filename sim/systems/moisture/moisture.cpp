@@ -94,6 +94,23 @@ public:
         m_boundary += supplied;
         m_grid = grid;
 
+        // Heat handed over by contact (a hob under a pan). It comes from outside this system's
+        // bodies, so it is booked as boundary input like the grid's. The giver never warms a body
+        // past its own limit, so a body hotter than that limit takes nothing.
+        for (const ContactHeat& c : world.contactHeat.pending())
+        {
+            for (auto& b : m_holders)
+            {
+                if (b.index >= world.placedIds.size() || world.placedIds[b.index] != c.object)
+                    continue;
+                const Amount room = static_cast<Amount>(c.limitMc) * b.capacity / 1000 - b.energy;
+                const Amount applied = std::clamp<Amount>(c.energyMj, 0, std::max<Amount>(0, room));
+                b.energy += applied;
+                m_boundary += applied;
+                break;
+            }
+        }
+
         // A single dry-air reservoir exchanges sensible energy with the finite bodies.
         // The smaller capacity limits each exchange. Both sides keep the exact integer delta.
         for (auto& b : m_holders)

@@ -9,6 +9,7 @@ A scene is a place a session can load: the room, the museum. One folder per scen
   "grid": { "cells": [16, 10, 12], "cell_size": 0.25 },
   "heat": { "ambient": 16.0, "conductivity": 1, "divisor": 8 },
   "physics": { "gravity": [0.0, -9.81, 0.0], "foreign_material": "default_solid" },
+  "air": { "exchange_divisor": 1000 },
   "shell": { "material": "default_solid", "thickness": 0.1, "convex_radius": 0.01 },
   "place": [
     { "prop": "radiator", "at": [0.875, 0.375, 0.125] },
@@ -34,6 +35,7 @@ Unknown keys are refused, not ignored. A value outside its range is refused with
 | `heat.divisor` | heat kernel divisor, whole number | 1 and up, and more than 6 times `conductivity` or the kernel is unstable | yes |
 | `physics.gravity` | m/s², x, y, z | each from -1000 to 1000 | yes |
 | `physics.foreign_material` | | the id of a material, used for the body that stands in for a character | yes |
+| `air.exchange_divisor` | steps a prop takes to trade a share of its temperature difference with the air, whole number | 2 to 1000 | no; absent uses `content/defaults/moisture.json` (8) |
 | `shell.material` | | the id of a material | yes, if `shell` is given |
 | `shell.thickness` | m, wall thickness | above 0 to 10 | yes, if `shell` is given |
 | `shell.convex_radius` | m | 0 to 10, and no more than the smallest half extent of a shell box | yes, if `shell` is given |

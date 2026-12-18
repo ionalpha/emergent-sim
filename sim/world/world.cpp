@@ -242,6 +242,7 @@ void sim_world_step(SimWorld* world)
     }
     world->state.inputs.clear();
     world->state.pushes.clear();
+    world->state.contactHeat.clear();
     world->state.wipeActor = SIM_NO_OBJECT;
     ++world->state.steps;
 }
