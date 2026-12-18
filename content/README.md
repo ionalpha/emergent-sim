@@ -1,6 +1,6 @@
 # content
 
-Everything the game is made of that is not code: scenes, building types, themes, props and materials. Hand-made and generated content use the same formats, so the loader never knows which it was given.
+Everything the world is made of apart from code: scenes, building types, themes, props and materials. Hand-made and generated content use the same formats, so the loader never knows which it was given.
 
 The loader does not exist yet. The formats in each folder's README are the intended ones; change the README first when a format needs to change.
 

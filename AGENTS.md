@@ -29,6 +29,8 @@ sim/                      the simulation library. No engine code, ever.
   world/                  what systems share: object table, inputs, pushes, collision queries
   systems/<name>/         one aspect of the simulation: system.cmake, README.md, code, tests/
   gen/<name>/             a deterministic generator that outputs a scene description (planned)
+net/                      multiplayer sessions over the public API: seats, inputs, hashes, snapshots (planned)
+docs/                     design documents: multiplayer.md
 content/                  scenes, structure types, themes, props, materials. See content/README.md.
 hosts/                    programs that run the simulation
   godot/                  Godot 4.8 project and its GDExtension
@@ -48,6 +50,7 @@ tools/guards/             the repository guards and their selftests
 | `sim/systems/<s>/` | `core/`, `scene/`, `world/`, the public API, its own files, and libraries named in its `LINK` |
 | `sim/gen/<g>/` | `core/`, `scene/`, the public API, its own files |
 | `hosts/`, `tests/` | the public API (`sim/*.h`) only, plus their engine |
+| `net/` (planned) | the public API (`sim/*.h`) and the C++ standard library. No engine, no sockets. |
 
 Systems never include each other. They talk only through world data:
 
@@ -62,7 +65,7 @@ If two systems need something none of these carry, add it to `world/` as data bo
 A system is a directory under `sim/systems/`. Nothing else lists systems: the build finds every `system.cmake` and generates the step table from them.
 
 1. `system.cmake` calls `sim_system(NAME <dir name> PHASE <0..9999> SOURCES ... TESTS ...)`. `PHASE` sets the step order; existing phases are heat 100, characters 150, rigid_bodies 200. Add `KERNELS` for Slang kernels and `LINK` for a third-party library only this system may use.
-2. `README.md` says, in this order: what the system simulates, its state, what it reads from and writes to the world, its inputs, how it steps, its invariants, and its C API. Look at `sim/systems/heat/README.md`.
+2. `README.md` says, in this order: what the system simulates, its state, what it reads from and writes to the world, its inputs, how it steps, its invariants, how it behaves in multiplayer (a `- **Multiplayer:**` entry, see below), and its C API. Look at `sim/systems/heat/README.md`.
 3. `tests/` has at least one test that fails without the system.
 4. A public header, if the system takes inputs or exposes reads of its own, goes in `sim/include/sim/<name>.h`, never inside the system directory.
 5. Every byte of private state that can change a later step goes into `hashState`.
@@ -76,6 +79,19 @@ The same inputs give the same state hash on every machine and every run. Co-op, 
 - Every change from outside comes in as an input naming its actor (a character id, or `SIM_NO_OBJECT` for the world). Inputs are validated: a NaN, an unknown flag or a missing id is refused and changes nothing.
 - A camera, a spectator or a debug view never sends inputs, so watching cannot change the outcome.
 - The world hashes its own state; each system hashes its private state. Two worlds with equal hashes must step identically. If you add state and forget to hash it, the determinism tests in `tests/world/` will not catch the divergence until it reaches a player.
+
+## Multiplayer
+
+The simulation is built for several people at once from the start, and [docs/multiplayer.md](docs/multiplayer.md) is the model. Machines share inputs, never state: every machine runs the whole simulation, inputs are stamped with the step they apply on and ordered by seat, and a joiner or a machine that falls out of step loads a snapshot. The parts that are not built yet are listed at the end of that page. Until they are, every change keeps them possible:
+
+- **Every change from outside is an input.** A new player action is a new input kind with a typed C function that validates it. Never a call that writes state directly, never something a host computes and pushes in.
+- **Snapshot what you hash.** Snapshots will write exactly the bytes `hashState` covers, so state outside the hash is state a joiner never receives.
+- **Ids, not pointers.** State names objects by `SimObjectId`. Addresses, library handles and anything that depends on allocation order stay private and out of the hash.
+- **Decide whose input it is.** An input that acts through a character belongs to the seat that controls that character. An input with `SIM_NO_OBJECT` is a world event, which only the session's host sends.
+- **Derived and local state stay in the host.** What a player sees (blended poses, particles, sound, the camera) is computed from simulated state on each machine and never sent. If two players must agree on it, it belongs in `sim/`.
+- **No system sends anything.** Nothing in `sim/` knows the network exists. A system that seems to need its own message is missing an input or a piece of simulated state.
+
+Each system's README has a `- **Multiplayer:**` entry: its inputs and which seat may send them, any state a joiner needs beyond the snapshot, and any derived state it expects the host to draw. The guards reject a system README without one.
 
 ## Hosts and engines
 
@@ -120,7 +136,7 @@ Presentation belongs to the host. Anything that changes simulation state belongs
 | `no-cross-system` | a system or generator including another system or generator |
 | `hosts-public` | a host or test reaching past the public API |
 | `determinism` | `rand`, clocks, `getenv`, unordered containers, threads, transcendental maths, `fma`, `long double` in `sim/` code |
-| `system-layout` | a system without `system.cmake`, `README.md` or `tests/`; a generator without `README.md` or `tests/`; a public header that names no system |
+| `system-layout` | a system without `system.cmake`, `README.md` or `tests/`, or whose README has no `- **Multiplayer:**` entry; a generator without `README.md` or `tests/`; a public header that names no system |
 | `content-id` | a `.json` under `content/` without a well-formed `"id"`, or with one already used |
 | `content-files` | a binary under `content/` whose type is not stored with Git LFS, or with no `SOURCE.md` beside it |
 | `deferred-work` | `TODO`, `FIXME`, `XXX`, `HACK`. Open an issue instead. | <!-- guard: allow deferred-work (lists the markers) -->

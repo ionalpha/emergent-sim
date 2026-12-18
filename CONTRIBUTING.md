@@ -5,7 +5,7 @@ Thanks for looking. Experiments, bug reports and code are all welcome, from peop
 ## Before you write code
 
 - **An idea or an experiment:** open an issue. Say what you would change in the room, what you expect to happen, and what result would show the model is wrong.
-- **A bug:** open an issue with the steps, what you expected, and what happened. If you can, attach the state hash the game or `sim_headless` printed.
+- **A bug:** open an issue with the steps, what you expected, and what happened. If you can, attach the state hash the Godot host or `sim_headless` printed.
 - **A larger change** (a new system, a new dependency, a change to the C API): open an issue first so we can agree on the approach before you spend time on it.
 
 ## Setting up
