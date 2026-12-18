@@ -16,6 +16,10 @@ display luminance on a 0 to 1 scale, after 150 frames at each angle. Check the
 corner, ceiling, floor, kitchen and window images from `tools/capture.gd` when
 changing the lighting or plaster. The test assumes the current 4 by 3 metre room.
 
+Forward+ groups up to 192 sampled dust positions into six haze volumes. bin_metres specifies the horizontal cell size and haze_density the maximum local density. mist_density limits the diffuse fringe over the pan, using room humidity, evaporation and the local wind. The afternoon shot compresses about ten minutes into five seconds.
+
+The Sun sweeps 12 degrees either side of its starting angle over a 180 minute cycle. Both exported settings are in daylight.gd. Motion follows simulation ticks and only affects the view. The aquarium cabinet uses a procedural approximation of caustics tied to water depth, valve flow and sun direction. The floor reads the film every three ticks while wet. Record look/shots/floor_film.json to inspect the rim and impact ripples. Steam samples the air at the pan opening and shifts the particle plume and local fog together.
+
 ## Planar reflections
 
 Forward+ uses layer 20 for the window and tiled panel. Leave it visible to the player.

@@ -341,6 +341,7 @@ void SimRoom::_bind_methods()
     ClassDB::bind_method(D_METHOD("toggle_plug", "actor"), &SimRoom::toggle_plug);
     ClassDB::bind_method(D_METHOD("plug_state"), &SimRoom::plug_state);
     ClassDB::bind_method(D_METHOD("hob_state"), &SimRoom::hob_state);
+    ClassDB::bind_method(D_METHOD("floor_film"), &SimRoom::floor_film);
     ClassDB::bind_method(D_METHOD("measure", "key"), &SimRoom::measure);
     ClassDB::bind_method(D_METHOD("prop_transform", "prop"), &SimRoom::prop_transform);
     ClassDB::bind_method(D_METHOD("prop_node", "prop"), &SimRoom::prop_node);
@@ -630,6 +631,19 @@ int SimRoom::plug_state() const
     if (!m_world || sim_world_cable(m_world, 0, &cable) != 1)
         return -1;
     return cable.seating ? 2 : cable.seated;
+}
+
+PackedByteArray SimRoom::floor_film() const
+{
+    PackedByteArray out;
+    int64_t cells[SIM_FILM_X * SIM_FILM_Z];
+    if (!sim_floor_read(m_world, cells, SIM_FILM_X * SIM_FILM_Z))
+        return out;
+    out.resize(SIM_FILM_X * SIM_FILM_Z);
+    auto* bytes = out.ptrw();
+    for (int i = 0; i < SIM_FILM_X * SIM_FILM_Z; ++i)
+        bytes[i] = static_cast<uint8_t>(cells[i] > 255 ? 255 : cells[i]);
+    return out;
 }
 
 int64_t SimRoom::measure(const String& key) const

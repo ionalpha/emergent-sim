@@ -1,0 +1,69 @@
+{
+  "name": "afternoon",
+  "fps": 30,
+  "warmup_steps": 60,
+  "end_step": 36060,
+  "report_from": 60,
+  "spawn": [
+    1.53,
+    0.05,
+    0.91
+  ],
+  "segments": [
+    {
+      "step": 0,
+      "steps_per_frame": 2
+    },
+    {
+      "step": 60,
+      "steps_per_frame": 240
+    }
+  ],
+  "gif_windows": [
+    {
+      "from": 60,
+      "to": 36060
+    }
+  ],
+  "stills": [
+    {
+      "step": 60,
+      "name": "start"
+    },
+    {
+      "step": 36060,
+      "name": "later"
+    }
+  ],
+  "camera": [
+    {
+      "step": 0,
+      "eye": [
+        0.47,
+        1.45,
+        2.6
+      ],
+      "look": [
+        2.74,
+        1.05,
+        0.85
+      ],
+      "fov": 66
+    },
+    {
+      "step": 36060,
+      "eye": [
+        0.47,
+        1.45,
+        2.6
+      ],
+      "look": [
+        2.74,
+        1.05,
+        0.85
+      ],
+      "fov": 66
+    }
+  ],
+  "inputs": []
+}

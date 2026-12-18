@@ -265,9 +265,10 @@ const Budget kBudgets[] = {
      "power=cbf29ce484222325 heater=cbf29ce484222325 moisture=6913d5d4c7876efc "
      "air=cbf29ce484222325 particles=ee85fafd354b0935"},
     // The aquarium and cabinet add two bodies, a reservoir and dust support surfaces.
-    {4, 0, "b2e93be8d1b0b18a",
+    // The tap geometry and the floor mass distribution join the moisture snapshot.
+    {4, 0, "2ff1ded97e7aefd9",
      "heat=eb1f2f356f461827 characters=01b8c0cecf7a081b rigid_bodies=8e60b6ad8994c1fd "
-     "power=e82573b10ac9a7d4 heater=082f2207b4e88cc4 moisture=ac50e98bdaad7b17 "
+     "power=e82573b10ac9a7d4 heater=082f2207b4e88cc4 moisture=1ffc507a8c603b36 "
      "air=cbf29ce484222325 particles=f7212fc2b15f7a76"},
     {4, 0, "34df8dc2bccf3cf6",
      "heat=eb1f2f356f461827 characters=934ea3c2182c6e61 rigid_bodies=6b7db9101a21ff45 "

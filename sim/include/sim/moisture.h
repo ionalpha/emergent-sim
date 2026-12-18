@@ -30,6 +30,11 @@ typedef struct SimSpillState
     int32_t wet[SIM_WICK];
 } SimSpillState;
 
+/* Room floor film in mg, rows along +Z, tap above (X/2, 1). Returns 0 without
+ * a configured film, on null arguments or fewer than X*Z entries, else 1. */
+enum { SIM_FILM_X = 24, SIM_FILM_Z = 16 };
+int sim_floor_read(const SimWorld* world, int64_t* cells, size_t count);
+
 /* Toggle the aquarium leak next step. 1 if queued by the world or a nearby character,
  * 0 on invalid actor, absent vessel, fault or null world. */
 int sim_tank_toggle(SimWorld* world, SimObjectId actor);

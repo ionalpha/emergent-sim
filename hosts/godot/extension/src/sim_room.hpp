@@ -10,6 +10,7 @@
 
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/canvas_layer.hpp>
 #include <godot_cpp/classes/label.hpp>
@@ -138,6 +139,7 @@ public:
     godot::Vector3 air_velocity(godot::Vector3 point) const;
     godot::Dictionary fan_pose(int index) const;
     godot::Dictionary air_wake(int index) const;
+    godot::PackedByteArray floor_film() const;
     int64_t step_count() const;
 
 protected:

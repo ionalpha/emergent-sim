@@ -162,6 +162,66 @@ public:
         }
     }
 
+    void drain(WorldState& world, Holder& source)
+    {
+        auto& t = *tank;
+        const Amount oldEnergy = t.poolEnergy;
+        t.step(source);
+        t.hitMm = 0;
+        t.caught = 0;
+        if (!t.profile.spread || source.index >= world.placedIndices.size())
+            return;
+        if (t.lastLeak > 0)
+        {
+            const auto& body = world.objects[world.placedIndices[source.index]];
+            const auto& p = t.profile;
+            const Vec3 outlet = body.position + Vec3{p.tapX * 0.001f,
+                (p.outlet - p.height / 2) * 0.001f, p.tapZ * 0.001f};
+            Holder* receiver = nullptr;
+            float highest = 0;
+            for (auto& b : m_holders)
+            {
+                if (!b.vessel || b.index == source.index || b.index >= world.placedIndices.size())
+                    continue;
+                const auto& o = world.objects[world.placedIndices[b.index]];
+                // Intersect the vertical jet with the top face in the vessel's own frame.
+                const auto& q = o.rotation;
+                const Vec3 up{2 * (q.x*q.y - q.w*q.z), 1 - 2 * (q.x*q.x + q.z*q.z),
+                              2 * (q.y*q.z + q.w*q.x)};
+                if (up.y <= 0)
+                    continue;
+                const float fall = (dot(outlet - o.position, up) - o.extents.y) / up.y;
+                const float y = outlet.y - fall;
+                if (fall <= 0 || y <= highest)
+                    continue;
+                const Vec3 right{1 - 2 * (q.y*q.y + q.z*q.z), 2 * (q.x*q.y + q.w*q.z),
+                                 2 * (q.x*q.z - q.w*q.y)};
+                const Vec3 front{2 * (q.x*q.z + q.w*q.y), 2 * (q.y*q.z - q.w*q.x),
+                                 1 - 2 * (q.x*q.x + q.y*q.y)};
+                const Vec3 d = outlet - Vec3{0, fall, 0} - o.position;
+                if (std::abs(dot(d, right)) >= o.extents.x || std::abs(dot(d, front)) >= o.extents.z)
+                    continue;
+                highest = y;
+                receiver = &b;
+            }
+            if (receiver)
+            {
+                t.hitMm = static_cast<Amount>(highest * 1000);
+                t.caught = std::min(t.lastLeak, std::max<Amount>(0, receiver->vesselCapacity - receiver->water));
+                const Amount carried = t.poolEnergy - oldEnergy;
+                const Amount heat = (carried / t.lastLeak) * t.caught +
+                                    (carried % t.lastLeak) * t.caught / t.lastLeak;
+                receiver->water += t.caught;
+                receiver->waterEnergy += heat;
+                t.pool -= t.caught;
+                t.poolEnergy -= heat;
+            }
+            t.floor.cells[FloorFilm::width + FloorFilm::width / 2] += t.lastLeak - t.caught;
+        }
+        if (t.pool && world.steps % t.profile.spread == 0)
+            t.floor.spread();
+    }
+
     void step(WorldState& world) override
     {
         if (spill)
@@ -343,7 +403,7 @@ public:
                     tank->open = !tank->open;
             for (auto& b : m_holders)
                 if (b.index == tank->index)
-                    tank->step(b);
+                    drain(world, b);
         }
         if (world.wipeActor != SIM_NO_OBJECT)
             wipe(world);
@@ -384,6 +444,15 @@ public:
                 if (k == "tank_oxygen_ug_l") return b.water ? tank->oxygen * 1000000 / b.water : 0;
                 if (k == "tank_leak_mg") return tank->lastLeak;
                 if (k == "tank_pool_mg") return tank->pool;
+                if (k == "tank_hit_mm") return tank->hitMm;
+                if (k == "tank_caught_mg") return tank->caught;
+                if (k == "tap_x_mm") return tank->profile.tapX;
+                if (k == "tap_z_mm") return tank->profile.tapZ;
+                if (k == "tap_y_mm") return tank->profile.outlet - tank->profile.height / 2;
+                if (k == "film_pitch_mm") return tank->profile.pitch;
+                if (k == "floor_cells")
+                    return std::count_if(tank->floor.cells.begin(), tank->floor.cells.end(),
+                                         [](Amount mg) { return mg > 0; });
                 if (k == "tank_open") return tank->open;
                 total += tank->pool;
                 energy += tank->poolEnergy;
@@ -484,6 +553,19 @@ std::unique_ptr<System> createSystem_moisture(SystemContext& context)
     return m;
 }
 } // namespace sim
+
+int sim_floor_read(const SimWorld* world, int64_t* cells, size_t count)
+{
+    if (!world)
+        return 0;
+    const auto* m = sim::findSystem<sim::Moisture>(world);
+    if (!m || !m->tank || !m->tank->profile.spread || !cells || count < m->tank->floor.cells.size())
+        return 0;
+    const auto& film = m->tank->floor;
+    static_assert(sim::FloorFilm::width == SIM_FILM_X && sim::FloorFilm::rows == SIM_FILM_Z);
+    std::copy(film.cells.begin(), film.cells.end(), cells);
+    return 1;
+}
 
 int sim_tank_toggle(SimWorld* world, SimObjectId actor)
 {
