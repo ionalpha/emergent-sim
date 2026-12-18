@@ -2,6 +2,7 @@
 
 #include "host_window.hpp"
 #include "sim_room.hpp"
+#include "sim/rigid_bodies.h"
 
 #include <godot_cpp/classes/canvas_layer.hpp>
 #include <godot_cpp/classes/engine.hpp>
@@ -112,10 +113,18 @@ String PlayerView::get_mode_name() const
     return "";
 }
 
+void PlayerView::_notification(int what)
+{
+    if (what == NOTIFICATION_APPLICATION_FOCUS_OUT)
+        m_grip = {};
+}
+
 void PlayerView::setMode(Mode mode)
 {
     if (mode == Mode::Ghost && m_mode != Mode::Ghost && m_camera)
         m_ghostPosition = m_camera->get_global_position();
+    if (mode == Mode::Ghost)
+        m_grip = {};
     m_mode = mode;
     if (mode != Mode::Ghost)
         m_bodyMode = mode;
@@ -162,7 +171,7 @@ void PlayerView::_unhandled_input(const Ref<InputEvent>& event)
 
     if (const auto* motion = Object::cast_to<InputEventMouseMotion>(event.ptr()))
     {
-        if (input->get_mouse_mode() != Input::MOUSE_MODE_CAPTURED)
+        if (input->get_mouse_mode() != Input::MOUSE_MODE_CAPTURED && HostWindow::is_interactive())
             return;
         const Vector2 rel = motion->get_screen_relative();
         m_yaw = std::remainder(m_yaw - rel.x * kMouseSensitivity, kTwoPi);
@@ -171,8 +180,27 @@ void PlayerView::_unhandled_input(const Ref<InputEvent>& event)
     }
     if (const auto* button = Object::cast_to<InputEventMouseButton>(event.ptr()))
     {
-        if (button->is_pressed() && input->get_mouse_mode() != Input::MOUSE_MODE_CAPTURED)
-            input->set_mouse_mode(Input::MOUSE_MODE_CAPTURED);
+        if (input->get_mouse_mode() != Input::MOUSE_MODE_CAPTURED && HostWindow::is_interactive())
+        {
+            if (button->is_pressed())
+                input->set_mouse_mode(Input::MOUSE_MODE_CAPTURED);
+            return;
+        }
+        if (m_mode == Mode::Ghost)
+            return;
+        if (button->get_button_index() == MOUSE_BUTTON_LEFT)
+        {
+            if (button->is_pressed())
+                m_grip = {true, true, false, false};
+            else if (!m_grip.releaseThrow)
+                m_grip = {};
+        }
+        else if (button->get_button_index() == MOUSE_BUTTON_RIGHT && m_grip.left)
+        {
+            if (!button->is_pressed() && m_grip.charging)
+                m_grip.releaseThrow = true;
+            m_grip.charging = button->is_pressed();
+        }
         return;
     }
     const auto* key = Object::cast_to<InputEventKey>(event.ptr());
@@ -180,7 +208,10 @@ void PlayerView::_unhandled_input(const Ref<InputEvent>& event)
         return;
     switch (key->get_physical_keycode())
     {
-    case KEY_ESCAPE: input->set_mouse_mode(Input::MOUSE_MODE_VISIBLE); break;
+    case KEY_ESCAPE:
+        m_grip = {};
+        input->set_mouse_mode(Input::MOUSE_MODE_VISIBLE);
+        break;
     case KEY_G: toggle_ghost(); break;
     case KEY_V: toggle_person(); break;
     case KEY_H:
@@ -250,6 +281,16 @@ void PlayerView::sendInput()
     }
     const bool sprint = !m_autopilot && held(KEY_SHIFT);
     m_room->input_character(m_character, move, m_yaw, m_jumpQueued, sprint);
+    if (m_grip.left)
+    {
+        const Basis look = Basis(Vector3(0, 1, 0), static_cast<float>(m_yaw)) *
+                           Basis(Vector3(1, 0, 0), static_cast<float>(m_pitch));
+        const int command = m_grip.begin ? SIM_GRIP_BEGIN : m_grip.releaseThrow ? SIM_GRIP_THROW :
+                            m_grip.charging ? SIM_GRIP_CHARGE : SIM_GRIP_HOLD;
+        if (!m_room->input_grip(m_character, -look.get_column(2), command) || command == SIM_GRIP_THROW)
+            m_grip = {};
+        m_grip.begin = false;
+    }
     if (m_shakeQueued)
         m_room->shake(kShakeStrength, m_character);
     if (m_wipeQueued)
@@ -329,7 +370,8 @@ void PlayerView::updateHelp()
     if (m_mode == Mode::Ghost)
         text += "WASD fly, Space/E up, Ctrl/Q down, Shift fast\nG back to your body";
     else
-        text += "WASD move, Space jump, Shift sprint, F shake the room, X wipe\nV first/third person, G ghost, F1 inspector, F2 hide HUD";
+        text += "WASD move, Space jump, Shift sprint, F shake the room, X wipe\nV first/third person, G ghost, F1 inspector, F2 hide HUD\n"
+                "Hold left to carry, release to drop. Hold right to charge, release to throw.";
     text += String("\nH heat overlay (") + (m_room && m_room->get_heat_overlay() ? "on" : "off") + ")";
     text += ", click to capture the mouse, Esc to release";
     m_help->set_text(text);

@@ -836,6 +836,12 @@ int64_t SimRoom::add_character(const Vector3& feet)
     return sim_world_add_character(m_world, f);
 }
 
+bool SimRoom::input_grip(int64_t id, const Vector3& aim, int32_t command)
+{
+    const float direction[3] = {aim.x, aim.y, aim.z};
+    return sim_world_input_grip(m_world, static_cast<SimObjectId>(id), direction, command) == 1;
+}
+
 bool SimRoom::input_character(int64_t id, const Vector2& move, double yaw, bool jump, bool sprint)
 {
     if (!m_world)

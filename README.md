@@ -8,6 +8,8 @@ The simulation runs them together, by rules you can read and change. It is a hea
 
 ## What you can try today
 
+Aim at a nearby crate or the pan and **hold left mouse** to pick it up. Look around to move it. **Release left** to drop it. While holding left, **tap right** to toss it or **hold right** for up to one second and release right to throw harder. Releasing left first cancels the throw and drops the prop.
+
 In the default room you can walk around and shove the crates. Press **E** to switch on the hob and watch the pan boil, **F** to shake the room and set the lamp swinging, **R** near the counter to pull the desk fan's plug from the wall (and again to plug it back in), and **H** to see heat spreading from the radiator. Knock the fan off the counter and its cord yanks the plug out.
 
 To try the water experiment after building, open `main.tscn` in Godot, select **Room** and set **Scene Path** to `res://content/water_room/bundle.json`. Run the scene. Get close to the window, press **X** to wipe the pane with the towel, then open the transfer inspector with **F1** to see where the water goes.

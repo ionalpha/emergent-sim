@@ -132,7 +132,7 @@ by time, so the same file gives the same pictures at any frame rate.
 | `warmup_steps` | 0 or more | steps at the start left out of the GIF while global illumination settles |
 | `end_step` | 1 or more | the shot ends at the first frame whose step count reaches this |
 | `camera` | list, steps ascending | keyframes `{step, eye, look, fov}`; `eye` and `look` are `[x, y, z]` in metres, or `{"character": [x, y, z]}` for an offset from the character's feet; `fov` in degrees; motion between keys is a smoothstep |
-| `inputs` | list, steps ascending | `{step, press: KEY}`, `{step, release: KEY}` or `{step, mouse: [dx, dy]}` (pixels); delivered as key and mouse events just before the step they name |
+| `inputs` | list, steps ascending | `{step, press: KEY}`, `{step, release: KEY}` or `{step, mouse: [dx, dy]}` (pixels). Use `LMB` and `RMB` for mouse buttons. Events arrive just before the named step |
 | `stills` | list | `{name, step}`: frames `record_shot.py --stills` saves as pictures |
 
 A step count seen at frame time is odd when `fps` is 30 (two steps per frame), so an input at step 5 is

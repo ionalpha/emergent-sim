@@ -1,5 +1,6 @@
 #include "rigid_bodies.hpp"
 
+#include "sim/characters.h"
 #include "world/world.hpp"
 
 #include <Jolt/Jolt.h>
@@ -184,6 +185,13 @@ struct RigidBodiesSystem::Impl
 
     SystemId self = 0;
     WorldState* world = nullptr;
+    struct Grip
+    {
+        SimObjectId actor;
+        SimObjectId object;
+        std::uint32_t charge;
+    };
+    std::vector<Grip> grips;
     std::vector<BodyRecord> bodies; // in creation order
     std::vector<CableRecord> cables; // in scene order, parallel to WorldState::plugSeated
     std::size_t objectsSeen = 0;    // object table entries already considered for mirroring
@@ -907,6 +915,64 @@ struct RigidBodiesSystem::Impl
         return {};
     }
 
+    void applyGrips(const InputQueue& inputs)
+    {
+        const auto& pending = inputs.pending();
+        // Dropping, losing focus or leaving the session all stop the hold stream.
+        std::erase_if(grips, [&](const Grip& grip) {
+            return std::none_of(pending.begin(), pending.end(), [&](const Input& in) {
+                return in.kind == InputKind::Grip && in.actor == grip.actor && in.flags != SIM_GRIP_BEGIN;
+            });
+        });
+        auto& bi = system.GetBodyInterface();
+        for (const Input& in : pending)
+        {
+            if (in.kind != InputKind::Grip)
+                continue;
+            const Object* actor = world->objects.find(in.actor);
+            if (!actor)
+                continue;
+            const Vec3 eye = actor->position + Vec3{0, SIM_CHARACTER_EYE_HEIGHT - SIM_CHARACTER_HEIGHT * 0.5f, 0};
+            const Vec3 aim{in.values[0], in.values[1], in.values[2]};
+            if (in.flags == SIM_GRIP_BEGIN)
+            {
+                QueryHit hit{};
+                if (!world->collision->raycast(eye, aim * 2.5f, in.actor, hit))
+                    continue;
+                const Object* target = world->objects.find(hit.object);
+                if (!target || target->kind != SIM_OBJECT_PROP || target->isStatic || cableOfPlug(hit.object) >= 0)
+                    continue;
+                if (std::any_of(grips.begin(), grips.end(), [&](const Grip& g) { return g.object == hit.object; }))
+                    continue;
+                grips.push_back({in.actor, hit.object, 0});
+            }
+            auto grip = std::find_if(grips.begin(), grips.end(), [&](const Grip& g) { return g.actor == in.actor; });
+            if (grip == grips.end())
+                continue;
+            const Object* target = world->objects.find(grip->object);
+            const JPH::BodyID id = bodyOf(grip->object);
+            if (!target || id.IsInvalid() || length(target->position - eye) > 3.0f)
+            {
+                grips.erase(grip);
+                continue;
+            }
+            constexpr std::uint32_t kFullCharge = 60;
+            if (in.flags == SIM_GRIP_THROW)
+            {
+                const float speed = 4.0f + 8.0f * static_cast<float>(grip->charge) / kFullCharge;
+                bi.SetLinearVelocity(id, toJolt(aim * speed));
+                grips.erase(grip);
+                continue;
+            }
+            if (in.flags == SIM_GRIP_CHARGE && grip->charge < kFullCharge)
+                ++grip->charge;
+            // Keep contact resolution in Jolt. Limit the correction so turning cannot teleport a body.
+            const Vec3 delta = eye + aim * 0.78f - target->position;
+            const float scale = 6.0f / std::max(0.25f, length(delta));
+            bi.SetLinearVelocity(id, toJolt(delta * scale));
+        }
+    }
+
     void applyShakes(const InputQueue& inputs)
     {
         float strength = 0.0f;
@@ -1138,6 +1204,7 @@ void RigidBodiesSystem::step(WorldState& world)
     m->carryPlugs();
     if (!world.fault.empty())
         return;
+    m->applyGrips(world.inputs);
     m->driveMotors();
     const JPH::EPhysicsUpdateError error = m->system.Update(SIM_STEP_SECONDS, 1, &m->tempAllocator, &m->jobs);
     if (error != JPH::EPhysicsUpdateError::None)
@@ -1198,6 +1265,7 @@ bool RigidBodiesSystem::restoreFrom(const System& source)
         if (m->bodies.size() != i + 1 || m->bodies.back().body != record.body)
             return false;
     }
+    m->grips = original.grips;
     m->objectsSeen = original.objectsSeen;
     // Jolt's state does not hold a body's motion type: a plug being carried is kinematic. Set
     // before the restore, so the restored velocities and sleep state are the ones kept.
@@ -1220,6 +1288,16 @@ void RigidBodiesSystem::hashState(Hasher& hasher) const
     HashRecorder recorder(hasher);
     m->system.SaveState(recorder);
     hasher.value(static_cast<std::uint64_t>(m->objectsSeen));
+    if (!m->grips.empty())
+    {
+        hasher.value(static_cast<std::uint64_t>(m->grips.size()));
+        for (const auto& grip : m->grips)
+        {
+            hasher.value(grip.actor);
+            hasher.value(grip.object);
+            hasher.value(grip.charge);
+        }
+    }
     // Only a world with motors hashes them, so one without keeps the hash it had before motors.
     if (!m->world->drives.rows.empty())
         m->world->drives.hashState(hasher);
@@ -1290,6 +1368,28 @@ std::unique_ptr<System> createSystem_rigid_bodies(SystemContext& context)
     return system;
 }
 } // namespace sim
+
+extern "C" int32_t sim_world_input_grip(SimWorld* world, SimObjectId actor, const float aim[3], int32_t command)
+{
+    if (!sim::findWritableSystem<sim::RigidBodiesSystem>(world) || !aim ||
+        command < SIM_GRIP_BEGIN || command > SIM_GRIP_THROW)
+        return 0;
+    const auto* who = world->state.objects.find(actor);
+    const sim::Vec3 direction{aim[0], aim[1], aim[2]};
+    if (!who || who->kind != SIM_OBJECT_CHARACTER || !sim::isFinite(direction) ||
+        std::abs(sim::dot(direction, direction) - 1.0f) > 0.001f)
+        return 0;
+    for (const auto& queued : world->state.inputs.pending())
+        if (queued.kind == sim::InputKind::Grip && queued.actor == actor)
+            return 0;
+    sim::Input in;
+    in.actor = actor;
+    in.kind = sim::InputKind::Grip;
+    in.flags = static_cast<std::uint32_t>(command);
+    std::copy_n(aim, 3, in.values);
+    world->state.inputs.push(in);
+    return 1;
+}
 
 extern "C" int32_t sim_world_input_shake(SimWorld* world, SimObjectId actor, float strength)
 {

@@ -81,6 +81,7 @@ public:
     // Inputs. `actor` is the acting character's id, 0 for the world itself.
     bool shake(double strength, int64_t actor);
     int64_t add_character(const godot::Vector3& feet);
+    bool input_grip(int64_t id, const godot::Vector3& aim, int32_t command);
     bool input_character(int64_t id, const godot::Vector2& move, double yaw, bool jump, bool sprint);
 
     // Reads. Empty dictionary when the id or world is invalid.
