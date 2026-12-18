@@ -6,16 +6,18 @@ sim_target_defaults(sim_world_tests)
 target_link_libraries(sim_world_tests PRIVATE sim sim_test_main)
 doctest_discover_tests(sim_world_tests TEST_PREFIX "world." ADD_LABELS 1)
 
-# Keep timings out of deterministic transcripts. Only the workload counts are asserted.
+# Performance guards. `sim_costs` is the one target CI builds for them (docs/performance.md).
+# Each test exits non-zero on failure; no output pattern decides the result.
 add_executable(sim_costs world/costs.cpp)
 sim_target_defaults(sim_costs)
 target_link_libraries(sim_costs PRIVATE sim)
 target_include_directories(sim_costs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-add_test(NAME world.costs COMMAND sim_costs)
-set_tests_properties(world.costs PROPERTIES
-    PASS_REGULAR_EXPRESSION "cells=15360 field_bytes=61440 steps=120 step_us=[0-9]+ hash_us=[0-9]+"
-    FAIL_REGULAR_EXPRESSION "invalid workload"
-    TIMEOUT 60)
+target_compile_definitions(sim_costs PRIVATE SIM_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content")
+add_test(NAME perf.work COMMAND sim_costs work)
+add_test(NAME perf.ratio COMMAND sim_costs ratio)
+set_tests_properties(perf.work perf.ratio PROPERTIES LABELS perf TIMEOUT 120)
+# 77: the ratio test declines to run in an unoptimised build and CTest reports it as skipped.
+set_tests_properties(perf.ratio PROPERTIES SKIP_RETURN_CODE 77)
 
 # Repository guards (tools/guards): the include rules, determinism bans and layout rules.
 find_package(Python3 3.8 COMPONENTS Interpreter)

@@ -34,12 +34,10 @@ int cellIndex(int3 p, int3 size)
     return (p.z * size.y + p.y) * size.x + p.x;
 }
 
-int flowFrom(int3 p, int3 offset, int self, HeatParams prm)
+// Flow into a cell from a neighbour. Truncating division makes flow(b, a) exactly
+// -flow(a, b), which is what keeps the chunk total unchanged.
+int flowFrom(int other, int self, HeatParams prm)
 {
-    int3 q = p + offset;
-    if (any(q < int3(0, 0, 0)) || any(q >= prm.size))
-        return 0;
-    int other = current[cellIndex(q, prm.size)];
     return ((other - self) * prm.conductivity) / prm.divisor;
 }
 
@@ -52,14 +50,20 @@ void heatDiffuse(uint3 id : SV_DispatchThreadID)
     if (any(p >= prm.size))
         return;
 
+    // Neighbours are tested one axis at a time with plain comparisons: a cell outside the chunk
+    // is a wall and contributes nothing. This is the same arithmetic as testing the offset
+    // vector against the size, without building a vector per neighbour.
     int i = cellIndex(p, prm.size);
     int self = current[i];
-    int delta = flowFrom(p, int3( 1, 0, 0), self, prm)
-              + flowFrom(p, int3(-1, 0, 0), self, prm)
-              + flowFrom(p, int3( 0, 1, 0), self, prm)
-              + flowFrom(p, int3( 0,-1, 0), self, prm)
-              + flowFrom(p, int3( 0, 0, 1), self, prm)
-              + flowFrom(p, int3( 0, 0,-1), self, prm);
+    int strideY = prm.size.x;
+    int strideZ = prm.size.x * prm.size.y;
+    int delta = 0;
+    if (p.x + 1 < prm.size.x) delta += flowFrom(current[i + 1], self, prm);
+    if (p.x > 0)              delta += flowFrom(current[i - 1], self, prm);
+    if (p.y + 1 < prm.size.y) delta += flowFrom(current[i + strideY], self, prm);
+    if (p.y > 0)              delta += flowFrom(current[i - strideY], self, prm);
+    if (p.z + 1 < prm.size.z) delta += flowFrom(current[i + strideZ], self, prm);
+    if (p.z > 0)              delta += flowFrom(current[i - strideZ], self, prm);
     int source = (i == prm.sourceIndex) ? prm.sourceAmount : 0;
     next[i] = self + delta + source;
 }

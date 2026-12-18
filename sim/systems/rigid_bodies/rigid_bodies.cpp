@@ -35,6 +35,28 @@ namespace sim
 {
 namespace
 {
+// A StateRecorder whose only job is to feed every byte Jolt saves straight into a Hasher. The
+// bytes and their order are exactly what StateRecorderImpl would have stored, so the hash is the
+// same as hashing its GetData(), without building the stringstream and the string copy of it.
+class HashRecorder final : public JPH::StateRecorder
+{
+public:
+    explicit HashRecorder(Hasher& hasher) : m_hasher(hasher) {}
+
+    void WriteBytes(const void* data, size_t size) override
+    {
+        m_hasher.bytes(data, size);
+    }
+    // A hashing recorder is never read back; a caller that tries has made a mistake.
+    void ReadBytes(void*, size_t) override { m_failed = true; }
+    bool IsEOF() const override { return false; }
+    bool IsFailed() const override { return m_failed; }
+
+private:
+    Hasher& m_hasher;
+    bool m_failed = false;
+};
+
 namespace Layers
 {
 constexpr JPH::ObjectLayer Static = 0;
@@ -427,10 +449,8 @@ void RigidBodiesSystem::hashState(Hasher& hasher) const
 {
     // Jolt's own snapshot: positions, rotations, velocities, sleep state and the contact cache.
     // Transforms alone would hash two worlds equal that step differently.
-    JPH::StateRecorderImpl recorder;
+    HashRecorder recorder(hasher);
     m->system.SaveState(recorder);
-    const std::string data = recorder.GetData();
-    hasher.bytes(data.data(), data.size());
     hasher.value(static_cast<std::uint64_t>(m->objectsSeen));
 }
 

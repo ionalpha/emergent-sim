@@ -14,9 +14,9 @@ Start with the [build instructions](../README.md#build-and-run).
 
 Systems communicate through the world. For example, the character system asks the world for a raycast. The rigid body system answers it, so character code never needs to call Jolt directly. Read the [system contracts](contracts.md) before choosing when a new rule runs.
 
-## Compare grid sizes
+## Compare grid sizes and check costs
 
-Run `ctest --preset windows -R world.costs -V` to compare 1,920 and 15,360 cells. Each row gives total microseconds for 120 simulation steps and 120 separate whole-world hashes on the resulting state. Field bytes count one CPU heat field. Timings vary by machine and stay out of replay hashes.
+Run `build/windows/tests/Release/sim_costs report 7` for the median step and hash time over 7 runs on four workloads: the bare room at 1,920 and 15,360 cells, the shipped room with a walking character, and the water room with a wipe every 30 steps. Timings vary by machine and stay out of replay hashes. `ctest --preset windows -L '^perf$' -V` runs the deterministic guards. [Performance guards](performance.md) gives their budgets and scope.
 
 ## Find the first step where two runs differ
 

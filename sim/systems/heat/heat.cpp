@@ -117,6 +117,9 @@ void HeatSystem::step(WorldState& world)
 
     // Every input was inside the limit, so the kernel did not wrap. Check the result before
     // committing it: a faulted step leaves the field exactly as it was.
+    // The same pass sums the field: after the swap below this is the total meanFixed() would
+    // recompute with a second walk over every cell.
+    std::int64_t sum = 0;
     for (std::size_t i = 0; i < m_next.size(); ++i)
     {
         if (!inRange(m_next[i]))
@@ -125,11 +128,14 @@ void HeatSystem::step(WorldState& world)
             world.fault = cellMessage(n % m_grid.x, (n / m_grid.x) % m_grid.y, n / (m_grid.x * m_grid.y), m_next[i]);
             return;
         }
+        sum += m_next[i];
     }
     std::swap(m_current, m_next);
     if (m_params.source_index >= 0)
         m_sourceFixed += m_params.source_amount;
-    world.airTemperatureFixed = meanFixed();
+    world.airTemperatureFixed = m_current.empty()
+        ? 0
+        : static_cast<std::int32_t>(heatFloorDiv(sum, static_cast<std::int64_t>(m_current.size())));
 }
 
 void HeatSystem::hashState(Hasher& hasher) const
