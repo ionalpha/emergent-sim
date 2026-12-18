@@ -1,0 +1,16 @@
+{
+  "name": "lamp",
+  "fps": 30,
+  "warmup_steps": 60,
+  "end_step": 270,
+  "report_from": 60,
+  "spawn": [1, 0.05, 2.4],
+  "segments": [{ "step": 0, "steps_per_frame": 2 }],
+  "gif_windows": [{ "from": 60, "to": 270 }],
+  "stills": [{ "name": "lamp_rest", "step": 80 }],
+  "camera": [
+    { "step": 0, "eye": [1.08, 1.6, 2.53], "look": [3.18, 1.59, 1.39], "fov": 57 },
+    { "step": 270, "eye": [1.08, 1.6, 2.53], "look": [3.18, 1.59, 1.39], "fov": 57 }
+  ],
+  "inputs": [{ "step": 100, "press": "F" }, { "step": 101, "release": "F" }]
+}
