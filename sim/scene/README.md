@@ -15,6 +15,7 @@ The formats and every field's unit and range are in `content/README.md` and the 
 | `json.hpp`, `json.cpp` | A small JSON reader. Strict: duplicate keys, bad escapes, control characters, numbers outside the JSON grammar and nesting deeper than 32 are errors. Errors carry a line and column. |
 | `scene.hpp` | `Material`, `Prop`, `Container`, `Placement`, `Shell`, `Scene`, and `load()`. `SimScene` (the C handle) wraps a `Scene`. |
 | `loader.cpp` | Turns the files into a `Scene`: reads each field with its range, refuses unknown keys, resolves ids, hashes the result. |
+| `bundle.hpp`, `bundle.cpp` | The single-file bundle (`content/scenes/water_room/bundle.json`, format in its README): parsed into a `sim::Scene` that carries water, air and material behaviour. `sceneFromContent` builds the same type from a loaded content scene (props start dry); `contentFromBundle` builds a content scene from a bundle, so one body builder places the objects of both. The bundle parser keeps its own small JSON reader; unifying the two readers is open. |
 | `scene_api.cpp` | The C functions in `sim/include/sim/scene.h`. |
 
 ## How loading works

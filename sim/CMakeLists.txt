@@ -37,6 +37,8 @@ add_library(sim STATIC
     core/grid.hpp
     core/hash.hpp
     core/vec3.hpp
+    scene/bundle.cpp
+    scene/bundle.hpp
     scene/json.cpp
     scene/json.hpp
     scene/loader.cpp
@@ -54,6 +56,31 @@ add_library(sim STATIC
     world/world.cpp
     ${registry_sources})
 sim_target_defaults(sim)
+
+# Only validated integer literals enter the compiler command line.
+set(air_file "${PROJECT_SOURCE_DIR}/content/defaults/moisture.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${air_file}")
+file(READ "${air_file}" air_defaults)
+string(JSON air_count LENGTH "${air_defaults}")
+string(JSON air_id GET "${air_defaults}" id)
+if(NOT air_count EQUAL 7 OR NOT air_id STREQUAL "moisture_defaults")
+    message(FATAL_ERROR "Expected moisture_defaults and six settings in ${air_file}")
+endif()
+function(sim_air_default key low high)
+    string(JSON type TYPE "${air_defaults}" "${key}")
+    string(JSON value GET "${air_defaults}" "${key}")
+    if(NOT type STREQUAL "NUMBER" OR NOT value MATCHES "^[0-9]+$" OR value LESS low OR value GREATER high)
+        message(FATAL_ERROR "${air_file} ${key} must be an integer in ${low}..${high}")
+    endif()
+    string(TOUPPER "${key}" name)
+    target_compile_definitions(sim PRIVATE "SIM_DEFAULT_${name}=${value}")
+endfunction()
+sim_air_default(latent_mj_per_mg 1 5000)
+sim_air_default(absorb_permille 0 1000)
+sim_air_default(exchange_divisor 2 1000)
+sim_air_default(air_j_m3_k 100 5000)
+sim_air_default(saturation_mg_m3_at_20c 1 100000)
+sim_air_default(wipe_reach_mm 1 10000)
 target_include_directories(sim PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(sim PUBLIC sim_public ${system_targets} PRIVATE ${system_links})
 

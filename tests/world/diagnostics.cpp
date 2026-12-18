@@ -5,13 +5,14 @@
 #include <set>
 #include <string>
 #include "sim/sim.h"
+#include "support/content.hpp"
 #include "support/world.hpp"
 
 #include <doctest/doctest.h>
 
 TEST_CASE("native snapshot resumes contact and queued inputs for 600 steps")
 {
-    simtest::World w(sim_default_room_desc());
+    simtest::World w(simtest::bareRoomDesc());
     REQUIRE(w.ptr != nullptr);
     const float feet[3] = {2.0f, 0.05f, 2.0f};
     const auto id = sim_world_add_character(w.ptr, feet);
@@ -61,7 +62,7 @@ TEST_CASE("scene validation rejects a grid the heat system would refuse")
 
 TEST_CASE("registered names expose each system once and stop at the end")
 {
-    simtest::World w(sim_default_room_desc());
+    simtest::World w(simtest::bareRoomDesc());
     std::set<std::string> names;
     while (const char* name = sim_world_system_name(w.ptr, names.size()))
         REQUIRE(names.insert(name).second);
@@ -74,7 +75,7 @@ TEST_CASE("registered names expose each system once and stop at the end")
 
 TEST_CASE("shake budget is shared and resets after a step")
 {
-    simtest::World w(sim_default_room_desc());
+    simtest::World w(simtest::bareRoomDesc());
     REQUIRE(w.ptr != nullptr);
     REQUIRE(sim_world_input_shake(w.ptr, SIM_NO_OBJECT, 12.0f) == 1);
     const auto before = sim_world_state_hash(w.ptr);
@@ -87,8 +88,8 @@ TEST_CASE("shake budget is shared and resets after a step")
 
 TEST_CASE("diagnostic hashes isolate a shake from heat without changing the world")
 {
-    simtest::World a(sim_default_room_desc());
-    simtest::World b(sim_default_room_desc());
+    simtest::World a(simtest::roomDesc());
+    simtest::World b(simtest::roomDesc());
     REQUIRE(sim_world_input_shake(a.ptr, SIM_NO_OBJECT, 6.0f) == 1);
     sim_world_step(a.ptr);
     sim_world_step(b.ptr);

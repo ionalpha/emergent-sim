@@ -10,7 +10,7 @@ using Clock = std::chrono::steady_clock;
 
 bool measure(int scale)
 {
-    auto desc = sim_default_room_desc();
+    auto desc = simtest::bareRoomDesc();
     desc.cells_x *= scale;
     desc.cells_y *= scale;
     desc.cells_z *= scale;

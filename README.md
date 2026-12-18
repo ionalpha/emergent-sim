@@ -53,7 +53,7 @@ Click to capture the mouse and press Esc to release it. Use WASD to move, the mo
 ### Run the wipe experiment without graphics
 
 ```sh
-build/windows/hosts/headless/Release/sim_headless --experiment experiments/wipe.json --scene content/scenes/room/scene.json
+build/windows/hosts/headless/Release/sim_headless --experiment experiments/wipe.json --scene content/scenes/water_room/bundle.json
 ```
 
 On Linux use `build/linux/hosts/headless/sim_headless` with the same arguments. The output reports water in milligrams. Look for `water_mg` and the result of each [experiment check](docs/experiments.md).

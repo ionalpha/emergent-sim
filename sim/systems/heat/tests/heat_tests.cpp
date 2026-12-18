@@ -317,7 +317,7 @@ struct Chunks
 
 TEST_CASE("overflow: descriptions with values the kernel cannot hold are rejected")
 {
-    const SimWorldDesc base = sim_default_room_desc();
+    const SimWorldDesc base = simtest::bareRoomDesc();
     SUBCASE("ambient above the cell limit")
     {
         SimWorldDesc d = base;
@@ -355,7 +355,7 @@ TEST_CASE("overflow: descriptions with values the kernel cannot hold are rejecte
 
 TEST_CASE("overflow: a step that would pass the cell limit faults and changes nothing")
 {
-    SimWorldDesc d = sim_default_room_desc();
+    SimWorldDesc d = simtest::bareRoomDesc();
     d.ambient_heat = SIM_HEAT_MAX_ABS - 10;
     d.source_amount = 100;
     World w(d);
@@ -440,7 +440,7 @@ TEST_CASE("overflow: a chunked step past the limit faults and leaves the field a
 
 TEST_CASE("measure: grid energy and source energy are exact millijoules")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::bareRoomDesc());
     REQUIRE(w.ptr != nullptr);
     // 0.25 m cells: 0.015625 m^3 * 1,206,000 mJ/(m^3 K) = 18843.75, rounded to 18844 mJ per degree.
     const std::int64_t start = 1920LL * 16 * 18844; // 1920 cells at 16 C
@@ -458,7 +458,7 @@ TEST_CASE("measure: grid energy and source energy are exact millijoules")
 
 TEST_CASE("measure: the published air temperature is the grid mean rounded down")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::bareRoomDesc());
     REQUIRE(w.ptr != nullptr);
     CHECK(sim_world_heat_mean(w.ptr) == 16 * SIM_FIXED_ONE);
     for (int i = 0; i < 40; ++i)
@@ -468,7 +468,7 @@ TEST_CASE("measure: the published air temperature is the grid mean rounded down"
     CHECK(sim_world_heat_mean(w.ptr) > 16 * SIM_FIXED_ONE);
     CHECK(sim_world_heat_mean(nullptr) == 0);
 
-    SimWorldDesc cold = sim_default_room_desc();
+    SimWorldDesc cold = simtest::bareRoomDesc();
     cold.ambient_heat = -5 * SIM_FIXED_ONE - 1;
     cold.source_x = cold.source_y = cold.source_z = -1;
     cold.source_amount = 0;
@@ -479,7 +479,7 @@ TEST_CASE("measure: the published air temperature is the grid mean rounded down"
 
 TEST_CASE("restore: a clone keeps the field and the energy account and then steps identically")
 {
-    World w(sim_default_room_desc());
+    World w(simtest::bareRoomDesc());
     REQUIRE(w.ptr != nullptr);
     for (int i = 0; i < 123; ++i)
         sim_world_step(w.ptr);
@@ -504,7 +504,7 @@ TEST_CASE("restore: a clone keeps the field and the energy account and then step
 
 TEST_CASE("chunks: two adjacent chunks equal one continuous grid across the shared face")
 {
-    SimWorldDesc wd = sim_default_room_desc();
+    SimWorldDesc wd = simtest::bareRoomDesc();
     wd.cells_x = 16;
     wd.cells_y = 8;
     wd.cells_z = 8;
@@ -540,7 +540,7 @@ TEST_CASE("chunks: two adjacent chunks equal one continuous grid across the shar
 
 TEST_CASE("chunks: sleeping chunks skip work and still equal the continuous grid")
 {
-    SimWorldDesc wd = sim_default_room_desc();
+    SimWorldDesc wd = simtest::bareRoomDesc();
     wd.cells_x = 32;
     wd.cells_y = 8;
     wd.cells_z = 8;

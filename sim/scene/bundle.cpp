@@ -1,10 +1,12 @@
-#include "scene/scene.hpp"
+#include "scene/bundle.hpp"
 
 #include "core/hash.hpp"
 #include "sim/heat.h"
 
 #include <cmath>
 #include <initializer_list>
+#include <string>
+#include <vector>
 #include <utility>
 
 namespace sim
@@ -17,6 +19,7 @@ Scene::Scene()
       saturationAt20(SIM_DEFAULT_SATURATION_MG_M3_AT_20C),
       reachMm(SIM_DEFAULT_WIPE_REACH_MM)
 {
+    desc.gravity[1] = -9.81f; // m/s^2, Y up; a bundle has no gravity field
 }
 
 namespace
@@ -545,6 +548,8 @@ std::uint64_t sceneDigest(const Scene& s)
     h.value(s.desc.source_y);
     h.value(s.desc.source_z);
     h.value(s.desc.source_amount);
+    for (float g : s.desc.gravity)
+        h.value(g);
     h.value(s.maxBodies);
     h.value(s.humidityPermille);
     h.value(s.open);
@@ -674,7 +679,13 @@ bool parseScene(const char* bytes, std::size_t size, Scene& out, std::string& er
         return fail("scene.version", "unsupported version " + std::to_string(version));
 
     Scene s;
-    s.desc = sim_default_room_desc();
+    // The defaults a bundle may leave out: the 4 x 2.5 x 3 m room grid and its heat kernel.
+    s.desc.cells_x = 16;
+    s.desc.cells_y = 10;
+    s.desc.cells_z = 12;
+    s.desc.cell_size = 0.25f;
+    s.desc.conductivity = 1;
+    s.desc.divisor = 8;
     s.desc.source_x = s.desc.source_y = s.desc.source_z = -1;
     s.desc.source_amount = 0;
     s.desc.ambient_heat = 16 * SIM_FIXED_ONE;
@@ -800,80 +811,97 @@ bool parseScene(const char* bytes, std::size_t size, Scene& out, std::string& er
     return true;
 }
 
-Scene sceneFromDesc(const SimWorldDesc& desc)
+Scene sceneFromContent(const SimWorldDesc& desc, const scene::Scene* content)
 {
     Scene s;
     s.desc = desc;
+    s.desc.scene = nullptr;
     s.maxBodies = 1024;
-    auto material = [&](const char* id, std::int64_t capacity, std::int32_t rate, bool wipes) {
-        MaterialDesc m;
-        m.id = id;
-        m.capacityMg = capacity;
-        m.rateMgPerStep = rate;
-        m.wipes = wipes;
-        s.materials.push_back(m);
-    };
-    material("concrete", 0, 0, false);
-    material("steel", 0, 0, false);
-    material("towel_cotton", 400000, 40, true);
-    material("paper", 20000, 4, false);
-    material("wood", 0, 0, false);
-
-    auto add = [&](const char* id, SimObjectKind kind, const char* mat, Vec3 half, Vec3 at, bool isStatic, Vec3 axis,
-                   float angle) {
-        PropDesc p;
-        p.id = id;
-        p.kind = kind;
-        p.material = mat;
-        p.extents = half;
-        p.position = at;
-        p.isStatic = isStatic;
-        p.axis = axis;
-        p.angle = angle;
-        s.props.push_back(std::move(p));
-    };
-
-    // The original fixture, value for value (see the tests that compare it with room/scene.json).
-    const float cell = desc.cell_size;
-    const float width = static_cast<float>(desc.cells_x) * cell;
-    const float height = static_cast<float>(desc.cells_y) * cell;
-    const float depth = static_cast<float>(desc.cells_z) * cell;
-    const float wall = 0.1f;
-    const float hw = width * 0.5f;
-    const float hh = height * 0.5f;
-    const float hd = depth * 0.5f;
-    const Vec3 up{0.0f, 1.0f, 0.0f};
-    add("floor", SIM_OBJECT_ROOM, "concrete", {hw + wall, wall, hd + wall}, {hw, -wall, hd}, true, up, 0.0f);
-    add("ceiling", SIM_OBJECT_ROOM, "concrete", {hw + wall, wall, hd + wall}, {hw, height + wall, hd}, true, up, 0.0f);
-    add("wall_west", SIM_OBJECT_ROOM, "concrete", {wall, hh, hd}, {-wall, hh, hd}, true, up, 0.0f);
-    add("wall_east", SIM_OBJECT_ROOM, "concrete", {wall, hh, hd}, {width + wall, hh, hd}, true, up, 0.0f);
-    add("wall_north", SIM_OBJECT_ROOM, "concrete", {hw, hh, wall}, {hw, hh, -wall}, true, up, 0.0f);
-    add("wall_south", SIM_OBJECT_ROOM, "concrete", {hw, hh, wall}, {hw, hh, depth + wall}, true, up, 0.0f);
-    if (desc.source_x >= 0)
-        add("radiator", SIM_OBJECT_RADIATOR, "steel", {0.4f, 0.3f, 0.05f},
-            {(static_cast<float>(desc.source_x) + 0.5f) * cell, (static_cast<float>(desc.source_y) + 0.5f) * cell,
-             (static_cast<float>(desc.source_z) + 0.5f) * cell},
-            true, up, 0.0f);
-    add("towel", SIM_OBJECT_TOWEL, "towel_cotton", {0.35f, 0.02f, 0.25f}, {1.0f, 1.4f, 0.6f}, false,
-        {0.0f, 0.0f, 1.0f}, 0.3f);
-    add("photograph", SIM_OBJECT_PHOTOGRAPH, "paper", {0.1f, 0.01f, 0.075f}, {2.6f, 1.2f, 0.8f}, false,
-        {1.0f, 0.0f, 0.0f}, 0.5f);
-    static const char* const crateIds[6] = {"crate_0", "crate_1", "crate_2", "crate_3", "crate_4", "crate_5"};
-    for (int i = 0; i < 6; ++i)
+    if (content)
     {
-        const float x = 1.6f + 0.35f * static_cast<float>(i % 3);
-        const float y = 0.4f + 0.3f * static_cast<float>(i);
-        const float z = 1.4f + 0.2f * static_cast<float>(i % 2);
-        add(crateIds[i], SIM_OBJECT_CRATE, "wood", {0.15f, 0.15f, 0.15f}, {x, y, z}, false, up,
-            0.4f * static_cast<float>(i));
+        for (const scene::Material& m : content->materials)
+        {
+            MaterialDesc d;
+            d.id = m.id;
+            d.densityKgM3 = static_cast<std::int32_t>(std::lround(m.density));
+            // A material that gives no specific heat keeps the MaterialDesc default.
+            if (m.specificHeat)
+                d.specificHeatJKgK = static_cast<std::int32_t>(std::lround(*m.specificHeat));
+            s.materials.push_back(std::move(d));
+        }
+        // Several placements of one prop need distinct ids; the first keeps the prop's own id.
+        std::vector<std::int32_t> uses(content->props.size(), 0);
+        for (const scene::Placement& placement : content->placements)
+        {
+            const scene::Prop& prop = content->props[placement.prop];
+            PropDesc p;
+            const std::int32_t n = uses[placement.prop]++;
+            p.id = n == 0 ? prop.id : prop.id + "_" + std::to_string(n);
+            p.kind = prop.kind;
+            p.material = content->materials[prop.material].id;
+            p.materialIndex = static_cast<std::int32_t>(prop.material);
+            p.extents = prop.half;
+            p.position = placement.at;
+            p.isStatic = prop.isStatic;
+            p.axis = placement.axis;
+            p.angle = placement.radians;
+            s.props.push_back(std::move(p));
+        }
     }
-    // Programmatic worlds support the full fixed-point test range. Resolve the built-in
-    // materials independently of the narrower authored scene temperature limits.
-    for (auto& prop : s.props)
-        for (std::size_t i = 0; i < s.materials.size(); ++i)
-            if (prop.material == s.materials[i].id)
-                prop.materialIndex = static_cast<std::int32_t>(i);
     s.digest = sceneDigest(s);
     return s;
+}
+
+scene::Scene contentFromBundle(const Scene& bundle)
+{
+    scene::Scene c;
+    c.id = "bundle";
+    c.cellsX = bundle.desc.cells_x;
+    c.cellsY = bundle.desc.cells_y;
+    c.cellsZ = bundle.desc.cells_z;
+    c.cellSize = bundle.desc.cell_size;
+    c.ambientHeat = bundle.desc.ambient_heat;
+    c.conductivity = bundle.desc.conductivity;
+    c.divisor = bundle.desc.divisor;
+    for (int i = 0; i < 3; ++i)
+        c.gravity[i] = bundle.desc.gravity[i];
+    for (const MaterialDesc& m : bundle.materials)
+    {
+        scene::Material d;
+        d.id = m.id;
+        d.density = static_cast<float>(m.densityKgM3);
+        d.friction = kBundleFriction;
+        d.restitution = 0.0f;
+        d.specificHeat = static_cast<float>(m.specificHeatJKgK);
+        d.source = "bundle";
+        c.materials.push_back(std::move(d));
+    }
+    if (c.materials.empty())
+    {
+        scene::Material d;
+        d.id = "default";
+        d.density = 1000.0f;
+        d.friction = kBundleFriction;
+        c.materials.push_back(std::move(d));
+    }
+    c.foreignMaterial = 0;
+    for (const PropDesc& p : bundle.props)
+    {
+        scene::Prop prop;
+        prop.id = p.id;
+        prop.kind = p.kind;
+        prop.material = static_cast<std::uint32_t>(p.materialIndex < 0 ? 0 : p.materialIndex);
+        prop.isStatic = p.isStatic;
+        prop.half = p.extents;
+        prop.convexRadius = kBundleConvexRadius;
+        scene::Placement placement;
+        placement.prop = static_cast<std::uint32_t>(c.props.size());
+        placement.at = p.position;
+        placement.axis = p.axis;
+        placement.radians = p.angle;
+        c.props.push_back(std::move(prop));
+        c.placements.push_back(placement);
+    }
+    return c;
 }
 } // namespace sim

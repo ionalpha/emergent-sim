@@ -3,18 +3,20 @@
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/box_mesh.hpp>
 #include <godot_cpp/classes/capsule_mesh.hpp>
-#include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/plane_mesh.hpp>
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
 #include <algorithm>
+#include <climits>
+#include <array>
 #include <cmath>
 
 using namespace godot;
@@ -42,6 +44,28 @@ Color heatColor(int32_t cell)
     const float c = static_cast<float>(cell) / static_cast<float>(SIM_FIXED_ONE);
     const float t = std::clamp((c - kSliceMinC) / (kSliceMaxC - kSliceMinC), 0.0f, 1.0f);
     return Color(0.15f, 0.25f, 0.9f).lerp(Color(1.0f, 0.15f, 0.05f), t);
+}
+
+constexpr size_t kTraceLines = 10;
+
+// The four per-step transfers the world reports, and why each one happens.
+struct TransferKey
+{
+    const char* key;
+    const char* why;
+};
+constexpr TransferKey kTransfers[] = {
+    {"evaporated_mg", "a wet surface was warm enough to give water to the air as vapour"},
+    {"condensed_mg", "vapour in the air met a cold pane and turned to water on it"},
+    {"wiped_mg", "a wipe took water off a wet pane"},
+    {"absorbed_mg", "a towel soaked up water it touched"},
+};
+
+constexpr int64_t kUnknown = INT64_MIN;
+
+String amount(int64_t v)
+{
+    return v == kUnknown ? String("n/a") : String::num_int64(v);
 }
 
 String hex64(uint64_t v)
@@ -164,6 +188,17 @@ void SimRoom::_bind_methods()
     ClassDB::bind_method(D_METHOD("character_state", "id"), &SimRoom::character_state);
     ClassDB::bind_method(D_METHOD("raycast", "origin", "displacement", "ignore"), &SimRoom::raycast, DEFVAL(0));
     ClassDB::bind_method(D_METHOD("set_object_visible", "id", "visible"), &SimRoom::set_object_visible);
+    ClassDB::bind_method(D_METHOD("set_scene_path", "path"), &SimRoom::set_scene_path);
+    ClassDB::bind_method(D_METHOD("get_scene_path"), &SimRoom::get_scene_path);
+    ClassDB::bind_method(D_METHOD("set_test_causality", "on"), &SimRoom::set_test_causality);
+    ClassDB::bind_method(D_METHOD("get_test_causality"), &SimRoom::get_test_causality);
+    ClassDB::bind_method(D_METHOD("wipe", "actor"), &SimRoom::wipe);
+    ClassDB::bind_method(D_METHOD("measurements"), &SimRoom::measurements);
+    ClassDB::bind_method(D_METHOD("inspector_text"), &SimRoom::inspector_text);
+    ClassDB::bind_method(D_METHOD("toggle_inspector"), &SimRoom::toggle_inspector);
+    ClassDB::bind_method(D_METHOD("world_ok"), &SimRoom::world_ok);
+    ClassDB::bind_method(D_METHOD("fault_text"), &SimRoom::fault_text);
+    ClassDB::bind_method(D_METHOD("scene_error"), &SimRoom::scene_error);
     ClassDB::bind_method(D_METHOD("state_hash"), &SimRoom::state_hash);
     ClassDB::bind_method(D_METHOD("step_count"), &SimRoom::step_count);
 
@@ -171,6 +206,9 @@ void SimRoom::_bind_methods()
                  "set_status_label", "get_status_label");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "gpu_check"), "set_gpu_check", "get_gpu_check");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "test_steps"), "set_test_steps", "get_test_steps");
+    ADD_PROPERTY(PropertyInfo(Variant::STRING, "scene_path", PROPERTY_HINT_FILE, "*.json"), "set_scene_path",
+                 "get_scene_path");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "test_causality"), "set_test_causality", "get_test_causality");
 }
 
 void SimRoom::_ready()
@@ -178,24 +216,8 @@ void SimRoom::_ready()
     if (Engine::get_singleton()->is_editor_hint())
         return;
 
-    String sceneError;
-    SimScene* scene = loadScene("room", sceneError);
-    if (!scene)
-    {
-        UtilityFunctions::push_error("SimRoom: ", sceneError);
+    if (!createWorld())
         return;
-    }
-    m_desc = sim_scene_world_desc(scene);
-    m_world = sim_world_create(&m_desc);
-    sim_scene_destroy(scene);
-    m_desc.scene = nullptr;
-    if (!m_world)
-    {
-        UtilityFunctions::push_error("SimRoom: sim_world_create failed");
-        return;
-    }
-    const SimWorldDesc& desc = m_desc;
-    m_sliceY = std::max(0, desc.source_y);
 
     if (m_gpuCheck || m_testSteps > 0)
     {
@@ -226,9 +248,24 @@ void SimRoom::_ready()
         runTest();
         return;
     }
+    if (m_testCausality)
+    {
+        runCausalityTest();
+        return;
+    }
 
     if (!m_statusLabel.is_empty())
         m_label = Object::cast_to<Label>(get_node_or_null(m_statusLabel));
+    m_inspectorLayer = memnew(CanvasLayer);
+    m_inspectorLayer->set_name("CausalityInspector");
+    m_inspector = memnew(Label);
+    m_inspector->set_anchors_preset(Control::PRESET_TOP_RIGHT);
+    m_inspector->set_offset(SIDE_LEFT, -520.0f);
+    m_inspector->set_offset(SIDE_RIGHT, -16.0f);
+    m_inspector->set_offset(SIDE_TOP, 12.0f);
+    m_inspector->add_theme_font_size_override("font_size", 14);
+    m_inspectorLayer->add_child(m_inspector);
+    add_child(m_inspectorLayer);
     buildHeatSlice();
     syncObjects();
     updateHeatSlice();
@@ -238,6 +275,189 @@ void SimRoom::_ready()
 void SimRoom::_exit_tree()
 {
     shutdown();
+}
+
+// Loads the room from the scene file the build copied beside the project. If the file is missing or
+// the library refuses it, the built-in room runs instead and the reason shows in the label, so a
+// packaging mistake is visible instead of silently changing the room.
+bool SimRoom::createWorld()
+{
+    if (m_scenePath.is_empty())
+    {
+        // The default room is the file-based scene "room" from content/.
+        String error;
+        SimScene* scene = loadScene("room", error);
+        if (!scene)
+            m_sceneError = error;
+        else
+        {
+            SimWorldDesc desc = sim_scene_world_desc(scene);
+            m_world = sim_world_create(&desc);
+            sim_scene_destroy(scene);
+            if (!m_world)
+                m_sceneError = "sim_world_create refused the room";
+        }
+    }
+    else
+    {
+        const PackedByteArray bytes = FileAccess::get_file_as_bytes(m_scenePath);
+        if (bytes.is_empty())
+            m_sceneError = "scene file missing or empty: " + m_scenePath;
+        else if (static_cast<size_t>(bytes.size()) > SIM_SCENE_MAX_BYTES)
+            m_sceneError = "scene file too large: " + m_scenePath;
+        else
+        {
+            m_world = sim_world_create_scene(reinterpret_cast<const char*>(bytes.ptr()),
+                                             static_cast<size_t>(bytes.size()));
+            if (!m_world)
+                m_sceneError = "sim_world_create_scene refused " + m_scenePath;
+        }
+    }
+    if (!m_world)
+    {
+        UtilityFunctions::push_error("SimRoom: ", m_sceneError);
+        return false;
+    }
+
+    const SimHeatParams hp = sim_world_heat_params(m_world);
+    m_cellsX = hp.size_x;
+    m_cellsZ = hp.size_z;
+    m_sliceY = hp.source_index >= 0 ? (hp.source_index / hp.size_x) % hp.size_y : 0;
+    // The public API has no cell size. The room object spans the whole grid, so it gives one.
+    m_cellSize = 0.25f;
+    for (int32_t i = 0; i < sim_world_object_count(m_world); ++i)
+    {
+        SimObjectInfo info{};
+        if (sim_world_object_info(m_world, i, &info) == 1 && info.kind == SIM_OBJECT_ROOM && hp.size_x > 0)
+        {
+            m_cellSize = 2.0f * info.extents[0] / static_cast<float>(hp.size_x);
+            break;
+        }
+    }
+    return true;
+}
+
+bool SimRoom::wipe(int64_t actor)
+{
+    return m_world && sim_world_wipe(m_world, static_cast<SimObjectId>(actor)) == 1;
+}
+
+bool SimRoom::world_ok() const
+{
+    return m_world && sim_world_ok(m_world) == 1;
+}
+
+String SimRoom::fault_text() const
+{
+    if (!m_world)
+        return "no world";
+    const char* f = sim_world_fault(m_world);
+    return f ? String::utf8(f) : String();
+}
+
+Dictionary SimRoom::measurements() const
+{
+    Dictionary d;
+    static const char* const keys[] = {"water_mg", "air_mg", "glass_mg", "towel_mg", "energy_mj",
+                                       "evaporated_mg", "condensed_mg", "wiped_mg", "absorbed_mg"};
+    if (!m_world)
+        return d;
+    for (const char* k : keys)
+    {
+        const int64_t v = sim_world_measure(m_world, k);
+        if (v != kUnknown)
+            d[String(k)] = v;
+    }
+    return d;
+}
+
+// Records each transfer the last step made, with its reason. Bounded: old lines drop off.
+void SimRoom::sampleTrace()
+{
+    const uint64_t step = sim_world_step_count(m_world);
+    if (step == m_lastSampledStep)
+        return;
+    m_lastSampledStep = step;
+    for (const TransferKey& t : kTransfers)
+    {
+        const int64_t v = sim_world_measure(m_world, t.key);
+        if (v == kUnknown || v == 0)
+            continue;
+        m_trace.push_back("step " + String::num_uint64(step) + ": " + String(t.key).replace("_mg", "") + " " +
+                          String::num_int64(v) + " mg, " + String(t.why));
+        if (m_trace.size() > kTraceLines)
+            m_trace.erase(m_trace.begin());
+    }
+}
+
+String SimRoom::inspector_text() const
+{
+    if (!m_world)
+        return "no world";
+    String text;
+    if (!sim_world_ok(m_world))
+        text += "FAULT: " + fault_text() + "\nThe world stopped at its last good step.\n\n";
+    text += "water " + amount(sim_world_measure(m_world, "water_mg")) + " mg: air " +
+            amount(sim_world_measure(m_world, "air_mg")) + ", glass " +
+            amount(sim_world_measure(m_world, "glass_mg")) + ", towel " +
+            amount(sim_world_measure(m_world, "towel_mg")) + "\nenergy " +
+            amount(sim_world_measure(m_world, "energy_mj")) + " mJ\nlast step:";
+    for (const TransferKey& t : kTransfers)
+        text += String(" ") + String(t.key).replace("_mg", "") + " " + amount(sim_world_measure(m_world, t.key));
+    text += "\n";
+    for (const String& line : m_trace)
+        text += line + String("\n");
+    text += "F1 hides this, X wipes with the towel";
+    return text;
+}
+
+void SimRoom::toggle_inspector()
+{
+    if (m_inspectorLayer)
+        m_inspectorLayer->set_visible(!m_inspectorLayer->is_visible());
+}
+
+// Scripted check of the room from the scene file: it loads, the measurements exist, they add up,
+// reading them leaves the state hash alone, and a wipe is accepted or refused cleanly.
+// Exit 0 on success, 1 on the first failure.
+void SimRoom::runCausalityTest()
+{
+    String failure;
+    if (!m_sceneError.is_empty())
+        failure = m_sceneError;
+    const SimObjectId actor = sim_world_add_character(m_world, std::array<float, 3>{1.0f, 0.05f, 2.4f}.data());
+    for (int i = 0; i < 120 && failure.is_empty(); ++i)
+    {
+        sim_world_step(m_world);
+        sampleTrace();
+    }
+    const int64_t water = sim_world_measure(m_world, "water_mg");
+    const int64_t parts = sim_world_measure(m_world, "air_mg") + sim_world_measure(m_world, "glass_mg") +
+                          sim_world_measure(m_world, "towel_mg");
+    if (failure.is_empty() && (water == kUnknown || water < parts))
+        failure = "water_mg " + amount(water) + " is below air + glass + towel " + String::num_int64(parts);
+    if (failure.is_empty() && sim_world_measure(m_world, "energy_mj") == kUnknown)
+        failure = "energy_mj is unknown";
+    for (const TransferKey& t : kTransfers)
+        if (failure.is_empty() && sim_world_measure(m_world, t.key) == kUnknown)
+            failure = String(t.key) + " is unknown";
+
+    const String hashBefore = state_hash();
+    const String text = inspector_text();
+    if (failure.is_empty() && hashBefore != state_hash())
+        failure = "reading the inspector changed the state hash";
+    const bool wipeQueued = wipe(static_cast<int64_t>(actor));
+    sim_world_step(m_world);
+    sampleTrace();
+    if (failure.is_empty() && !world_ok())
+        failure = "world faulted: " + fault_text();
+
+    UtilityFunctions::print("causality: ", failure.is_empty() ? "ok" : "FAILED " + failure, ", water ", amount(water),
+                            " mg, parts ", parts, ", wipe queued ", wipeQueued, ", wiped last step ",
+                            amount(sim_world_measure(m_world, "wiped_mg")), ", absorbed ",
+                            amount(sim_world_measure(m_world, "absorbed_mg")), ", ", text.length(), " chars");
+    shutdown();
+    get_tree()->quit(failure.is_empty() ? 0 : 1);
 }
 
 void SimRoom::shutdown()
@@ -371,6 +591,12 @@ void SimRoom::_physics_process(double)
     if (!m_world || m_testSteps > 0)
         return;
     stepOnce();
+    sampleTrace();
+    if (!world_ok() && !m_faultReported)
+    {
+        m_faultReported = true;
+        UtilityFunctions::push_error("SimRoom: world fault: ", fault_text());
+    }
     syncObjects();
     if (sim_world_step_count(m_world) % 4 == 0)
         updateHeatSlice();
@@ -379,8 +605,7 @@ void SimRoom::_physics_process(double)
 
 void SimRoom::buildHeatSlice()
 {
-    const SimWorldDesc& desc = m_desc;
-    m_heatImage = Image::create_empty(desc.cells_x, desc.cells_z, false, Image::FORMAT_RGB8);
+    m_heatImage = Image::create_empty(m_cellsX, m_cellsZ, false, Image::FORMAT_RGB8);
     m_heatTexture = ImageTexture::create_from_image(m_heatImage);
 
     Ref<StandardMaterial3D> mat;
@@ -392,8 +617,8 @@ void SimRoom::buildHeatSlice()
     mat->set_albedo(Color(1, 1, 1, 0.55f));
     mat->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
 
-    const float w = static_cast<float>(desc.cells_x) * desc.cell_size;
-    const float d = static_cast<float>(desc.cells_z) * desc.cell_size;
+    const float w = static_cast<float>(m_cellsX) * m_cellSize;
+    const float d = static_cast<float>(m_cellsZ) * m_cellSize;
     Ref<PlaneMesh> plane;
     plane.instantiate();
     plane->set_size(Vector2(w, d));
@@ -403,7 +628,7 @@ void SimRoom::buildHeatSlice()
     slice->set_mesh(plane);
     slice->set_material_override(mat);
     slice->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
-    slice->set_position(Vector3(w * 0.5f, (static_cast<float>(m_sliceY) + 0.5f) * desc.cell_size, d * 0.5f));
+    slice->set_position(Vector3(w * 0.5f, (static_cast<float>(m_sliceY) + 0.5f) * m_cellSize, d * 0.5f));
     add_child(slice);
 }
 
@@ -451,6 +676,8 @@ void SimRoom::updateHeatSlice()
 
 void SimRoom::updateLabel()
 {
+    if (m_inspector)
+        m_inspector->set_text(inspector_text());
     if (!m_label)
         return;
     const SimHeatParams hp = sim_world_heat_params(m_world);
@@ -464,5 +691,6 @@ void SimRoom::updateLabel()
         "\nstate hash " + state_hash() +
         "\nheat total " + String::num_int64(sim_world_heat_total(m_world)) +
         "\nradiator cell " + String::num(radiatorC, 2) + " C" +
-        "\n" + m_gpuStatus);
+        "\n" + m_gpuStatus +
+        (m_sceneError.is_empty() ? String() : "\nBUILT-IN ROOM: " + m_sceneError));
 }

@@ -31,15 +31,16 @@ set_target_properties(simgame PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "$<1:${SIM_GAME_BIN}>"
     PDB_OUTPUT_DIRECTORY "$<1:${SIM_GAME_BIN}>")
 
-# The room comes from data. Copy the scene into the Godot project on every build so the editor,
-# the tests and an export read the same bytes as the headless host. The copy is generated and
-# ignored by git (hosts/godot/.gitignore); export_presets.cfg includes it in packages.
-set(SIM_ROOM_SCENE "${PROJECT_SOURCE_DIR}/content/scenes/room/scene.json")
-set(SIM_ROOM_SCENE_COPY "${PROJECT_SOURCE_DIR}/hosts/godot/content/room/scene.json")
+# The playable room is read from content/ by the extension. The water room bundle (used by the
+# causality test and available as scene_path) is copied into the Godot project on every build so
+# the editor, the tests and an export read the same bytes as the headless host. The copy is
+# generated and ignored by git (hosts/godot/.gitignore); export_presets.cfg includes it.
+set(SIM_ROOM_SCENE "${PROJECT_SOURCE_DIR}/content/scenes/water_room/bundle.json")
+set(SIM_ROOM_SCENE_COPY "${PROJECT_SOURCE_DIR}/hosts/godot/content/water_room/bundle.json")
 add_custom_target(simgame_room_scene ALL
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROJECT_SOURCE_DIR}/hosts/godot/content/room"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROJECT_SOURCE_DIR}/hosts/godot/content/water_room"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SIM_ROOM_SCENE}" "${SIM_ROOM_SCENE_COPY}"
-    COMMENT "Copying the room scene into the Godot project"
+    COMMENT "Copying the water room bundle into the Godot project"
     VERBATIM)
 add_dependencies(simgame simgame_room_scene)
 

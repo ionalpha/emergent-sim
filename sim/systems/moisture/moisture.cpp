@@ -220,10 +220,10 @@ private:
     void wipe(const WorldState& world)
     {
         const auto* actor = world.objects.find(world.wipeActor);
-        if (!actor || world.propIndices.size() != m_holders.size())
+        if (!actor || world.placedIndices.size() != m_holders.size())
             return;
         auto distance = [&](const Holder& b) {
-            return length(world.objects[world.propIndices[b.index]].position - actor->position);
+            return length(world.objects[world.placedIndices[b.index]].position - actor->position);
         };
         const float reach = static_cast<float>(m_scene->reachMm) / 1000.0f;
         Holder* towel = nullptr;

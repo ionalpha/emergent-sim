@@ -68,7 +68,8 @@ A system is a directory under `sim/systems/`. Nothing else lists systems: the bu
 2. `README.md` says, in this order: what the system simulates, its state, what it reads from and writes to the world, its inputs, how it steps, its invariants, how it behaves in multiplayer (a `- **Multiplayer:**` entry, see below), and its C API. Look at `sim/systems/heat/README.md`.
 3. `tests/` has at least one test that fails without the system.
 4. A public header, if the system takes inputs or exposes reads of its own, goes in `sim/include/sim/<name>.h`, never inside the system directory.
-5. Every byte of private state that can change a later step goes into `hashState`.
+5. Every byte of private state that can change a later step goes into `hashState`. Restore that same state in `restoreFrom` on a fresh system in an identical scene. Rebind any borrowed pointers to the destination.
+6. Declare shared resource ownership, producers and consumers in [the system contract](docs/contracts.md). Exercise the system in a snapshot test with live state and queued input. Compare hashes over subsequent steps.
 
 ## Determinism
 
@@ -107,7 +108,7 @@ To add an engine, add `hosts/<engine>/` with its own `CMakeLists.txt`, an `optio
 
 ## Content, scenes and modes
 
-The loader exists (`sim/scene/`, `sim/include/sim/scene.h`); the first generator does not. A host reads the content files, hands the bytes to `sim_scene_load`, and creates the world from the scene. The room is `content/scenes/room/scene.json`. `content/README.md` and the README in each content folder give the formats and every field's unit and range.
+The loader exists (`sim/scene/`, `sim/include/sim/scene.h`); the first generator does not. A host reads the content files, hands the bytes to `sim_scene_load`, and creates the world from the scene. The room is `content/scenes/room/scene.json`. A host may instead hand one bundle file (`content/scenes/water_room/bundle.json`, with water behaviour) to `sim_world_create_scene`; experiments and replay use it. Both routes build bodies the same way. `content/README.md` and the README in each content folder give the formats and every field's unit and range.
 
 - **A scene** is a place (the room, the museum) in `content/scenes/<id>/scene.json`. It places props, runs generators, and may include other scenes, so each museum exhibit can also load and be tested alone.
 - **Generation** combines three independent choices: a structure type (`content/structures/`), a theme (`content/themes/`) and a seed. The generator in `sim/gen/` outputs roles (door, wall run, pipe); the theme fills each role with a prop. Never nest one choice inside another's folder.

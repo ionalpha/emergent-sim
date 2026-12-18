@@ -250,7 +250,7 @@ def evaluate(changes: list[Change], base_docs: dict[str, dict], runner: list[str
         r = Result(path=c.path)
         rep.results.append(r)
         r.reproduce = (f"build/<preset>/hosts/headless/Release/sim_headless --experiment {c.path} "
-                       f"--scene content/scenes/room/scene.json")
+                       f"--scene content/scenes/water_room/bundle.json")
         try:
             doc = parse_strict(c.data if c.data is not None else b"")
             check_fields(c.path, doc)
@@ -417,7 +417,7 @@ def main() -> int:
     ap.add_argument("--runner", help="sim_headless built from the base, as one command string")
     ap.add_argument("--scope-only", action="store_true",
                     help="decide only whether the change is data-only (exit 0) or needs review (exit 2); runs nothing")
-    ap.add_argument("--scene", default="content/scenes/room/scene.json", help="relative to --repo")
+    ap.add_argument("--scene", default="content/scenes/water_room/bundle.json", help="relative to --repo")
     ap.add_argument("--out", type=Path, required=True)
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--git-diff", nargs=2, metavar=("BASE", "HEAD"))

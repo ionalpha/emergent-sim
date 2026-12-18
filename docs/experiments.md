@@ -5,8 +5,8 @@ An experiment is a JSON file that says what to do to a world and what must be tr
 ## Commands
 
 ```
-sim_headless --experiment experiments/room.json --scene content/scenes/room/scene.json
-sim_headless --experiment experiments/wipe.json --scene content/scenes/room/scene.json
+sim_headless --experiment experiments/room.json --scene content/scenes/water_room/bundle.json
+sim_headless --experiment experiments/wipe.json --scene content/scenes/water_room/bundle.json
 sim_headless --experiment FILE            # no --scene: the built-in default room
 sim_headless --steps 600                  # the old fixed script, unchanged
 ctest --preset windows -R "headless|replay"
@@ -102,7 +102,7 @@ A checkpoint holds the version, the rules tag (`headless-replay-1`), the scene d
 
 ## Contributing an experiment
 
-Add `experiments/<id>.json` with `mechanism` and `provenance`. Intake (`tools/intake/evaluate.py`) runs `sim_headless --experiment FILE --scene content/scenes/room/scene.json` and accepts the file when the exit code agrees with the verdict. Write at least one `measured` or `determinism` assertion. An experiment made only of `observed` assertions says what happened, not that it is right.
+Add `experiments/<id>.json` with `mechanism` and `provenance`. Intake (`tools/intake/evaluate.py`) runs `sim_headless --experiment FILE --scene content/scenes/water_room/bundle.json` and accepts the file when the exit code agrees with the verdict. Write at least one `measured` or `determinism` assertion. An experiment made only of `observed` assertions says what happened, not that it is right.
 
 ## Tests
 

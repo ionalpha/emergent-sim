@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/hash.hpp"
+#include "scene/bundle.hpp"
 #include "scene/scene.hpp"
 #include "sim/sim.h"
 #include "world/inputs.hpp"
@@ -21,6 +22,7 @@ namespace sim
 struct WorldState
 {
     SimWorldDesc desc{};
+    std::int32_t airTemperatureFixed = 0; // Heat publishes the current grid mean in 16.16 Celsius.
     std::uint64_t steps = 0;
     ObjectTable objects;
     InputQueue inputs;
@@ -30,6 +32,25 @@ struct WorldState
     // Ids of the props the world was created from, indexed by Object::prop - 1. Hosts use them to
     // find a mesh (sim_world_object_prop); no step reads them.
     std::vector<std::string> propIds;
+
+    // The water, air and material side of the scene this world was created from. Never null in a
+    // created world. Systems read it and never write it; a clone is created from the same pointer.
+    std::shared_ptr<const Scene> scene;
+    // The placed props and room shell that the rigid body system builds bodies from. Never null.
+    // For a scene made from bytes (sim_world_create_scene) it is derived from `scene`.
+    std::shared_ptr<const scene::Scene> content;
+    // Object id of every entry of scene->props, parallel to it. Filled by the system that creates
+    // the bodies, so a system that holds a prop's state can find its object without knowing who
+    // moves it. Derived from the scene at creation, so it is not hashed.
+    std::vector<SimObjectId> placedIds;
+    // Object table index of every entry of scene->props, parallel to scene->props and placedIds.
+    std::vector<std::size_t> placedIndices;
+    // Empty while the world is healthy. A system that cannot continue (out of physics capacity, a
+    // failed physics update, a value out of range) writes why; the world then stops stepping.
+    std::string fault;
+    // The character whose wipe the next step applies, or SIM_NO_OBJECT. Cleared at the end of the
+    // step. Several wipes queued in one step are one wipe.
+    SimObjectId wipeActor = SIM_NO_OBJECT;
 };
 
 // One aspect of the simulation (heat, rigid bodies, characters, ...). A system owns its private
@@ -40,6 +61,10 @@ class System
 public:
     virtual ~System() = default;
 
+    // Copy private state into a fresh instance from the same registry slot and scene.
+    // Keep pointers to the destination world and its services.
+    virtual bool restoreFrom(const System& source) = 0;
+
     // Advances this system by one fixed step. Pending inputs are readable until every system
     // has stepped.
     virtual void step(WorldState& world) = 0;
@@ -47,6 +72,15 @@ public:
     // Feeds every byte of private state that can affect a later step into `hasher`. Objects and
     // inputs are hashed by the world. Two worlds whose systems hash equal must step identically.
     virtual void hashState(Hasher& hasher) const = 0;
+
+    // Answers a measurement key (sim_world_measure) this system knows, in the unit the key
+    // documents. INT64_MIN means "not mine"; the world asks every system in step order and returns
+    // the first answer. Must not change state.
+    virtual std::int64_t measure(const char* key) const
+    {
+        (void)key;
+        return INT64_MIN;
+    }
 };
 
 struct SystemContext

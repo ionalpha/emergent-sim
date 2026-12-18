@@ -179,7 +179,7 @@ std::string roomSceneBytes()
     std::string path = __FILE__;
     for (int up = 0; up < 3; ++up)
         path = path.substr(0, path.find_last_of("/\\"));
-    std::ifstream in(path + "/content/scenes/room/scene.json", std::ios::binary);
+    std::ifstream in(path + "/content/scenes/water_room/bundle.json", std::ios::binary);
     std::stringstream text;
     text << in.rdbuf();
     return text.str();
@@ -229,35 +229,28 @@ std::string invalidReason(const std::string& bytes)
 }
 } // namespace
 
-TEST_CASE("the room scene file builds the same room as the default description plus the pane")
+TEST_CASE("the water room bundle builds a world with the room, the radiator and the towel")
 {
     const std::string bytes = roomSceneBytes();
     REQUIRE(!bytes.empty());
     SceneWorld scene(bytes);
-    World fixture(sim_default_room_desc());
     REQUIRE(scene.ptr != nullptr);
-    REQUIRE(fixture.ptr != nullptr);
-    REQUIRE(sim_world_object_count(scene.ptr) == sim_world_object_count(fixture.ptr) + 1);
-    for (int32_t i = 0; i < sim_world_object_count(fixture.ptr); ++i)
+    REQUIRE(sim_world_ok(scene.ptr) == 1);
+    bool room = false, radiator = false, towel = false;
+    for (int32_t i = 0; i < sim_world_object_count(scene.ptr); ++i)
     {
-        const int32_t j = i < 7 ? i : i + 1; // the pane is the one prop the fixture does not have
-        SimObjectInfo a{}, b{};
-        REQUIRE(sim_world_object_info(fixture.ptr, i, &a) == 1);
-        REQUIRE(sim_world_object_info(scene.ptr, j, &b) == 1);
-        INFO("object ", i);
-        CHECK(a.kind == b.kind);
-        CHECK(a.is_static == b.is_static);
-        float pa[3], ra[4], pb[3], rb[4];
-        REQUIRE(sim_world_object_pose(fixture.ptr, i, pa, ra) == 1);
-        REQUIRE(sim_world_object_pose(scene.ptr, j, pb, rb) == 1);
-        for (int k = 0; k < 3; ++k)
-        {
-            CHECK(a.extents[k] == doctest::Approx(b.extents[k]).epsilon(1e-6));
-            CHECK(pa[k] == doctest::Approx(pb[k]).epsilon(1e-6));
-        }
-        for (int k = 0; k < 4; ++k)
-            CHECK(ra[k] == doctest::Approx(rb[k]).epsilon(1e-5));
+        SimObjectInfo info{};
+        REQUIRE(sim_world_object_info(scene.ptr, i, &info) == 1);
+        float p[3], r[4];
+        REQUIRE(sim_world_object_pose(scene.ptr, i, p, r) == 1);
+        room = room || info.kind == SIM_OBJECT_ROOM;
+        radiator = radiator || info.kind == SIM_OBJECT_RADIATOR;
+        towel = towel || info.kind == SIM_OBJECT_TOWEL;
     }
+    CHECK(room);
+    CHECK(radiator);
+    CHECK(towel);
+    CHECK(sim_world_measure(scene.ptr, "glass_mg") > 0); // the pane holds the water the wipe takes
 }
 
 TEST_CASE("a scene world is deterministic and its hash depends on the scene, not on how it is written")

@@ -2,4 +2,5 @@
 
 [node name="Causality" type="SimRoom"]
 gpu_check = false
+scene_path = "res://content/water_room/bundle.json"
 test_causality = true

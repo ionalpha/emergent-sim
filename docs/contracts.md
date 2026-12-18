@@ -50,7 +50,7 @@ A moisture system declares what it uses in the same way, for example `OWNS moist
 Contributors add `experiments/<id>.json`. The headless host runs one with:
 
 ```
-build/linux/hosts/headless/Release/sim_headless --experiment experiments/<id>.json --scene content/scenes/room/scene.json
+build/linux/hosts/headless/Release/sim_headless --experiment experiments/<id>.json --scene content/scenes/water_room/bundle.json
 ```
 
 It prints one JSON object with a string `verdict` (`pass`, `fail`, `invalid`, `unsupported` or `error`) and exits 0 only for `pass`. `invalid`, `unsupported` and `error` are failures too. `tools/intake/evaluate.py` treats a missing verdict, or an exit code that disagrees with it, as a rejection.

@@ -109,8 +109,9 @@ struct RigidBodiesSystem::Impl
     // Settings for the kinematic mirrors of other systems' objects. Absent without a scene, and
     // the mirrors then use the collision engine's own values.
     std::optional<BodyParams> foreign;
+    bool ready = false; // the scene's room was built in full
 
-    Impl()
+    explicit Impl(std::int32_t maxBodies)
     {
         broadPhaseLayers.MapObjectToBroadPhaseLayer(Layers::Static, JPH::BroadPhaseLayer(0));
         broadPhaseLayers.MapObjectToBroadPhaseLayer(Layers::Moving, JPH::BroadPhaseLayer(1));
@@ -118,7 +119,9 @@ struct RigidBodiesSystem::Impl
         objectPairs.EnableCollision(Layers::Moving, Layers::Moving);
         objectVsBroadPhase = std::make_unique<JPH::ObjectVsBroadPhaseLayerFilterTable>(
             broadPhaseLayers, 2, objectPairs, Layers::Count);
-        system.Init(1024, 0, 1024, 1024, broadPhaseLayers, *objectVsBroadPhase, objectPairs);
+        const JPH::uint capacity = static_cast<JPH::uint>(maxBodies);
+        const JPH::uint pairs = std::max<JPH::uint>(1024u, capacity);
+        system.Init(capacity, 0, pairs, pairs, broadPhaseLayers, *objectVsBroadPhase, objectPairs);
     }
 
     // `params` is null for a mirror made without a scene.
@@ -152,15 +155,30 @@ struct RigidBodiesSystem::Impl
         settings.mUserData = o.id;
         const JPH::BodyID id = system.GetBodyInterface().CreateAndAddBody(
             settings, isStatic ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
+        // Jolt hands back an invalid id when it is out of bodies. Keeping going would leave an
+        // object with no body, so the world faults instead.
+        if (id.IsInvalid())
+        {
+            if (world->fault.empty())
+                world->fault = "rigid_bodies: out of body capacity (limits.max_bodies " +
+                               std::to_string(system.GetMaxBodies()) + ")";
+            return id;
+        }
         bodies.push_back({id, objectIndex, motion != JPH::EMotionType::Kinematic});
         return id;
     }
 
+    // `placed` marks a scene prop (not the room shell): moisture finds it through placedIds.
     void addBox(SimObjectKind kind, Vec3 half, Vec3 position, Quat rotation, bool isStatic, std::uint32_t prop,
-                const BodyParams& params)
+                const BodyParams& params, bool placed = false)
     {
         world->objects.add(self, kind, SIM_SHAPE_BOX, half, isStatic, position, rotation, prop);
         const std::size_t index = world->objects.size() - 1;
+        if (placed)
+        {
+            world->placedIds.push_back(world->objects[index].id);
+            world->placedIndices.push_back(index);
+        }
         createBody(world->objects[index], index, isStatic ? JPH::EMotionType::Static : JPH::EMotionType::Dynamic,
                    &params);
     }
@@ -271,7 +289,7 @@ struct RigidBodiesSystem::Impl
 
     // Creates the scene's objects: the shell, then each placement in order. Every number comes
     // from the scene; the box dimensions of the shell follow from the grid.
-    void buildScene(const scene::Scene& scene)
+    bool buildScene(const scene::Scene& scene)
     {
         const Quat identity;
         if (scene.shell)
@@ -300,9 +318,12 @@ struct RigidBodiesSystem::Impl
             const BodyParams params = paramsFor(scene.materials[prop.material], prop.convexRadius, prop.continuous);
             const Quat rotation =
                 fromJolt(JPH::Quat::sRotation(JPH::Vec3(placement.axis.x, placement.axis.y, placement.axis.z), placement.radians));
-            addBox(prop.kind, prop.half, placement.at, rotation, prop.isStatic, placement.prop + 1, params);
+            addBox(prop.kind, prop.half, placement.at, rotation, prop.isStatic, placement.prop + 1, params, true);
+            if (!world->fault.empty())
+                return false;
         }
         system.OptimizeBroadPhase();
+        return world->fault.empty();
     }
 
     // Normal at a point on a body, pointing out of it.
@@ -323,7 +344,8 @@ struct RigidBodiesSystem::Impl
 RigidBodiesSystem::RigidBodiesSystem(SystemContext& context)
 {
     ensureJoltRegistered();
-    m = std::make_unique<Impl>();
+    const Scene* waterScene = context.world.scene.get();
+    m = std::make_unique<Impl>(waterScene ? waterScene->maxBodies : 1024);
     m->self = context.id;
     m->world = &context.world;
     m->system.SetGravity(JPH::Vec3(context.desc.gravity[0], context.desc.gravity[1], context.desc.gravity[2]));
@@ -332,7 +354,14 @@ RigidBodiesSystem::RigidBodiesSystem(SystemContext& context)
         const scene::Scene& scene = *context.scene;
         const scene::Material& material = scene.materials[scene.foreignMaterial];
         m->foreign = Impl::paramsFor(material, 0.0f, false);
-        m->buildScene(scene);
+        // Preflight: a scene that needs more bodies than it allows never gets a world.
+        if (scene.objectCount() > static_cast<std::size_t>(waterScene ? waterScene->maxBodies : 1024))
+            return;
+        m->ready = m->buildScene(scene);
+    }
+    else
+    {
+        m->ready = true; // a bare grid has no room to build
     }
     m->objectsSeen = context.world.objects.size();
     context.world.collision = this;
@@ -355,8 +384,43 @@ void RigidBodiesSystem::step(WorldState& world)
     m->applyShakes(world.inputs);
     m->followForeignObjects(SIM_STEP_SECONDS);
     m->applyPushes(world.pushes);
-    m->system.Update(SIM_STEP_SECONDS, 1, &m->tempAllocator, &m->jobs);
+    if (!world.fault.empty())
+        return;
+    const JPH::EPhysicsUpdateError error = m->system.Update(SIM_STEP_SECONDS, 1, &m->tempAllocator, &m->jobs);
+    if (error != JPH::EPhysicsUpdateError::None)
+    {
+        world.fault = "rigid_bodies: physics update failed (error flags " +
+                      std::to_string(static_cast<unsigned>(error)) + ")";
+        return;
+    }
     m->publishPoses();
+}
+
+bool RigidBodiesSystem::ready() const
+{
+    return m->ready;
+}
+
+bool RigidBodiesSystem::restoreFrom(const System& source)
+{
+    const auto& original = *static_cast<const RigidBodiesSystem&>(source).m;
+    // Jolt restores motion and contact state into matching body IDs. Recreate only mirrors
+    // already present at the checkpoint. Newly queued characters wait for the next step.
+    for (std::size_t i = m->bodies.size(); i < original.bodies.size(); ++i)
+    {
+        const auto& record = original.bodies[i];
+        if (record.owned)
+            return false;
+        m->createBody(m->world->objects[record.objectIndex], record.objectIndex, JPH::EMotionType::Kinematic,
+                      m->foreign ? &*m->foreign : nullptr);
+        if (m->bodies.size() != i + 1 || m->bodies.back().body != record.body)
+            return false;
+    }
+    m->objectsSeen = original.objectsSeen;
+    JPH::StateRecorderImpl recorder;
+    original.system.SaveState(recorder);
+    recorder.Rewind();
+    return m->system.RestoreState(recorder) && !recorder.IsFailed();
 }
 
 void RigidBodiesSystem::hashState(Hasher& hasher) const
@@ -424,7 +488,10 @@ bool RigidBodiesSystem::castCapsule(const Vec3& centre, float radius, float half
 
 std::unique_ptr<System> createSystem_rigid_bodies(SystemContext& context)
 {
-    return std::make_unique<RigidBodiesSystem>(context);
+    auto system = std::make_unique<RigidBodiesSystem>(context);
+    if (!system->ready())
+        return nullptr;
+    return system;
 }
 } // namespace sim
 
@@ -435,6 +502,13 @@ extern "C" int32_t sim_world_input_shake(SimWorld* world, SimObjectId actor, flo
     if (!std::isfinite(strength) || strength < 0.0f || strength > SIM_SHAKE_MAX_STRENGTH)
         return 0;
     if (actor != SIM_NO_OBJECT && !world->state.objects.find(actor))
+        return 0;
+    // Match the summation order in applyShakes, including inputs from other actors.
+    float queued = 0.0f;
+    for (const auto& input : world->state.inputs.pending())
+        if (input.kind == sim::InputKind::Shake)
+            queued += input.values[0];
+    if (strength > SIM_SHAKE_MAX_STRENGTH - queued)
         return 0;
     sim::Input in;
     in.actor = actor;

@@ -103,7 +103,7 @@ private:
     bool m_gpuCheck = true;
     int m_testSteps = 0;
 
-    godot::String m_scenePath = "res://content/room/scene.json";
+    godot::String m_scenePath; // empty: the file-based room from content/; else a bundle such as res://content/water_room/bundle.json
     bool m_testCausality = false;
     godot::String m_sceneError; // empty when the room came from the scene file
     bool m_faultReported = false;
@@ -125,6 +125,5 @@ private:
     godot::Ref<godot::Image> m_heatImage;
     godot::Ref<godot::ImageTexture> m_heatTexture;
     int m_sliceY = 0;
-    SimWorldDesc m_desc{}; // the description the world was created from; its scene pointer is null
     godot::Label* m_label = nullptr;
 };

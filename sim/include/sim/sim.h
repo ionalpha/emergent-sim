@@ -51,6 +51,35 @@ typedef struct SimWorldDesc
 /* Returns NULL if the description is invalid (see the ranges above) or memory runs out. The world
  * copies what it needs from the scene, so the scene may be destroyed afterwards. */
 SimWorld* sim_world_create(const SimWorldDesc* desc);
+
+/* Creates a world from one self-contained scene file: grid, heat, materials with their water
+ * behaviour, props and the air (a bundle such as content/scenes/water_room/bundle.json). The
+ * library never opens files: the host reads them. At most SIM_SCENE_MAX_BYTES bytes, UTF-8 JSON.
+ * Returns NULL if the bytes are malformed, name a missing material, leave a range, exceed a
+ * resource limit, or memory runs out. The same bytes give the same world on every machine. The
+ * file-per-prop format of sim/scene.h is the other way to describe a room; both end in the same
+ * world. */
+#define SIM_SCENE_MAX_BYTES 65536
+SimWorld* sim_world_create_scene(const char* bytes, size_t size);
+
+/* Checks bundle bytes without creating a world. Returns 1 if valid. Otherwise returns 0 and, if
+ * `error` is not NULL and error_size > 0, writes a NUL-terminated message that starts with the
+ * field path (for example "props[3].material: unknown material \"wool\""). */
+int sim_scene_validate(const char* bytes, size_t size, char* error, size_t error_size);
+
+/* Independent in-memory snapshot including pending inputs. Advance either copy freely.
+ * Returns NULL for a null source or restore failure. Destroy with sim_world_destroy. */
+SimWorld* sim_world_clone(const SimWorld* source);
+
+/* 1 while the world is healthy. 0 once a step found a fault (physics out of capacity, a failed
+ * physics update, a value out of range). A fault stops the world. The failed step may have partially
+ * applied. Hosts must discard that frame and restore a healthy snapshot or start over.
+ * Also 0 for a null world. */
+int sim_world_ok(const SimWorld* world);
+
+/* Why the world faulted, or an empty string while it is healthy. Valid until the next step. */
+const char* sim_world_fault(const SimWorld* world);
+
 void sim_world_destroy(SimWorld* world);
 
 /* Advances one fixed step: every system in registry order, then clears the queued inputs. */
@@ -61,10 +90,41 @@ uint64_t sim_world_step_count(const SimWorld* world);
  * worlds will step identically. */
 uint64_t sim_world_state_hash(const SimWorld* world);
 
+/* Diagnostic hash of one system's private state. Returns 0 on null or unknown name.
+ * Shared objects and pending inputs belong to the whole-world hash only. */
+uint64_t sim_world_system_hash(const SimWorld* world, const char* name);
+
+/* Registered name in step order, starting at 0. NULL at the end or for a null world.
+ * The name is valid for the lifetime of the library. Persist the name instead of the index. */
+const char* sim_world_system_name(const SimWorld* world, size_t index);
+
+/* An exact integer measurement by key, or INT64_MIN if the key is unknown or the world is null.
+ *   towel_mg      water held by every towel-like holder (material "wipes")
+ *   air_mg        water vapour in the room air
+ *   glass_mg      water held by every film holder (material "film", a pane)
+ *   water_mg      air + every holder
+ *   exported_mg   water that left through an open boundary
+ *   energy_mj     sensible energy of air and props plus latent energy of vapour, in mJ
+ *   exported_mj   latent energy carried out by exported vapour
+ *   boundary_mj   signed energy from grid heating and fixed surfaces
+ *   air_mc, temperature_mc:<id>   air or prop temperature in millidegrees Celsius
+ *   evaporated_mg, condensed_mg, absorbed_mg, wiped_mg   last step's transfer amounts
+ *   holder:<id>   water held by the scene prop with this id
+ * Water is in milligrams. Measuring never changes the simulation. */
+int64_t sim_world_measure(const SimWorld* world, const char* key);
+
 /* ---- Objects: everything with a place and a shape, whichever system moves it ---------------- */
 
 typedef uint32_t SimObjectId; /* 1 and up, never reused */
 #define SIM_NO_OBJECT 0u
+
+/* Queues an attempted wipe by `actor` (a character), applied by the next step. The attempt takes
+ * water off wet panes within the configured wipe reach only if a towel is also in reach; the world cannot
+ * know that when the call is made, so a return of 1 means the attempt was queued, not that water moved.
+ * The last valid actor wins this step. Returns 0 for a null or faulted world, an unknown id, or an
+ * object that is not a character. */
+#define SIM_WIPE_REACH 2.0f
+int sim_world_wipe(SimWorld* world, SimObjectId actor);
 
 typedef enum SimObjectKind
 {

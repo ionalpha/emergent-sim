@@ -5,7 +5,7 @@ Start with the [build instructions](../README.md#build-and-run).
 ## Where the code lives
 
 - [sim/include/sim](../sim/include/sim/) exposes the C API. Start with `sim.h` for the world and `compute.h` for GPU work.
-- [sim/scene](../sim/scene/) loads scenes such as [the room](../content/scenes/room/scene.json).
+- [sim/scene](../sim/scene/) loads scenes such as [the room](../content/scenes/room/scene.json) and [the water room](../content/scenes/water_room/bundle.json).
 - [sim/core](../sim/core/) provides maths, hashing and grid indexing.
 - [sim/world](../sim/world/) owns the object table, input queues, step order and state hash.
 - [sim/systems](../sim/systems/) contains heat, moisture, rigid bodies and characters. Each directory has its own README, tests and `system.cmake`.

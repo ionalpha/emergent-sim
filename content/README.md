@@ -2,6 +2,8 @@
 
 Everything the world is made of apart from code: scenes, building types, themes, props and materials. Hand-made and generated content use the same formats, so the loader never knows which it was given.
 
+A second form, the single-file bundle with water behaviour, is described in [scenes/water_room/README.md](scenes/water_room/README.md); `sim_world_create_scene` builds a world from it.
+
 The loader reads `scene.json`, `prop.json` and `material.json` (`sim/scene/`). `structures/` and `themes/` are formats for the generator, which does not exist yet. The README in each folder lists every field with its unit and valid range; change the README first when a format needs to change.
 
 ## Adding an object

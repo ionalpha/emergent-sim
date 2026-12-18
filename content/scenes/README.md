@@ -17,7 +17,7 @@ A scene is a place a session can load: the room, the museum. One folder per scen
 }
 ```
 
-`content/scenes/room/scene.json` is the shipped room, in full. A new object in a scene is a new prop folder (`prop.json`, a mesh with `SOURCE.md`) and one line in `place`, with a test; no C++ changes.
+`content/scenes/room/scene.json` is the shipped room, in full. [`water_room/bundle.json`](water_room/README.md) is the same room as one self-contained file with water behaviour (towel, wet pane, humid air), used by experiments and the Godot causality test. A new object in a scene is a new prop folder (`prop.json`, a mesh with `SOURCE.md`) and one line in `place`, with a test; no C++ changes.
 
 Unknown keys are refused, not ignored. A value outside its range is refused with the field named, never clamped. Every number below reaches the simulation and is part of the world's state hash, so two machines with different content differ at the first hash check, not silently later.
 
