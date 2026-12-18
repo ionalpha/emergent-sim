@@ -10,7 +10,9 @@ Reality Sim is an open-source game experiment. For now we’ve given ourselves f
 
 ## What you can try today
 
-Walk around, shove the crates and watch heat spread from the radiator. Get close to the glass and the towel, press **X** to wipe the pane, then open the transfer inspector with **F1** to see where the water goes.
+In the default room you can walk around, shove the crates and watch heat spread from the radiator.
+
+To try the water experiment after building, open `main.tscn` in Godot, select **Room** and set **Scene Path** to `res://content/water_room/bundle.json`. Run the scene. Get close to the glass and the towel, press **X** to wipe the pane, then open the transfer inspector with **F1** to see where the water goes.
 
 The window has no idea what a towel is. Water collects on the cold glass. How much the cloth can pick up depends on how much it’s already holding.
 
