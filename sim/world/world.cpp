@@ -3,6 +3,7 @@
 #include "core/hash.hpp"
 
 #include <cmath>
+#include <cstring>
 #include <new>
 
 namespace
@@ -106,6 +107,22 @@ void sim_world_step(SimWorld* world)
 uint64_t sim_world_step_count(const SimWorld* world)
 {
     return world ? world->state.steps : 0;
+}
+
+uint64_t sim_world_system_hash(const SimWorld* world, const char* name)
+{
+    if (!world || !name)
+        return 0;
+    for (std::size_t i = 0; i < world->systems.size(); ++i)
+    {
+        if (std::strcmp(name, sim::kSystemRegistry[i].name) == 0)
+        {
+            sim::Hasher h;
+            world->systems[i]->hashState(h);
+            return h.result();
+        }
+    }
+    return 0;
 }
 
 uint64_t sim_world_state_hash(const SimWorld* world)

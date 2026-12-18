@@ -412,6 +412,13 @@ extern "C" int32_t sim_world_input_shake(SimWorld* world, SimObjectId actor, flo
         return 0;
     if (actor != SIM_NO_OBJECT && !world->state.objects.find(actor))
         return 0;
+    // Match the summation order in applyShakes, including inputs from other actors.
+    float queued = 0.0f;
+    for (const auto& input : world->state.inputs.pending())
+        if (input.kind == sim::InputKind::Shake)
+            queued += input.values[0];
+    if (strength > SIM_SHAKE_MAX_STRENGTH - queued)
+        return 0;
     sim::Input in;
     in.actor = actor;
     in.kind = sim::InputKind::Shake;

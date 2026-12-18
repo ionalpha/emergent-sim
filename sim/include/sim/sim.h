@@ -58,6 +58,10 @@ uint64_t sim_world_step_count(const SimWorld* world);
  * worlds will step identically. */
 uint64_t sim_world_state_hash(const SimWorld* world);
 
+/* Diagnostic hash of one system's private state. Returns 0 on null or unknown name.
+ * Shared objects and pending inputs belong to the whole-world hash only. */
+uint64_t sim_world_system_hash(const SimWorld* world, const char* name);
+
 /* ---- Objects: everything with a place and a shape, whichever system moves it ---------------- */
 
 typedef uint32_t SimObjectId; /* 1 and up, never reused */
