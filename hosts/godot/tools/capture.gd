@@ -3,7 +3,8 @@ extends SceneTree
 #
 #   Godot --path hosts/godot --resolution 1280x720 -s res://tools/capture.gd -- <output prefix>
 #
-# Writes <prefix>_window.png, <prefix>_back.png, <prefix>_door.png, <prefix>_kitchen.png and <prefix>_heat_overlay.png
+# Writes <prefix>_window.png, <prefix>_back.png, <prefix>_door.png, <prefix>_kitchen.png, <prefix>_corner.png, <prefix>_ceiling.png,
+# <prefix>_floor.png and <prefix>_heat_overlay.png
 # (the door view with the heat overlay on) and prints one line:
 #   frames <n> mean_ms <x> p95_ms <x> max_ms <x>
 # Godot writes no timestamp or text chunks; `python -I tools/media/strip_png.py <png>...` removes
@@ -21,6 +22,9 @@ const VIEWS := [
     ["back", Vector3(2.0, 1.6, 2.8), Vector3(2.0, 1.0, 0.0), false],
     ["door", Vector3(1.2, 1.6, 0.4), Vector3(3.0, 1.0, 3.0), false],
     ["kitchen", Vector3(2.0, 1.5, 1.7), Vector3(3.15, 0.9, 0.3), false],
+    ["corner", Vector3(1.1, 1.35, 1.85), Vector3(0, 1.35, 3), false],
+    ["ceiling", Vector3(1.1, 1.35, 1.85), Vector3(0, 2.36, 3), false],
+    ["floor", Vector3(1.1, 1.35, 1.85), Vector3(0, 0.14, 3), false],
     ["heat_overlay", Vector3(1.2, 1.6, 0.4), Vector3(3.0, 1.0, 3.0), true],
 ]
 

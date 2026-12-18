@@ -73,6 +73,11 @@ if(SIM_BUILD_GODOT)
             PASS_REGULAR_EXPRESSION "spill replay passed"
             FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:|instances were leaked")
 
+        add_test(NAME godot.lighting
+                 COMMAND "${SIM_GODOT_EXE}" --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                         --resolution 1280x720 --disable-vsync -s res://tests/lighting.gd)
+        set_tests_properties(godot.lighting PROPERTIES TIMEOUT 90 LABELS gpu FIXTURES_REQUIRED godot_project)
+
         add_test(NAME godot.reflections
                  COMMAND "${SIM_GODOT_EXE}" --path "${PROJECT_SOURCE_DIR}/hosts/godot"
                          -s res://tests/reflections.gd)
