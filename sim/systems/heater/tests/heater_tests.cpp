@@ -34,6 +34,7 @@ const float kFarAway[3] = {0.5f, 0.05f, 2.6f};  // across the room
 // The pan: 0.2 m x 0.2 m x 0.015 m of aluminium (2700 kg/m3, 897 J/(kg K)) heated by 1500 W.
 constexpr double kPanCapacityJPerK = 0.2 * 0.2 * 0.015 * 2700.0 * 897.0; // 1453.14
 constexpr double kHobPowerW = 1500.0;
+constexpr double kAluminiumCouplingWM2K = 10.0; // content/materials/aluminium/material.json
 
 double panC(const World& w)
 {
@@ -49,7 +50,7 @@ void steps(World& w, int n)
 
 TEST_CASE("the room has a hob and it starts off")
 {
-    World w(simtest::roomDesc());
+    World w(simtest::dryRoomDesc());
     REQUIRE(w.ptr != nullptr);
     const SimObjectId hob = idOfProp(w, "hob");
     REQUIRE(hob != SIM_NO_OBJECT);
@@ -60,8 +61,8 @@ TEST_CASE("the room has a hob and it starts off")
 
 TEST_CASE("a switched-on hob warms the pan by power times time over heat capacity")
 {
-    World on(simtest::roomDesc());
-    World off(simtest::roomDesc());
+    World on(simtest::dryRoomDesc());
+    World off(simtest::dryRoomDesc());
     REQUIRE(on.ptr != nullptr);
     REQUIRE(off.ptr != nullptr);
     const SimObjectId cook = sim_world_add_character(on.ptr, kNearHob);
@@ -79,13 +80,14 @@ TEST_CASE("a switched-on hob warms the pan by power times time over heat capacit
     steps(on, n);
     steps(off, n);
 
-    // Hand worked. Each step adds q = P / 60 / C kelvin. The pan then gives the air 1/D of its
-    // excess over the control (D = the room's exchange divisor, 1000), so after m heated steps
-    // the excess is q D (1 - (1 - 1/D)^m). With no loss it would be P t / C.
+    // Hand worked. Each step adds q = P / 60 / C kelvin. The pan hands the air r of its excess
+    // per step, where r = h A / 60 / C (h = the aluminium's air coupling, A = the pan's surface),
+    // so after m heated steps the excess is (q / r) (1 - (1 - r)^m). With no loss it is P t / C.
     const double q = kHobPowerW / 60.0 / kPanCapacityJPerK;
-    const double d = 1000.0;
+    const double area = 2.0 * (0.2 * 0.2 + 2.0 * 0.2 * 0.015);
+    const double r = kAluminiumCouplingWM2K * area / 60.0 / kPanCapacityJPerK;
     const int heated = n + 1;
-    const double expected = q * d * (1.0 - std::pow(1.0 - 1.0 / d, heated));
+    const double expected = q / r * (1.0 - std::pow(1.0 - r, heated));
     const double lossless = kHobPowerW * (heated / 60.0) / kPanCapacityJPerK;
     const double measured = panC(on) - panC(off);
     INFO("start " << start << " C, measured rise " << measured << " K, hand worked " << expected
@@ -96,7 +98,7 @@ TEST_CASE("a switched-on hob warms the pan by power times time over heat capacit
 
 TEST_CASE("the pan only warms while the hob is on, and switching off stops the heat")
 {
-    World w(simtest::roomDesc());
+    World w(simtest::dryRoomDesc());
     REQUIRE(w.ptr != nullptr);
     const SimObjectId cook = sim_world_add_character(w.ptr, kNearHob);
     const SimObjectId hob = idOfProp(w, "hob");
@@ -121,7 +123,7 @@ TEST_CASE("the pan only warms while the hob is on, and switching off stops the h
 
 TEST_CASE("a switch is refused for a bad actor, a bad target or a bad value, and ignored out of reach")
 {
-    World w(simtest::roomDesc());
+    World w(simtest::dryRoomDesc());
     REQUIRE(w.ptr != nullptr);
     const SimObjectId near = sim_world_add_character(w.ptr, kNearHob);
     const SimObjectId far = sim_world_add_character(w.ptr, kFarAway);
@@ -147,27 +149,26 @@ TEST_CASE("a switch is refused for a bad actor, a bad target or a bad value, and
     CHECK(sim_world_heater_state(w.ptr, hob) == 1);
 }
 
-TEST_CASE("the pan levels off where the air takes back what the hob gives, below the limit")
+TEST_CASE("the pan levels off at the hob's limit because its air loss is far below the hob's power")
 {
-    World w(simtest::roomDesc());
+    World w(simtest::dryRoomDesc());
     REQUIRE(w.ptr != nullptr);
     const SimObjectId cook = sim_world_add_character(w.ptr, kNearHob);
     REQUIRE(sim_world_input_heater(w.ptr, cook, idOfProp(w, "hob"), 1) == 1);
-    // The room's slowest air exchange (divisor 1000) levels the pan off near q D above the
-    // air, about 17 K, far below the hob's 250 C limit. Reaching the limit needs a physical air
-    // coupling, which the scene format does not have yet.
+    // The aluminium hands the air 10 W/(m2 K) over 0.092 m2, under 1 W per kelvin, so 1500 W
+    // would level it near 1600 K above the air. The hob's 250 C limit comes first, in about 220 s.
     steps(w, 60 * 300);
     const double t300 = panC(w);
     steps(w, 60 * 100);
     const double t400 = panC(w);
     CHECK(t400 <= 250.0);
-    CHECK(t400 > 30.0);
+    CHECK(t400 > 249.0);
     CHECK(t400 - t300 < 0.5);
 }
 
 TEST_CASE("the switch is part of the state: clones agree and a different switch differs")
 {
-    World a(simtest::roomDesc());
+    World a(simtest::dryRoomDesc());
     REQUIRE(a.ptr != nullptr);
     const SimObjectId cook = sim_world_add_character(a.ptr, kNearHob);
     const SimObjectId hob = idOfProp(a, "hob");

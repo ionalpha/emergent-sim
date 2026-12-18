@@ -328,6 +328,28 @@ TEST_CASE("a container is refused when its numbers cannot be true")
     refused(fixture(kMaterial, with(jug, "\"capacity_g\": 1500.0,", "")), "capacity_g");
 }
 
+TEST_CASE("a placement may start a container with its own water")
+{
+    const std::string jug = with(kProp, "\"convex_radius\": 0.01",
+                                 R"("convex_radius": 0.01,
+  "container": {
+    "capacity_g": 1500.0,
+    "contents_g": 0.0,
+    "opening": { "at": [0.0, 0.1, 0.0], "direction": [0.0, 1.0, 0.0] }
+  })");
+    const std::string at = "\"at\": [1.0, 1.0, 1.0]";
+    const std::string filled = with(kScene, at, at + ", \"contents_g\": 250.0");
+    REQUIRE(loadError(fixture(kMaterial, jug, filled)).empty());
+    const uint64_t dry = worldHash(fixture(kMaterial, jug));
+    const uint64_t wet = worldHash(fixture(kMaterial, jug, filled));
+    CHECK(wet != dry);
+    CHECK(worldHash(fixture(kMaterial, jug, with(filled, "250.0", "300.0"))) != wet);
+    refused(fixture(kMaterial, jug, with(filled, "250.0", "1500.5")), "contents_g");
+    refused(fixture(kMaterial, jug, with(filled, "250.0", "-1.0")), "contents_g");
+    refused(fixture(kMaterial, jug, with(filled, "250.0", "\"lots\"")), "contents_g");
+    refused(fixture(kMaterial, kProp, filled), "contents_g"); // a box holds no liquid
+}
+
 TEST_CASE("values outside their range are refused with the field named")
 {
     refused(fixture(with(kMaterial, "\"density\": 500.0", "\"density\": 0.0")), "density");

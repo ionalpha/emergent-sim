@@ -34,6 +34,11 @@ if(SIM_BUILD_TESTS)
                      --scene "${PROJECT_SOURCE_DIR}/content/scenes/water_room/bundle.json")
     set_tests_properties(headless.wipe PROPERTIES TIMEOUT 60)
 
+    add_test(NAME headless.boil_pan
+             COMMAND sim_headless --experiment "${PROJECT_SOURCE_DIR}/experiments/boil_pan.json"
+                     --content "${PROJECT_SOURCE_DIR}/content" --scene room)
+    set_tests_properties(headless.boil_pan PROPERTIES TIMEOUT 120)
+
     # Command line behaviour. The experiment runs on the built-in room unless a scene file exists.
     set(experiment_file "${PROJECT_SOURCE_DIR}/experiments/room.json")
     set(scene_file "${PROJECT_SOURCE_DIR}/content/scenes/water_room/bundle.json")

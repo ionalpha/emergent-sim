@@ -17,6 +17,13 @@ extends SceneTree
 #   shot <name> steps <n> frames <n> hash <hex>
 #
 # Two recordings of the same shot on the same build print the same hash.
+#
+# Optional shot fields (look/README.md): "spawn" (where the character starts), "segments" (how many
+# simulation steps each frame holds from a step on, to compress long uneventful stretches; the
+# engine's own time scale is ignored by Movie Maker, so the physics tick rate is raised instead) and "lights" (a named light switched at a step).
+# Because the scale changes how many steps a frame holds, the script prints one line per frame,
+# `f <frame index> <step>`, and record_shot.py uses them to find the frame for a step. A second
+# user argument `--no-plume` leaves the steam out; the hash must not change.
 
 const DEFAULT_SHOT := "res://look/shots/showcase.json"
 
@@ -29,6 +36,10 @@ var _end_step := 0
 var _camera: Camera3D
 var _room: Object
 var _player: Object
+var _segments: Array = []
+var _lights: Array = []
+var _fps := 30
+var _next_light := 0
 
 
 func _initialize() -> void:
@@ -47,7 +58,14 @@ func _initialize() -> void:
     # Events must reach the key state at once, not at the end of the frame.
     Input.use_accumulated_input = false
 
-    root.add_child((load("res://main.tscn") as PackedScene).instantiate())
+    _fps = int(_shot["fps"])
+    _segments = _shot.get("segments", [])
+    _lights = _shot.get("lights", [])
+    var main := (load("res://main.tscn") as PackedScene).instantiate()
+    if _shot.has("spawn"):
+        var at: Array = _shot["spawn"]
+        main.find_child("Player", true, false).set("spawn", Vector3(at[0], at[1], at[2]))
+    root.add_child(main)
     _room = root.find_child("Room", true, false)
     _player = root.find_child("Player", true, false)
     _camera = Camera3D.new()
@@ -62,6 +80,22 @@ func _physics_process(_delta: float) -> bool:
     while _next_input < _inputs.size() and int(_inputs[_next_input]["step"]) <= step:
         _deliver(_inputs[_next_input])
         _next_input += 1
+    while _next_light < _lights.size() and int(_lights[_next_light]["step"]) <= step:
+        var light := root.find_child(String(_lights[_next_light]["node"]), true, false) as Node3D
+        if light != null:
+            light.visible = bool(_lights[_next_light]["on"])
+        else:
+            push_error("movie: no light named %s" % _lights[_next_light]["node"])
+        _next_light += 1
+    # Steps per frame for the frame that follows: the last segment that has begun. Movie Maker draws
+    # a fixed number of frames a second, so more steps a frame means a faster picture.
+    var per_frame := 0
+    for seg in _segments:
+        if int(seg["step"]) <= step:
+            per_frame = int(seg["steps_per_frame"])
+    if per_frame > 0:
+        Engine.max_physics_steps_per_frame = maxi(per_frame, 8)
+        Engine.physics_ticks_per_second = per_frame * _fps
     return false
 
 
@@ -71,12 +105,26 @@ func _process(_delta: float) -> bool:
         # The room's scene finishes its _ready after _initialize: its player camera becomes
         # current. Take that back; the shot's camera is the picture.
         _camera.make_current()
+        if _shot.has("profile_steps"):
+            RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
         # The status text carries the state hash, which would make frames differ between runs.
         var hud := root.get_node_or_null("Main/HUD") as CanvasLayer
         if hud != null:
             hud.visible = false
+        var inspector := root.find_child("CausalityInspector", true, false) as CanvasLayer
+        if inspector != null:
+            inspector.visible = false
     var step := _room.step_count() as int
+    print("f %d %d" % [_frame - 1, step])
     _place_camera(step)
+    if _shot.has("profile_steps"):
+        var window: Array = _shot["profile_steps"]
+        if step >= int(window[0]) and step < int(window[1]):
+            var viewport := root.get_viewport_rid()
+            print("render_ms %f %f %d" % [
+                RenderingServer.viewport_get_measured_render_time_cpu(viewport),
+                RenderingServer.viewport_get_measured_render_time_gpu(viewport),
+                RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)])
     if step >= _end_step:
         print("shot %s steps %d frames %d hash %s" % [_shot.get("name", "?"), step, _frame, _room.state_hash()])
         quit()

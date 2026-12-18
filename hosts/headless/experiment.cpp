@@ -131,6 +131,18 @@ bool nameOk(const std::string& s, bool allowDigits = true)
     return true;
 }
 
+// A measure key: a name, optionally followed by `:` and a prop id (`holder:pan`, `boiling:pan`).
+bool measureKeyOk(const std::string& s)
+{
+    if (s.empty() || s.size() > 128)
+        return false;
+    for (const char c : s)
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' ||
+              c == '-' || c == ':'))
+            return false;
+    return true;
+}
+
 // Rejects any key not in `allowed`.
 void onlyKeys(const Value& obj, std::initializer_list<const char*> allowed, const std::string& path, Errors& err)
 {
@@ -324,8 +336,8 @@ void parseAssertion(const Value& a, size_t index, const Spec& spec, Assertion& o
     if (out.kind == Kind::Measure)
     {
         const Value* key = a.find("key");
-        if (!key || key->type != Value::Type::String || !nameOk(key->s, false))
-            err.add(path + ".key", "required, lower case letters and _ only");
+        if (!key || key->type != Value::Type::String || !measureKeyOk(key->s))
+            err.add(path + ".key", "required, letters, digits, _ and : only");
         else
             out.key = key->s;
         if (value && value->type != Value::Type::Int)
@@ -531,7 +543,7 @@ bool parseSpec(const Value& root, Spec& spec, Errors& err)
                     err.add(path, "must be an object");
                     continue;
                 }
-                onlyKeys(e, {"tick", "seat", "type", "seq", "move", "yaw", "flags", "strength", "position"}, path, err);
+                onlyKeys(e, {"tick", "seat", "type", "seq", "move", "yaw", "flags", "strength", "position", "on"}, path, err);
                 if (e.find("position") && !(e.find("type") && e.find("type")->type == Value::Type::String &&
                                             e.find("type")->s == "spawn"))
                     err.add(path + ".position", "only a spawn takes a position");
@@ -561,7 +573,7 @@ bool parseSpec(const Value& root, Spec& spec, Errors& err)
                 const Value* type = e.find("type");
                 if (!type || type->type != Value::Type::String)
                 {
-                    err.add(path + ".type", "must be spawn, move, shake or wipe");
+                    err.add(path + ".type", "must be spawn, move, shake, wipe or hob");
                     continue;
                 }
                 if (type->s == "spawn")
@@ -611,6 +623,8 @@ bool parseSpec(const Value& root, Spec& spec, Errors& err)
                     }
                     if (e.find("strength"))
                         err.add(path + ".strength", "does not apply to a move");
+                    if (e.find("on"))
+                        err.add(path + ".on", "does not apply to a move");
                     if (ev.seat == 0 && seat && seat->type == Value::Type::String)
                         err.add(path + ".seat", "the world has no body to move");
                 }
@@ -623,22 +637,35 @@ bool parseSpec(const Value& root, Spec& spec, Errors& err)
                         err.add(path + ".strength", "required number from 0 to " + std::to_string(SIM_SHAKE_MAX_STRENGTH));
                     else
                         ev.v[0] = static_cast<float>(st->asDouble());
-                    for (const char* k : {"move", "yaw", "flags"})
+                    for (const char* k : {"move", "yaw", "flags", "on"})
                         if (e.find(k))
                             err.add(path + "." + k, "does not apply to a shake");
                 }
                 else if (type->s == "wipe")
                 {
                     ev.kind = EventKind::Wipe;
-                    for (const char* k : {"move", "yaw", "flags", "strength"})
+                    for (const char* k : {"move", "yaw", "flags", "strength", "on"})
                         if (e.find(k))
                             err.add(path + "." + k, "does not apply to a wipe");
                     if (ev.seat == 0 && seat && seat->type == Value::Type::String)
                         err.add(path + ".seat", "the world has no body to wipe with");
                 }
+                else if (type->s == "hob")
+                {
+                    ev.kind = EventKind::Hob;
+                    int64_t on = 0;
+                    if (!intIn(e.find("on"), 0, 1, on))
+                        err.add(path + ".on", "required: 1 to switch the hob on, 0 to switch it off");
+                    ev.v[0] = static_cast<float>(on);
+                    for (const char* k : {"move", "yaw", "flags", "strength"})
+                        if (e.find(k))
+                            err.add(path + "." + k, "does not apply to a hob");
+                    if (ev.seat == 0 && seat && seat->type == Value::Type::String)
+                        err.add(path + ".seat", "the world has no hand to reach a hob with");
+                }
                 else
                 {
-                    err.add(path + ".type", "must be spawn, move, shake or wipe");
+                    err.add(path + ".type", "must be spawn, move, shake, wipe or hob");
                     continue;
                 }
                 spec.events.push_back(ev);

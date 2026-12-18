@@ -31,6 +31,9 @@ A room has a well-mixed air reservoir. Each prop can hold liquid according to it
 | `water_mg`, `exported_mg` | Current room inventory and cumulative loss |
 | `energy_mj`, `boundary_mj`, `exported_mj` | Room energy, signed external input and outgoing latent energy |
 | `temperature_mc:<id>`, `air_mc` | Millidegrees Celsius |
+| `evaporated_mg:<id>`, `boiling:<id>` | Vapour a vessel made on the last step; 1 while its water is held at the boiling point (also the step the last water went) |
+| `water_mc:<id>` | Temperature of the water in a vessel, millidegrees; the minimum int64 when it is empty |
+| `humidity_permille` | Vapour over what the air holds at its own temperature. Not capped: above 1000 the air holds more than it can |
 | `evaporated_mg`, `condensed_mg`, `absorbed_mg`, `wiped_mg` | Amounts moved on the last step |
 
 ## Air settings
@@ -45,7 +48,18 @@ The [defaults](../../../content/defaults/moisture.json) are checked at configure
 | air_j_m3_k | 100 to 5000 | Air heat capacity in J per cubic metre per kelvin |
 | saturation_mg_m3_at_20c | 1 to 100000 | Vapour capacity in mg per cubic metre at 20 C |
 | wipe_reach_mm | 1 to 10000 | Maximum centre distance in mm |
+| boil_c | 1 to 100 | Whole degrees C at which water in a vessel stops warming and turns to vapour |
+| water_heat_j_kg_k | 1000 to 10000 | Specific heat of liquid water, J per kg per kelvin |
+| vessel_wall_w_m2_k | 1 to 100000 | Heat a vessel's floor hands to its water, W per square metre per kelvin |
 
 ## Model limits
 
-This is a qualitative model. Air heat capacity is 1,200 J per cubic metre per kelvin. Prop capacity uses geometric volume, density and specific heat. Each capacity is bounded to 1 through 10 billion mJ/K. Liquid mass does not change that capacity. A fixed surface uses `surface_c`, a free one starts at `initial_c` or ambient. Water phase changes transfer 2,400 mJ per mg. The saturation curve is linear between 0 and 100 C and reaches 10 g per cubic metre at 20 C. Porous materials without wiping or film behavior can absorb above 80 percent saturation. These parameters are gameplay assumptions. The room has no local humidity gradients.
+This is a qualitative model. Air heat capacity is 1,200 J per cubic metre per kelvin. Prop capacity uses geometric volume, density and specific heat. Each capacity is bounded to 1 through 10 billion mJ/K. Liquid mass does not change that capacity. A fixed surface uses `surface_c`, a free one starts at `initial_c` or ambient. Water phase changes transfer 2,400 mJ per mg. The saturation curve is the saturated-air table in `sim/core/humid_tables.hpp` (PsychroLib), bounded to 0 to 95 C (the table's last node) and scaled so `saturation_mg_m3_at_20c` is what 20 C holds; the default scales it to 10 g per cubic metre. Porous materials without wiping or film behavior can absorb above 80 percent saturation. These parameters are gameplay assumptions. The room has no local humidity gradients.
+
+## Vessels and boiling
+
+A prop with a `container` block is a vessel. It keeps its metal and its water apart: the metal has its own energy and temperature (`temperature_mc:<id>`), the water has its own (`water_mc:<id>`), and heat crosses the vessel's floor at the footprint area times `vessel_wall_w_m2_k` in exact integer steps, never more than half the gap in one step. The hob heats the metal, so the water lags it. The metal also trades heat with the room air through its outside area times the material's `air_coupling`.
+
+Only the water is held at `boil_c`. Energy the water gains above that turns into vapour at the latent heat and goes to the room air with the sensible heat the steam carries; a remainder under 1 mg stays as stored energy and is counted. When the last water is gone the leftover energy returns to the metal, which then heats on. The measures `evaporated_mg:<id>` and `boiling:<id>` report the step. Energy the hob puts in is counted at the boundary, so `energy_mj - boundary_mj + exported_mj` stays constant through a full boil-off.
+
+The spill board and the pan share one bounded store (`store.hpp`): `storeRoom`, `storeDraw` and `storeMove` decide how much a holder can take or give, and the spill cup's pour (limited by what its tilt retains and by the rate), the cloth and paper, and the pan's intake and release all go through them. Each keeps its own budget; the board's mass never mixes with the room's. Measured on the room's 250 g pan (`ctest -R moisture.boiling`, `experiments/boil_pan.json`): first boil at step 9089, dry at step 35640, peak room humidity 1011 permille; a hand calculation gives 151.5 s to boil and about 425 s to boil off against 151.5 s and about 442 s in the run.

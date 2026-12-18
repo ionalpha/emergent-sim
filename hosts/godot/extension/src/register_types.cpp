@@ -3,6 +3,7 @@
 #include "room_look.hpp"
 #include "sim_room.hpp"
 #include "spill_bench.hpp"
+#include "steam_plume.hpp"
 
 #include <gdextension_interface.h>
 #include <godot_cpp/core/class_db.hpp>
@@ -21,6 +22,7 @@ void initialize_simgame(ModuleInitializationLevel level)
     GDREGISTER_CLASS(SimRoom);
     GDREGISTER_CLASS(SpillBench);
     GDREGISTER_CLASS(PlayerView);
+    GDREGISTER_CLASS(SteamPlume);
 }
 
 void uninitialize_simgame(ModuleInitializationLevel level)

@@ -4,6 +4,7 @@
 #include "sim/rigid_bodies.h"
 #include "sim/characters.h"
 #include "sim/heat.h"
+#include "sim/heater.h"
 #include "sim/scene.h"
 #include "sim/sim.h"
 
@@ -88,6 +89,22 @@ public:
     // Queues a wipe by a character: the nearest towel takes water off wet panes within reach.
     // False if nothing was queued (not a character, or no towel and wet pane in reach).
     bool wipe(int64_t actor);
+
+    // Switches the hob nearest to the acting character: queues an input, nothing else. Whether the
+    // character is within reach is decided by the step. False if nothing was queued.
+    bool toggle_hob(int64_t actor);
+    bool input_hob(int64_t actor, bool on);
+    // 1 on, 0 off, -1 if the room has no hob.
+    int hob_state() const;
+
+    // Read-only views for presentation. measure returns the exact integer reading for a
+    // sim_world_measure key, or INT64_MIN if unknown. prop_transform is where the first object made
+    // from this prop is drawn (empty dictionary if there is none).
+    int64_t measure(const godot::String& key) const;
+    godot::Dictionary prop_transform(const godot::String& prop) const;
+    // The node that draws the first object made from this prop (null if none). Presentation code may
+    // replace its mesh with a drawing of its own; it never touches the simulated object.
+    godot::Node3D* prop_node(const godot::String& prop) const;
 
     // The bounded causality inspector: exact measurements, the last transfers with the reason for
     // each, and the fault if the world stopped. Reading it never changes the simulation.

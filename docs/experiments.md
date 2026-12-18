@@ -7,13 +7,14 @@ An experiment is a JSON file that says what to do to a world and what must be tr
 ```
 sim_headless --experiment experiments/room.json --scene content/scenes/water_room/bundle.json
 sim_headless --experiment experiments/wipe.json --scene content/scenes/water_room/bundle.json
+sim_headless --experiment experiments/boil_pan.json --content content --scene room   # a content scene, by id
 sim_headless --experiment FILE            # no --scene: the built-in default room
 sim_headless --steps 600                  # the old fixed script, unchanged
 ctest --preset windows -R "headless|replay"
 python tools/guards/check.py
 ```
 
-`--experiment` cannot be combined with `--steps` (the experiment owns its step count). `--scene` needs `--experiment`. Either mistake is a usage error with exit 2.
+`--experiment` cannot be combined with `--steps` (the experiment owns its step count). `--scene` needs `--experiment`. With `--content DIR`, `--scene` is the id of a content scene (the room, with its hob and pan) instead of a bundle file. Either mistake is a usage error with exit 2.
 
 ## Exit codes and verdicts
 
@@ -56,6 +57,7 @@ Each event has `tick` (0 to steps - 1), `seat` (a seat name, or `"world"`), `typ
 | `move` | `move` [x, z], `yaw` radians, `flags` array of `jump`, `sprint` | per seat and tick at most 4; the highest `seq` wins |
 | `shake` | `strength` 0 to 20 | per seat and tick at most 2; they add. `world` may shake the room |
 | `wipe` | none | at most 1 per seat and tick. Needs a body |
+| `hob` | `on` 1 or 0 | the seat's character switches the room's hob on or off (`sim_world_input_hob`). At most 1 per seat and tick. Needs a body, a world with a hob prop, and a character within the hob's reach |
 
 A seat acting before its spawn tick, or twice spawned, is refused. Anything past a limit is refused, never dropped.
 
@@ -81,7 +83,7 @@ Kinds:
 | `character` | observed | `seat`, `field`, `op`, `value` |
 | `object_pose` | observed | an object id, `field`, `op`, `value` |
 
-`op` is one of `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `within`. Measure keys include `towel_mg`, `air_mg`, `glass_mg`, `water_mg`, `exported_mg`, `energy_mj`, `evaporated_mg`, `condensed_mg`, `absorbed_mg`, `wiped_mg` and `holder:<id>`. An unknown key is `unsupported`.
+`op` is one of `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `within`. Measure keys include `towel_mg`, `air_mg`, `glass_mg`, `water_mg`, `exported_mg`, `energy_mj`, `evaporated_mg`, `evaporated_mg:<id>`, `boiling:<id>`, `water_mc:<id>`, `temperature_mc:<id>`, `humidity_permille`, `condensed_mg`, `absorbed_mg`, `wiped_mg` and `holder:<id>`. A key may hold letters, digits, `_` and `:`. An unknown key is `unsupported`.
 
 ## Checkpoints
 
@@ -107,3 +109,16 @@ Add `experiments/<id>.json` with `mechanism` and `provenance`. Intake (`tools/in
 ## Tests
 
 `tests/replay/replay_tests.cpp` covers shuffled delivery, seat ownership, duplicate limits, restore at contact followed by 600 steps, incompatible checkpoint versions, malformed files and the limits. The CLI is covered by the `headless.*` CTest entries.
+
+## Boil a pan dry
+
+`experiments/boil_pan.json` switches the room's hob on at tick 0 under a 250 g pan. Measured on the shipped room:
+
+| What | Tick | Time |
+|---|---|---|
+| first step the water boils (`boiling:pan` = 1, `water_mc:pan` = 100000) | 9089 | 151.5 s |
+| last step with water in the pan (`holder:pan` > 0) | 35639 | 594.0 s |
+| pan dry (`holder:pan` = 0) | 35640 | 594.0 s |
+| room humidity at that tick (`humidity_permille`) | 35640 | 1011, which is also the peak of the run (the moisture test samples every step) |
+
+A hand calculation gives 151.5 s to boil and about 425 s for the boil-off; the run takes about 442 s, within the 5% the test allows. Run it with `sim_headless --experiment experiments/boil_pan.json --content content --scene room`, or `ctest --preset windows -R "headless.boil_pan|moisture.boiling"`.

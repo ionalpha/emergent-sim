@@ -1,0 +1,138 @@
+{
+ "name": "steam",
+ "profile_steps": [9800, 10600],
+ "fps": 30,
+ "warmup_steps": 60,
+ "end_step": 40000,
+ "spawn": [
+  3.15,
+  0.05,
+  1.2
+ ],
+ "segments": [
+  {
+   "step": 0,
+   "steps_per_frame": 2
+  },
+  {
+   "step": 600,
+   "steps_per_frame": 48
+  },
+  {
+   "step": 7800,
+   "steps_per_frame": 4
+  },
+  {
+   "step": 12800,
+   "steps_per_frame": 60
+  },
+  {
+   "step": 34400,
+   "steps_per_frame": 4
+  },
+  {
+   "step": 36000,
+   "steps_per_frame": 60
+  }
+ ],
+ "lights": [
+  {
+   "step": 10800,
+   "node": "ceiling_lamp_light",
+   "on": false
+  },
+  {
+   "step": 10950,
+   "node": "ceiling_lamp_light",
+   "on": true
+  }
+ ],
+ "gif_windows": [
+  {
+   "from": 210,
+   "to": 270
+  },
+  {
+   "from": 9250,
+   "to": 9430
+  },
+  {
+   "from": 10780,
+   "to": 11060
+  },
+  {
+   "from": 35840,
+   "to": 36000
+  },
+  {
+   "from": 36000,
+   "to": 40000
+  }
+ ],
+ "stills": [
+  {
+   "name": "cold",
+   "step": 150
+  },
+  {
+   "name": "rolling",
+   "step": 12400
+  },
+  {
+   "name": "lamp_off",
+   "step": 10880
+  },
+  {
+   "name": "lamp_on",
+   "step": 11050
+  },
+  {
+   "name": "dry",
+   "step": 36000
+  },
+  {
+   "name": "dry_late",
+   "step": 39900
+  }
+ ],
+ "camera": [
+  {
+   "step": 0,
+   "eye": [
+    3.5,
+    1.12,
+    0.95
+   ],
+   "look": [
+    3.15,
+    1.02,
+    0.3
+   ],
+   "fov": 42
+  },
+  {
+   "step": 40000,
+   "eye": [
+    3.5,
+    1.12,
+    0.95
+   ],
+   "look": [
+    3.15,
+    1.02,
+    0.3
+   ],
+   "fov": 42
+  }
+ ],
+ "inputs": [
+  {
+   "step": 240,
+   "press": "E"
+  },
+  {
+   "step": 241,
+   "release": "E"
+  }
+ ]
+}

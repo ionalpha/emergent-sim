@@ -256,7 +256,8 @@ bool readMaterial(const Entry& entry, Material& out, std::string& error)
     };
     const Optional optionals[] = {{"conductivity", 1000.0, &out.conductivity},
                                   {"specific_heat", 20000.0, &out.specificHeat},
-                                  {"ignition_temperature", 5000.0, &out.ignitionTemperature}};
+                                  {"ignition_temperature", 5000.0, &out.ignitionTemperature},
+                                  {"air_coupling", 1000.0, &out.airCoupling}};
     for (const Optional& o : optionals)
         if (p.number(o.key, 0.0, o.hi, true, d, false) && p.ok() && static_cast<bool>(p.get(o.key, false)))
             *o.into = static_cast<float>(d);
@@ -319,6 +320,12 @@ void readContainer(const Value& value, const std::string& propId, Prop& prop, st
         if (c.ok() && d > capacity)
             c.fail("contents_g", "is " + std::to_string(d) + ", more than capacity_g (" + std::to_string(capacity) + ")");
         out.contentsG = static_cast<float>(d);
+    }
+    if (c.get("evaporation_mg_per_step", false))
+    {
+        std::int64_t evaporation = 0;
+        if (c.integer("evaporation_mg_per_step", 0, 10000000, evaporation))
+            out.evaporationMgPerStep = static_cast<std::int32_t>(evaporation);
     }
     if (const Value* opening = c.get("opening", true))
     {
@@ -765,6 +772,12 @@ bool resolveScene(const Entry& entry, const Library& lib, Scene& scene, std::str
                 placement.radians = static_cast<float>(d);
             q.finish();
         }
+        if (const Value* v = p.get("contents_g", false))
+        {
+            double grams = 0.0;
+            if (p.numberFrom("contents_g", *v, 0.0, 1.0e6, false, grams))
+                placement.contentsG = static_cast<float>(grams);
+        }
         p.finish();
         if (!r.ok())
             return false;
@@ -796,6 +809,14 @@ bool resolveScene(const Entry& entry, const Library& lib, Scene& scene, std::str
         }
         placement.prop = propIndex;
         const Prop& prop = scene.props[propIndex];
+        if (placement.contentsG)
+        {
+            if (!prop.container)
+                return r.fail(at + ".contents_g", "prop '" + prop.id + "' holds no liquid");
+            if (*placement.contentsG > prop.container->capacityG)
+                return r.fail(at + ".contents_g", "is more than the prop's capacity_g (" +
+                                                      std::to_string(prop.container->capacityG) + ")");
+        }
         if (prop.heater)
         {
             const Heater& heater = *prop.heater;
@@ -895,6 +916,7 @@ std::uint64_t Scene::hash() const
         hashOptional(h, m.ignitionTemperature);
         hashOptional(h, m.waterCapacity);
         hashOptional(h, m.waterReleaseRate);
+        hashOptional(h, m.airCoupling);
     }
     h.value(static_cast<std::uint64_t>(props.size()));
     for (const Prop& p : props)
@@ -913,6 +935,7 @@ std::uint64_t Scene::hash() const
             h.value(p.container->contentsG);
             h.value(p.container->openingAt);
             h.value(p.container->openingDir);
+            h.value(p.container->evaporationMgPerStep);
         }
         // The light block is for the host and is not hashed.
         h.value(static_cast<std::uint8_t>(p.heater.has_value() ? 1 : 0));
@@ -933,6 +956,7 @@ std::uint64_t Scene::hash() const
         h.value(p.at);
         h.value(p.axis);
         h.value(p.radians);
+        hashOptional(h, p.contentsG);
     }
     // Only a scene with chains hashes them, so a scene without any keeps the hash it had before
     // chains existed.

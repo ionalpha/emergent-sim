@@ -2,13 +2,14 @@
   "id": "aluminium",
   "name": "Aluminium",
   "tags": ["metal"],
-  "source": "Density, conductivity and specific heat of pure aluminium at 25 C from the CRC Handbook of Chemistry and Physics. Friction and restitution are placeholders for a pan on a hob, not measurements.",
+  "source": "Density, conductivity and specific heat of pure aluminium at 25 C from the CRC Handbook of Chemistry and Physics. Friction, restitution and air_coupling (10 W/(m^2 K), the order of natural convection in still air) are placeholders for a pan on a hob, not measurements.",
   "licence": "CC0-1.0",
   "physical": {
     "density": 2700.0,
     "friction": 0.5,
     "restitution": 0.1,
     "conductivity": 237.0,
-    "specific_heat": 897.0
+    "specific_heat": 897.0,
+    "air_coupling": 10.0
   }
 }

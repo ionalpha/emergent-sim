@@ -1,6 +1,7 @@
 #include "sim_room.hpp"
 
 #include "room_look.hpp"
+#include "steam_plume.hpp"
 
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/box_mesh.hpp>
@@ -204,7 +205,7 @@ Node3D* makeObjectNode(const SimObjectInfo& info, const String& propId, const Ve
         // whole room in shadow.
         body->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
         auto* light = memnew(OmniLight3D);
-        light->set_name("Light");
+        light->set_name(propId + String("_light"));
         light->set_position(lightSpec->offset);
         light->set_color(lightSpec->colour);
         light->set_param(Light3D::PARAM_ENERGY, lightSpec->energy);
@@ -267,6 +268,11 @@ void SimRoom::_bind_methods()
     ClassDB::bind_method(D_METHOD("set_test_causality", "on"), &SimRoom::set_test_causality);
     ClassDB::bind_method(D_METHOD("get_test_causality"), &SimRoom::get_test_causality);
     ClassDB::bind_method(D_METHOD("wipe", "actor"), &SimRoom::wipe);
+    ClassDB::bind_method(D_METHOD("toggle_hob", "actor"), &SimRoom::toggle_hob);
+    ClassDB::bind_method(D_METHOD("input_hob", "actor", "on"), &SimRoom::input_hob);
+    ClassDB::bind_method(D_METHOD("hob_state"), &SimRoom::hob_state);
+    ClassDB::bind_method(D_METHOD("measure", "key"), &SimRoom::measure);
+    ClassDB::bind_method(D_METHOD("prop_transform", "prop"), &SimRoom::prop_transform);
     ClassDB::bind_method(D_METHOD("measurements"), &SimRoom::measurements);
     ClassDB::bind_method(D_METHOD("inspector_text"), &SimRoom::inspector_text);
     ClassDB::bind_method(D_METHOD("toggle_inspector"), &SimRoom::toggle_inspector);
@@ -346,6 +352,17 @@ void SimRoom::_ready()
     syncObjects();
     updateHeatSlice();
     updateLabel();
+
+    // The steam plume is derived state: it reads the world and draws, and never writes. A run that
+    // passes --no-plume has none, which is how the hash comparison checks that.
+    if (!OS::get_singleton()->get_cmdline_user_args().has("--no-plume"))
+    {
+        auto* plume = memnew(SteamPlume);
+        plume->set_name("SteamPlume");
+        add_child(plume);
+        if (!plume->configure(this))
+            plume->queue_free();
+    }
 }
 
 void SimRoom::_exit_tree()
@@ -421,6 +438,105 @@ bool SimRoom::createWorld()
 bool SimRoom::wipe(int64_t actor)
 {
     return m_world && sim_world_wipe(m_world, static_cast<SimObjectId>(actor)) == 1;
+}
+
+namespace
+{
+// The index of the hob nearest to `from`, or -1.
+int32_t nearestHobIndex(const SimWorld* world, const float from[3])
+{
+    int32_t best = -1;
+    float bestD = 0.0f;
+    for (int32_t i = 0; i < sim_world_object_count(world); ++i)
+    {
+        const char* p = sim_world_object_prop(world, i);
+        if (!p || String::utf8(p) != "hob")
+            continue;
+        float pos[3];
+        float rot[4];
+        sim_world_object_pose(world, i, pos, rot);
+        const float dx = pos[0] - from[0], dy = pos[1] - from[1], dz = pos[2] - from[2];
+        const float d = dx * dx + dy * dy + dz * dz;
+        if (best < 0 || d < bestD)
+        {
+            best = i;
+            bestD = d;
+        }
+    }
+    return best;
+}
+} // namespace
+
+bool SimRoom::input_hob(int64_t actor, bool on)
+{
+    SimCharacterState s{};
+    if (!m_world || sim_world_character_state(m_world, static_cast<SimObjectId>(actor), &s) != 1)
+        return false;
+    const int32_t i = nearestHobIndex(m_world, s.feet);
+    SimObjectInfo info{};
+    if (i < 0 || sim_world_object_info(m_world, i, &info) != 1)
+        return false;
+    return sim_world_input_heater(m_world, static_cast<SimObjectId>(actor), info.id, on ? 1 : 0) == 1;
+}
+
+bool SimRoom::toggle_hob(int64_t actor)
+{
+    SimCharacterState s{};
+    if (!m_world || sim_world_character_state(m_world, static_cast<SimObjectId>(actor), &s) != 1)
+        return false;
+    const int32_t i = nearestHobIndex(m_world, s.feet);
+    SimObjectInfo info{};
+    if (i < 0 || sim_world_object_info(m_world, i, &info) != 1)
+        return false;
+    const int32_t now = sim_world_heater_state(m_world, info.id);
+    return sim_world_input_heater(m_world, static_cast<SimObjectId>(actor), info.id, now == 1 ? 0 : 1) == 1;
+}
+
+int SimRoom::hob_state() const
+{
+    if (!m_world)
+        return -1;
+    const float origin[3] = {0, 0, 0};
+    const int32_t i = nearestHobIndex(m_world, origin);
+    SimObjectInfo info{};
+    if (i < 0 || sim_world_object_info(m_world, i, &info) != 1)
+        return -1;
+    return sim_world_heater_state(m_world, info.id);
+}
+
+int64_t SimRoom::measure(const String& key) const
+{
+    return m_world ? sim_world_measure(m_world, key.utf8().get_data()) : kUnknown;
+}
+
+Dictionary SimRoom::prop_transform(const String& prop) const
+{
+    Dictionary d;
+    if (!m_world)
+        return d;
+    for (size_t i = 0; i < m_objects.size(); ++i)
+    {
+        const char* p = sim_world_object_prop(m_world, static_cast<int32_t>(i));
+        if (p && String::utf8(p) == prop)
+        {
+            d["transform"] = m_objects[i]->get_transform();
+            return d;
+        }
+    }
+    return d;
+}
+
+Node3D* SimRoom::prop_node(const String& prop) const
+{
+    if (!m_world)
+        return nullptr;
+    for (size_t i = 0; i < m_objects.size(); ++i)
+    {
+        const char* p = sim_world_object_prop(m_world, static_cast<int32_t>(i));
+        if (p && String::utf8(p) == prop)
+            return m_objects[i];
+    }
+    return nullptr;
 }
 
 bool SimRoom::world_ok() const

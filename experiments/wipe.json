@@ -20,7 +20,7 @@
     { "id": "film", "evidence": "measured", "kind": "measure", "key": "glass_mg", "at": 1, "op": "eq", "value": 30020 },
     { "id": "taken", "evidence": "measured", "kind": "measure", "key": "wiped_mg", "at": 2, "op": "eq", "value": 30020 },
     { "id": "dried", "evidence": "measured", "kind": "measure", "key": "evaporated_mg", "op": "eq", "value": 40 },
-    { "id": "total", "evidence": "measured", "kind": "measure", "key": "water_mg", "op": "eq", "value": 174000 },
+    { "id": "total", "evidence": "measured", "kind": "measure", "key": "water_mg", "op": "eq", "value": 171876 },
     { "id": "repeat", "evidence": "determinism", "kind": "replay_matches" }
   ]
 }

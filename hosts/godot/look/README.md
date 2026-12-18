@@ -88,3 +88,24 @@ time zone.
 
 The pictures and the GIF are not kept in the repository: they are hosted with the pull request that
 shows them.
+
+## Steam over a boiling pan
+
+`steam.json` holds every mapping from a measurement to a picture; the host reads the world and draws, and
+writes nothing back. A value outside its range is refused with an error naming the field.
+
+- `intensity`, `humidity`, `plume`, `fog_volume`, `room_haze`, `bubbles`, `fallback`: how the pan's
+  boil-off rate (`evaporated_mg:pan`), water temperature and the room's humidity become particles, a fog
+  volume and room haze. Without Forward+ there is no fog volume: the `fallback` block gives denser
+  particles and an Environment depth fog instead.
+- `water`: colour, roughness and density (g/cm3) of the drawn water. Its depth is the measured water
+  (`holder:pan`, mg) over the pan's inner floor area.
+- `vessel_look` and `hob_look` (metres, colours 0..1): the drawn pan (floor, walls, rim, handle) and the
+  hob's element ring and warm light. These are visual-only meshes, sized from the collision boxes in
+  `content/props/pan` and `content/props/hob`; the original box for the pan is hidden. The ring glows
+  with the hob's switch, eased per step.
+
+Shot files may also set `spawn` (the character's start), `segments` (`steps_per_frame` from a step on, to
+compress long stretches; Movie Maker ignores `Engine.time_scale`, so the physics tick rate is raised),
+`lights` (`{"step", "node", "on"}`) and `gif_windows` (`{"from", "to"}` steps that go into the GIF). The
+E key (hob on or off) is delivered as an input like any other. `shots/steam.json` is the pan shot.

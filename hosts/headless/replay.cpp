@@ -1,6 +1,7 @@
 #include "replay.hpp"
 
 #include "sim/characters.h"
+#include "sim/heater.h"
 #include "sim/rigid_bodies.h"
 
 #include <algorithm>
@@ -32,6 +33,7 @@ const char* kindName(EventKind k)
     case EventKind::Move: return "move";
     case EventKind::Shake: return "shake";
     case EventKind::Wipe: return "wipe";
+    case EventKind::Hob: return "hob";
     }
     return "?";
 }
@@ -321,6 +323,28 @@ constexpr char kDefaultRoom[] = R"JSON({
 }
 )JSON";
 
+namespace
+{
+std::shared_ptr<const ContentScene> g_contentScene;
+
+SimWorld* createWorld(const std::string& scene)
+{
+    if (!g_contentScene)
+        return sim_world_create_scene(scene.data(), scene.size());
+    char message[256];
+    SimScene* loaded = sim_scene_load(g_contentScene->files.data(), g_contentScene->files.size(),
+                                      g_contentScene->id.c_str(), message, sizeof message);
+    if (!loaded)
+        return nullptr;
+    const SimWorldDesc desc = sim_scene_world_desc(loaded);
+    SimWorld* world = sim_world_create(&desc);
+    sim_scene_destroy(loaded);
+    return world;
+}
+} // namespace
+
+void useContentScene(std::shared_ptr<const ContentScene> scene) { g_contentScene = std::move(scene); }
+
 Session::~Session() { sim_world_destroy(m_world); }
 
 std::unique_ptr<Session> Session::create(const std::string& scene, bool useScene, std::vector<std::string> systems,
@@ -329,7 +353,7 @@ std::unique_ptr<Session> Session::create(const std::string& scene, bool useScene
     std::unique_ptr<Session> s(new Session());
     if (useScene)
     {
-        s->m_world = sim_world_create_scene(scene.data(), scene.size());
+        s->m_world = createWorld(scene);
         // The library's own digest of the world the bytes describe, so formatting never matters.
         s->m_sceneDigest = hex64(sim_world_state_hash(s->m_world));
     }
@@ -368,7 +392,7 @@ Result Session::submit(const Event& e)
 {
     if (m_failed)
         return fail(Status::WorldFailed, "the session has failed and accepts nothing more");
-    if (static_cast<uint8_t>(e.kind) > static_cast<uint8_t>(EventKind::Wipe))
+    if (static_cast<uint8_t>(e.kind) > static_cast<uint8_t>(EventKind::Hob))
         return fail(Status::BadArgument, "unknown event kind");
     const std::string what = std::string(kindName(e.kind)) + " (seat " + std::to_string(e.seat) + ", seq " +
                              std::to_string(e.seq) + ", tick " + std::to_string(e.tick) + "): ";
@@ -439,6 +463,14 @@ Result Session::submit(const Event& e)
             return fail(Status::WrongActor, what + "the world has no body to wipe with");
         if (sameKind >= kMaxWipesPerTick)
             return fail(Status::LimitExceeded, what + "more than one wipe for this seat in one tick");
+        break;
+    case EventKind::Hob:
+        if (e.seat == 0)
+            return fail(Status::WrongActor, what + "the world has no hand to reach a hob with");
+        if (e.v[0] != 0.0f && e.v[0] != 1.0f)
+            return fail(Status::BadArgument, what + "a hob is switched on (1) or off (0)");
+        if (sameKind >= kMaxHobsPerTick)
+            return fail(Status::LimitExceeded, what + "more than one hob switch for this seat in one tick");
         break;
     }
 
@@ -519,6 +551,24 @@ Result Session::applyTick()
             if (sim_world_wipe(m_world, e.actor) < 0)
                 return fail(Status::WorldRefused, what + "sim_world_wipe refused it");
             break;
+        case EventKind::Hob:
+        {
+            e.actor = m_seatActor[e.seat];
+            SimObjectId hob = SIM_NO_OBJECT; // the room's first hob, by prop id
+            const int32_t count = sim_world_object_count(m_world);
+            for (int32_t o = 0; o < count && hob == SIM_NO_OBJECT; ++o)
+            {
+                const char* prop = sim_world_object_prop(m_world, o);
+                SimObjectInfo info{};
+                if (prop && std::string(prop) == "hob" && sim_world_object_info(m_world, o, &info))
+                    hob = info.id;
+            }
+            if (hob == SIM_NO_OBJECT)
+                return fail(Status::WorldRefused, what + "the world has no hob");
+            if (sim_world_input_heater(m_world, e.actor, hob, e.v[0] == 1.0f ? 1 : 0) != 1)
+                return fail(Status::WorldRefused, what + "sim_world_input_heater refused it");
+            break;
+        }
         }
     }
     for (const Event& e : now)
