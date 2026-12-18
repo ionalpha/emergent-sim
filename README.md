@@ -19,7 +19,7 @@ The room is the start. The same code is meant to run many rooms once one room is
 Reality goes all the way down, so we draw a line. We simulate what a person in the room could see, feel or measure with ordinary instruments. Below that scale, a material's measured properties stand in for the mechanism.
 
 - **Air** is a grid of 25 cm cells, each with its own temperature, and humidity next. Air molecules are never simulated.
-- **Water** is an amount, held by a cell of air, a towel or a pane of glass, and we track where every gram goes. Drops appear where you could see them, as a bead running down the glass.
+- **Water** is always held by something: a drinking glass or a kettle, a puddle on the floor, a towel, a film on the window, or the air in one 25 cm cell. We track where every gram goes. Pour it, spill it or, later, break the glass it is in, and it ends up somewhere you can find it. Drops appear where you could see them, as a bead running down the window.
 - **Materials** carry numbers: how well they conduct heat, how much water they hold and how fast they give it up. A towel's fibres are a number for its absorbency.
 - **Solid objects** are rigid bodies with mass, friction and a material.
 - **Nothing atomic.** No chemistry, no molecules, no quantum effects.
