@@ -2,8 +2,11 @@
 #include "sim/moisture.h"
 #include "sim/characters.h"
 
+#include "store.hpp"
+
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 
@@ -134,7 +137,7 @@ TEST_CASE("thermal capacity ratio one to three approaches 35 C")
     CHECK(sim_world_measure(w.get(), "energy_mj") == energy);
 }
 
-TEST_CASE("competing films split ten milligrams regardless of registration order")
+TEST_CASE("competing films split their share of the excess regardless of registration order")
 {
     const std::string left = R"({"id":"a","material":"film","half":[0.1,0.1,0.1],"at":[0.3,0.5,0.5],"static":true})";
     const std::string right = R"({"id":"b","material":"film","half":[0.1,0.1,0.1],"at":[0.7,0.5,0.5],"static":true})";
@@ -142,14 +145,16 @@ TEST_CASE("competing films split ten milligrams regardless of registration order
     {
         const std::string scene =
             R"({"id":"split","grid":{"cells":[4,4,4],"cell_size_m":0.25},"heat":{"ambient_c":20},)"
-            R"("air":{"humidity_permille":1},"materials":[{"id":"film","capacity_mg":100,)"
+            R"("air":{"humidity_permille":281},"materials":[{"id":"film","capacity_mg":100,)"
             R"("rate_mg_per_step":8,"film":true,"surface_c":0}],"props":[)" + props + "]}";
         World w(sim_world_create_scene(scene.data(), scene.size()), sim_world_destroy);
         REQUIRE(w);
         sim_world_step(w.get());
-        CHECK(sim_world_measure(w.get(), "holder:a") == 5);
-        CHECK(sim_world_measure(w.get(), "holder:b") == 5);
-        CHECK(sim_world_measure(w.get(), "air_mg") == 0);
+        // 0 C air holds 2798 mg in this 1 m3 room (the saturated-air table, scaled to 10000 mg at
+        // 20 C); the air starts with 2810, so 12 mg is there to condense and each film gets 6.
+        CHECK(sim_world_measure(w.get(), "holder:a") == 6);
+        CHECK(sim_world_measure(w.get(), "holder:b") == 6);
+        CHECK(sim_world_measure(w.get(), "air_mg") == 2798);
     }
 }
 
@@ -182,4 +187,50 @@ TEST_CASE("open air tracks exported water and energy")
         CHECK(sim_world_measure(w.get(), "energy_mj") + sim_world_measure(w.get(), "exported_mj") == energy);
     }
     CHECK(sim_world_measure(w.get(), "exported_mg") > 0);
+}
+
+TEST_CASE("the bounded store used by the pan and the spill board never creates or loses liquid")
+{
+    using sim::storeDraw;
+    using sim::storeMove;
+    using sim::storeRoom;
+    CHECK(storeRoom<long long>(30, 100) == 70);
+    CHECK(storeRoom<long long>(120, 100) == 0);
+    CHECK(storeDraw<long long>(30, 50) == 30);
+    CHECK(storeDraw<long long>(30, 10) == 10);
+    CHECK(storeDraw<long long>(30, -5) == 0);
+    for (int limit : {0, 1, 7, 40, 1000})
+    {
+        int from = 55, to = 90;
+        const int moved = storeMove(from, to, 100, limit);
+        CHECK(moved == std::min({limit, 55, 10}));
+        CHECK(from + to == 145); // what left one store is what the other took
+        CHECK(to <= 100);
+    }
+    long long a = 5, b = 0;
+    CHECK(storeMove(a, b, 100LL, 9LL) == 5); // no more than the source holds
+    CHECK(a == 0);
+}
+
+TEST_CASE("the spill cup keeps what its tilt retains and releases at most the rate")
+{
+    auto w = room(kMaterials, kCloth);
+    REQUIRE(w);
+    SimSpillInput in{500, 1, 0, 250000, 2200, 700, 0, 320000, 1600, 12000};
+    REQUIRE(sim_world_spill(w.get(), SIM_NO_OBJECT, &in));
+    SimSpillState s{};
+    int previousCup = 250000;
+    for (int i = 0; i < 200; ++i)
+    {
+        sim_world_step(w.get());
+        REQUIRE(sim_world_spill_read(w.get(), &s));
+        CHECK(s.cup >= 125000);                      // half the dose stays at tilt 500
+        CHECK(s.stream <= in.rate);                  // one tick's pour never passes the rate
+        CHECK(previousCup - s.cup == s.stream);      // what left the cup is the stream, exactly
+        CHECK(s.cup + s.stream + s.caught == 250000); // the dose is neither made nor lost
+        previousCup = s.cup;
+    }
+    CHECK(s.cup == 125000);
+    CHECK(s.stream == 0);
+    CHECK(s.caught == 125000);
 }

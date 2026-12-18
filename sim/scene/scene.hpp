@@ -37,6 +37,7 @@ struct Material
     std::optional<float> ignitionTemperature; // K
     std::optional<float> waterCapacity;       // kg of water held per kg of dry material
     std::optional<float> waterReleaseRate;    // 1/s, fraction of the held water that can leave per second
+    std::optional<float> airCoupling;         // W/(m^2 K), heat a surface hands to the room air; absent: the room-wide divisor
     std::string source;                       // where the numbers come from
     std::string licence;                      // SPDX id of the licence the numbers are shared under
 };
@@ -50,6 +51,7 @@ struct Container
     float contentsG = 0.0f; // grams of liquid water in it when the scene starts, <= capacityG
     Vec3 openingAt;         // m, centre of the opening in the prop's own frame (origin at the box centre)
     Vec3 openingDir;        // unit vector pointing out of the opening, in the prop's own frame
+    std::int32_t evaporationMgPerStep = 0; // mg of surface evaporation the open water can lose per step; 0: none
 };
 
 // A prop that gives off heat (the `heater` block of prop.json): a radiator, a hob, a stove. One
@@ -101,6 +103,9 @@ struct Placement
     Vec3 at;                // centre of the collision box, m
     Vec3 axis;              // unit vector the rotation turns about
     float radians = 0.0f;   // rotation about `axis`, right-handed
+    // Grams of liquid water the prop starts with, in place of its own contents_g. Only for a prop
+    // with a container, and not more than its capacity_g.
+    std::optional<float> contentsG;
 };
 
 // The room shell: a floor, ceiling and four walls around the grid.

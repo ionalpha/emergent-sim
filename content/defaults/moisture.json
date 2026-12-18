@@ -5,5 +5,8 @@
   "exchange_divisor": 8,
   "air_j_m3_k": 1200,
   "saturation_mg_m3_at_20c": 10000,
-  "wipe_reach_mm": 2000
+  "wipe_reach_mm": 2000,
+  "boil_c": 100,
+  "water_heat_j_kg_k": 4180,
+  "vessel_wall_w_m2_k": 2000
 }

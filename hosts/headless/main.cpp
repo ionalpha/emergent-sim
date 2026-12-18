@@ -5,16 +5,18 @@
 // shake). Recorded input files and the replay mode replace the script when they exist.
 //
 //   sim_headless [--steps N] [--content DIR] [--scene ID]
-//   sim_headless --experiment FILE [--scene FILE]
+//   sim_headless --experiment FILE [--scene FILE | --content DIR --scene ID]
 //                                 runs a declarative experiment (docs/experiments.md), prints a JSON
 //                                 verdict on stdout. Exit 0 pass, 1 fail, 2 invalid, 3 unsupported, 4 error.
-//                                 --scene is then a bundle file (content/scenes/water_room/bundle.json).
+//                                 --scene is then a bundle file (content/scenes/water_room/bundle.json), or
+//                                 with --content the id of a content scene (room).
 //
 // N defaults to 600 (ten seconds). The world is built from the scene ID (default "room") found
 // under DIR (default: the content/ folder of the checkout this was built from). Reading the files
 // is this host's job; the simulation library is only handed their bytes.
 
 #include "experiment.hpp"
+#include "replay.hpp"
 #include "sim/characters.h"
 #include "sim/heat.h"
 #include "sim/rigid_bodies.h"
@@ -29,6 +31,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -96,8 +99,10 @@ bool parseArguments(int argc, char** argv, Options& options)
             return false;
         }
     }
-    if (options.hasExperiment && (options.stepsGiven || options.contentGiven))
-        return false; // an experiment owns its step count and reads its scene from a file
+    if (options.hasExperiment && options.stepsGiven)
+        return false; // an experiment owns its step count
+    if (options.hasExperiment && options.contentGiven && !options.sceneGiven)
+        return false; // a content directory needs the id of the scene in it
     return true;
 }
 
@@ -155,12 +160,26 @@ int printInvalid(const std::string& why)
     return printVerdict(o);
 }
 
+bool readContent(const std::string& root, std::vector<std::string>& texts, std::vector<SimContentFile>& files);
+
 int runExperimentFile(const Options& a)
 {
     std::string text;
     if (!readFile(a.experiment, headless::json::kMaxBytes, text))
         return printInvalid("cannot read the experiment file (missing, unreadable or over " +
                             std::to_string(headless::json::kMaxBytes) + " bytes): " + a.experiment);
+    if (a.contentGiven)
+    {
+        // --content DIR --scene ID: the world is made from a content scene, the way a game host does.
+        auto content = std::make_shared<headless::ContentScene>();
+        std::vector<SimContentFile> files;
+        if (!readContent(a.content, content->texts, files))
+            return printInvalid("no content files under " + a.content);
+        content->files = std::move(files);
+        content->id = a.scene;
+        headless::useContentScene(content);
+        return printVerdict(headless::runExperiment(text, "", true));
+    }
     std::string scene;
     if (a.sceneGiven && !readFile(a.scene, SIM_SCENE_MAX_BYTES, scene))
         return printInvalid("cannot read the scene file (missing, unreadable or over " +

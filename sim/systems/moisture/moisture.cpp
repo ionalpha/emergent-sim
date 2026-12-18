@@ -1,6 +1,8 @@
 #include "world/system.hpp"
 #include "world/world.hpp"
 #include "spill.hpp"
+#include "store.hpp"
+#include "core/humid_tables.hpp"
 
 #include <optional>
 
@@ -17,11 +19,29 @@ struct Holder
 {
     std::size_t index;
     Amount water;
-    Amount capacity; // mJ/K
-    Amount energy;   // mJ relative to zero Celsius
+    Amount dry;      // mJ/K of the body alone
+    Amount energy;   // mJ of the body (the vessel's metal) relative to zero Celsius
+    Amount waterEnergy = 0;    // mJ of a vessel's water, same zero; the water warms apart from the metal
+    Amount wall = 0;           // uJ per K per step across the vessel's floor, metal to water
     Amount request = 0;
+    bool vessel = false;       // open vessel: its water adds heat capacity and can boil
+    Amount vesselCapacity = 0; // mg, most a vessel holds
+    Amount vesselRate = 0;     // mg per step, most a vessel loses to the air below boiling
+    Amount waterHeat = 0;      // J/(kg K) of the water in a vessel
+    Amount couple = 0;         // uJ per K per step to the air; 0 uses the room-wide divisor
+    Amount store = 0;          // mJ taken from the heater and not yet enough for one more mg of vapour
+    Amount lastEvaporated = 0; // mg that left this step
+    bool boiling = false;
 
-    Amount temperature() const { return energy * 1000 / capacity; } // millidegrees Celsius
+    // mJ/K of the body alone. Liquid held by a porous body or a film does not change it.
+    Amount capacity() const { return dry; }
+    Amount temperature() const { return energy * 1000 / dry; } // millidegrees Celsius
+    // A vessel's water has its own heat capacity and its own temperature.
+    Amount waterCapacity() const { return vessel ? water * waterHeat / 1000 : 0; }
+    Amount waterTemperature() const { return waterCapacity() > 0 ? waterEnergy * 1000 / waterCapacity() : temperature(); }
+    bool wet() const { return vessel && water > 0; }
+    // What the air and the vapour see: the water's surface when there is water, else the body.
+    Amount surfaceTemperature() const { return wet() ? waterTemperature() : temperature(); }
 };
 
 struct Trace
@@ -57,10 +77,34 @@ public:
                 : 8.0 * e.x * e.y * e.z;
             const auto capacity = static_cast<Amount>(std::clamp(
                 bulk * mat.densityKgM3 * mat.specificHeatJKgK * 1000.0, 1.0, 1.0e10));
-            Amount energy = p.initialC == INT32_MIN ? capacity * m_grid / SIM_FIXED_ONE : capacity * p.initialC;
+            Holder holder{i, p.waterMg, capacity, 0};
+            if (p.vesselCapacityMg > 0)
+            {
+                holder.vessel = true;
+                holder.vesselCapacity = p.vesselCapacityMg;
+                holder.vesselRate = p.vesselEvaporationMgPerStep;
+                holder.waterHeat = scene.waterHeat;
+            }
+            if (mat.airCouplingWM2K > 0)
+            {
+                // Whole outside area times W/(m^2 K), per step of 1/60 s, in uJ per K.
+                const double area = p.shape == SIM_SHAPE_CAPSULE
+                    ? 4.0 * 3.141592653589793 * radius * radius + 4.0 * 3.141592653589793 * radius * e.y
+                    : 8.0 * (e.x * e.y + e.y * e.z + e.z * e.x);
+                holder.couple = static_cast<Amount>(std::clamp(area * mat.airCouplingWM2K * 1.0e6 / 60.0, 1.0, 1.0e12));
+            }
+            if (holder.vessel)
+            {
+                // Floor area (the water's contact with the metal) times W/(m^2 K), per step, in uJ per K.
+                const double floor = 4.0 * e.x * e.z;
+                holder.wall = static_cast<Amount>(std::clamp(floor * scene.wallCoupling * 1.0e6 / 60.0, 1.0, 1.0e12));
+            }
+            const Amount total = holder.capacity();
+            holder.energy = p.initialC == INT32_MIN ? total * m_grid / SIM_FIXED_ONE : total * p.initialC;
             if (mat.hasSurfaceC)
-                energy = capacity * mat.surfaceC;
-            m_holders.push_back({i, p.waterMg, capacity, energy});
+                holder.energy = total * mat.surfaceC;
+            holder.waterEnergy = holder.waterCapacity() * (holder.energy * 1000 / total) / 1000;
+            m_holders.push_back(holder);
         }
         std::sort(m_holders.begin(), m_holders.end(), [&](const Holder& a, const Holder& b) {
             return scene.props[a.index].id < scene.props[b.index].id;
@@ -89,6 +133,8 @@ public:
         {
             h.value(b.water);
             h.value(b.energy);
+            h.value(b.waterEnergy);
+            h.value(b.store);
         }
     }
 
@@ -104,7 +150,7 @@ public:
         m_boundary += supplied;
         m_grid = grid;
 
-        // Heat handed over by contact (a heater under a pan). It comes from outside this system's
+        // Heat handed over by contact (a hob under a pan). It comes from outside this system's
         // bodies, so it is booked as boundary input like the grid's. The giver never warms a body
         // past its own limit, so a body hotter than that limit takes nothing.
         for (const ContactHeat& c : world.contactHeat.pending())
@@ -113,7 +159,7 @@ public:
             {
                 if (b.index >= world.placedIds.size() || world.placedIds[b.index] != c.object)
                     continue;
-                const Amount room = static_cast<Amount>(c.limitMc) * b.capacity / 1000 - b.energy;
+                const Amount room = static_cast<Amount>(c.limitMc) * b.capacity() / 1000 - b.energy;
                 const Amount applied = std::clamp<Amount>(c.energyMj, 0, std::max<Amount>(0, room));
                 b.energy += applied;
                 m_boundary += applied;
@@ -129,9 +175,73 @@ public:
             if (mat.hasSurfaceC)
                 continue;
             const Amount difference = b.temperature() - m_airEnergy * 1000 / m_airCapacity;
-            const Amount flow = difference * std::min(m_airCapacity, b.capacity) / (1000 * m_scene->exchangeDivisor);
+            const Amount smaller = std::min(m_airCapacity, b.capacity());
+            // A holder with its own coupling hands over its area times the coefficient per kelvin,
+            // never more than half the gap in one step so the two cannot overshoot each other.
+            const Amount flow = b.couple > 0
+                ? difference * std::min(b.couple, smaller * 500) / 1000000
+                : difference * smaller / (1000 * m_scene->exchangeDivisor);
             b.energy -= flow;
             m_airEnergy += flow;
+        }
+
+        // A vessel's water takes heat from its metal through the floor, never more than half the
+        // gap in one step. Both sides keep the exact integer amount.
+        for (auto& b : m_holders)
+        {
+            if (!b.wet())
+                continue;
+            const Amount difference = b.temperature() - b.waterTemperature();
+            const Amount smaller = std::min(b.capacity(), b.waterCapacity());
+            const Amount flow = difference * std::min(b.wall, smaller * 500) / 1000000;
+            b.energy -= flow;
+            b.waterEnergy += flow;
+        }
+
+        // Water in a vessel warms until it reaches the boiling point. Past that its temperature is
+        // pinned and the extra energy turns water into vapour, mg by mg. The part of the energy that
+        // is not yet a whole mg waits in `store`, so nothing is lost and the water never reads
+        // hotter than the boiling point. The vapour carries the water's own heat into the air, so
+        // removing water does not change the water's temperature. The metal is not pinned: it stays
+        // hotter than the water by what it takes to push the hob's power through the floor.
+        for (auto& b : m_holders)
+        {
+            b.lastEvaporated = 0;
+            b.boiling = false;
+            if (!b.vessel)
+                continue;
+            b.waterEnergy += b.store;
+            b.store = 0;
+            const Amount pin = b.waterCapacity() * m_scene->boilC;
+            if (b.water > 0 && b.waterEnergy > pin)
+            {
+                const Amount available = b.waterEnergy - pin;
+                const Amount gone = std::min(b.water, available / m_scene->latent);
+                const Amount before = b.waterCapacity();
+                b.water -= gone;
+                const Amount carried = (before - b.waterCapacity()) * m_scene->boilC;
+                b.waterEnergy -= carried + gone * m_scene->latent;
+                m_airEnergy += carried;
+                m_air += gone;
+                b.lastEvaporated = gone;
+                b.boiling = true;
+                m_trace.evaporated += gone;
+            }
+            if (b.water > 0)
+            {
+                const Amount held = b.waterEnergy - b.waterCapacity() * m_scene->boilC;
+                if (b.waterEnergy > b.waterCapacity() * m_scene->boilC)
+                {
+                    b.store = held;
+                    b.waterEnergy -= held;
+                }
+            }
+            else
+            {
+                // Dry: whatever heat the last water still held goes back to the metal.
+                b.energy += b.waterEnergy;
+                b.waterEnergy = 0;
+            }
         }
 
         Amount demand = 0;
@@ -139,21 +249,28 @@ public:
         for (auto& b : m_holders)
         {
             const auto& mat = material(b);
-            const Amount rate = mat.rateMgPerStep;
-            const Amount limit = saturation(b.temperature());
+            const Amount rate = b.vessel ? b.vesselRate : mat.rateMgPerStep;
+            const Amount room = b.vessel ? b.vesselCapacity : mat.capacityMg;
+            const Amount limit = saturation(b.surfaceTemperature());
             b.request = 0;
+            if (b.boiling)
+                continue;
             if (m_air > limit || (!mat.film && !mat.wipes && m_air > limit * m_scene->absorbPermille / 1000))
             {
                 const Amount threshold = mat.film || mat.wipes ? limit : limit * m_scene->absorbPermille / 1000;
+                const Amount cap = b.vessel ? std::max(b.waterCapacity(), b.capacity()) : b.capacity();
+                const Amount heat = b.wet() ? b.waterEnergy : b.energy;
                 const Amount thermalRoom = mat.hasSurfaceC ? rate :
-                    std::max<Amount>(0, (1000 * b.capacity - b.energy) / m_scene->latent);
-                b.request = std::min({rate, mat.capacityMg - b.water, m_air - threshold, thermalRoom});
+                    std::max<Amount>(0, (1000 * cap - heat) / m_scene->latent);
+                b.request = std::min({rate, storeRoom<Amount>(b.water, room), m_air - threshold, thermalRoom});
                 demand += b.request;
             }
             else if (m_air < limit && b.water > 0)
             {
-                const Amount available = std::max<Amount>(0, (b.energy + 100 * b.capacity) / m_scene->latent);
-                b.request = -std::min({rate, b.water, limit - m_air, available});
+                const Amount cap = b.wet() ? b.waterCapacity() : b.capacity();
+                const Amount heat = b.wet() ? b.waterEnergy : b.energy;
+                const Amount available = std::max<Amount>(0, (heat + 100 * cap) / m_scene->latent);
+                b.request = -std::min({storeDraw<Amount>(b.water, rate), limit - m_air, available});
                 release -= b.request;
             }
         }
@@ -168,12 +285,24 @@ public:
             const auto& mat = material(b);
             const Amount delta = b.request > 0 ? share(b.request, demand, take) : -share(-b.request, release, give);
             b.request = delta; // Only the settled film gain is too new to wipe this step.
+            const Amount before = b.waterCapacity();
+            const Amount warmth = b.waterTemperature();
             b.water += delta;
             m_air -= delta;
             if (mat.hasSurfaceC)
                 m_boundary -= delta * m_scene->latent;
+            else if (b.vessel)
+                b.waterEnergy += delta * m_scene->latent;
             else
                 b.energy += delta * m_scene->latent;
+            if (b.vessel && delta < 0)
+            {
+                // Vapour takes the water's own heat with it, so the water does not warm as it loses mass.
+                const Amount carried = (before - b.waterCapacity()) * warmth / 1000;
+                b.waterEnergy -= carried;
+                m_airEnergy += carried;
+                b.lastEvaporated -= delta;
+            }
             if (delta < 0)
                 m_trace.evaporated -= delta;
             else if (mat.film)
@@ -203,16 +332,24 @@ public:
         if (k == "exported_mj") return m_exported * m_scene->latent;
         if (k == "boundary_mj") return m_boundary;
         if (k == "air_mc") return m_airEnergy * 1000 / m_airCapacity;
+        if (k == "humidity_permille")
+        {
+            const Amount limit = saturation(m_airEnergy * 1000 / m_airCapacity);
+            return limit > 0 ? m_air * 1000 / limit : 0;
+        }
         Amount total = m_air, cloth = 0, glass = 0, energy = m_airEnergy + m_air * m_scene->latent;
         for (const auto& b : m_holders)
         {
             const auto& id = m_scene->props[b.index].id;
             if (k.starts_with("holder:") && k.substr(7) == id) return b.water;
+            if (k.starts_with("evaporated_mg:") && k.substr(14) == id) return b.lastEvaporated;
+            if (k.starts_with("boiling:") && k.substr(8) == id) return b.boiling ? 1 : 0;
             if (k.starts_with("temperature_mc:") && k.substr(15) == id) return b.temperature();
+            if (k.starts_with("water_mc:") && k.substr(9) == id) return b.wet() ? b.waterTemperature() : INT64_MIN;
             if (material(b).wipes) cloth += b.water;
             if (material(b).film) glass += b.water;
             total += b.water;
-            energy += b.energy;
+            energy += b.energy + b.waterEnergy + b.store;
         }
         if (k == "water_mg") return total;
         if (k == "energy_mj") return energy;
@@ -227,13 +364,19 @@ private:
         return m_scene->materials[static_cast<std::size_t>(m_scene->props[b.index].materialIndex)];
     }
 
+    // Most vapour, in mg, the room's air holds at `mc` (milli-degrees C). The shape of the curve is
+    // the saturated-air table in core/humid_tables.hpp, bounded to 0..95 C, the table's last node;
+    // `saturation_mg_m3_at_20c` scales it so the scene's own value is what 20 C holds.
     Amount saturation(Amount mc) const
     {
-        // Split the product to retain integer precision without overflowing on large scenes.
-        const Amount divisor = 20000000LL * m_scene->airCapacity;
-        const Amount scaled = m_airCapacity * std::clamp<Amount>(mc, 0, 100000);
-        return (scaled / divisor) * m_scene->saturationAt20 +
-               (scaled % divisor) * m_scene->saturationAt20 / divisor;
+        constexpr Amount kMaxMc = 95000;
+        const Amount t = std::clamp<Amount>(mc, 0, kMaxMc);
+        const Amount fixedT = t * 65536 / 1000;
+        const Amount at20 = humid::satVapourDensity(20 << 16);
+        const Amount mgPerM3 = m_scene->saturationAt20 * static_cast<Amount>(humid::satVapourDensity(static_cast<humid::Fixed>(fixedT))) / at20;
+        // Volume in thousandths of a cubic metre, split to keep integer precision without overflow.
+        const Amount divisor = 1000 * m_scene->airCapacity;
+        return (m_airCapacity / divisor) * mgPerM3 + (m_airCapacity % divisor) * mgPerM3 / divisor;
     }
 
     static Amount share(Amount request, Amount& demand, Amount& remaining)

@@ -2,6 +2,7 @@
 
 #include "core/hash.hpp"
 #include "sim/moisture.h"
+#include "store.hpp"
 
 #include <algorithm>
 #include <array>
@@ -66,8 +67,8 @@ struct Spill
             s.floor_mg += s.stream;
         }
         const int retained = c.fill * (1000 - c.tilt) / 1000;
-        s.stream = std::clamp(s.cup - retained, 0, c.rate);
-        s.cup -= s.stream;
+        s.stream = 0; // the last stream has landed above
+        storeMove(s.cup, s.stream, c.rate, s.cup - retained);
         moving = s.stream > 0;
 
         // One signed flux per shared edge. Downhill uses at most half the source,
@@ -100,19 +101,15 @@ struct Spill
             const int x = i % SIM_SPILL_X;
             if (c.towel && x >= SIM_CLOTH_X && x < SIM_CLOTH_X + SIM_WICK)
             {
-                const int take = std::min(mass, c.capacity - s.cloth);
-                s.cloth += take;
+                const int take = storeMove(mass, s.cloth, c.capacity, mass);
                 s.wet[x - SIM_CLOTH_X] += take;
                 s.floor_mg -= take;
-                mass -= take;
             }
             const int row = i / SIM_SPILL_X;
             if (x == SIM_PAPER_X && row >= 2 && row < SIM_SPILL_Z - 2)
             {
-                const int take = std::min({mass, c.paper_capacity - s.paper, c.wick / (SIM_SPILL_Z - 4) + 1});
-                s.paper += take;
+                const int take = storeMove(mass, s.paper, c.paper_capacity, c.wick / (SIM_SPILL_Z - 4) + 1);
                 s.floor_mg -= take;
-                mass -= take;
                 moving |= take > 0;
             }
         }

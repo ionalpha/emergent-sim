@@ -6,4 +6,4 @@ sim_system(
     CONSUMES contact_heat
     AFTER rigid_bodies heat
     SOURCES moisture.cpp
-    TESTS tests/moisture_tests.cpp)
+    TESTS tests/moisture_tests.cpp tests/boil_tests.cpp)

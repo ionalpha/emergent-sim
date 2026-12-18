@@ -38,6 +38,7 @@ struct MaterialDesc
     bool wipes = false;                // takes water off films when wiped over them (a towel)
     bool hasSurfaceC = false;          // surface held at a fixed temperature (glass against outdoors)
     std::int32_t surfaceC = 0;         // whole degrees Celsius
+    std::int32_t airCouplingWM2K = 0;  // W/(m^2 K) to the room air; 0: the room-wide exchange divisor
 };
 
 // One thing in the room: a collision shape, a material and the water it starts with.
@@ -57,6 +58,9 @@ struct PropDesc
     // Starting temperature in whole degrees C, -100..1000, for a prop that has one. INT32_MIN when
     // the scene gives none, which means the prop starts at the room's ambient temperature.
     std::int32_t initialC = INT32_MIN;
+    // An open vessel (a pan): its water is not held by the material. 0 means the prop is no vessel.
+    std::int64_t vesselCapacityMg = 0;     // most water it holds
+    std::int32_t vesselEvaporationMgPerStep = 0; // most it loses to the air per step below boiling
 };
 
 // The in-memory form of a scene file: everything a world is created from.
@@ -69,6 +73,9 @@ struct Scene
     std::int32_t airCapacity;
     std::int32_t saturationAt20;
     std::int32_t reachMm;
+    std::int32_t boilC;      // whole degrees Celsius at which water in a vessel stops warming and turns to vapour
+    std::int32_t waterHeat;  // J/(kg K), specific heat of liquid water
+    std::int32_t wallCoupling; // W/(m^2 K), heat a vessel's floor hands to the water it holds
     SimWorldDesc desc{};
     std::int32_t maxBodies = 1024; // rigid body capacity, mirrors of characters included
     std::int32_t humidityPermille = 0; // starting air vapour as a share of saturation

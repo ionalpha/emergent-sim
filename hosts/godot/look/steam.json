@@ -1,0 +1,117 @@
+{
+  "vessel_props": [
+    "pan"
+  ],
+  "intensity": {
+    "full_rate_mg_per_step": 10.0,
+    "smoothing_steps": 45,
+    "warm_start_c": 55.0,
+    "warm_max_intensity": 0.18
+  },
+  "humidity": {
+    "persist_start_permille": 100,
+    "persist_full_permille": 900,
+    "lifetime_dry_s": 0.9,
+    "lifetime_saturated_s": 3.6,
+    "spread_dry": 0.7,
+    "spread_saturated": 1.7,
+    "alpha_dry": 0.4,
+    "alpha_saturated": 1.0
+  },
+  "plume": {
+    "particles_max": 220,
+    "emit_radius_m": 0.07,
+    "rise_m_s": 0.32,
+    "rise_random": 0.5,
+    "buoyancy_m_s2": 0.1,
+    "damping": 0.35,
+    "turbulence_strength": 0.55,
+    "turbulence_scale": 1.6,
+    "size_start_m": 0.04,
+    "size_end_m": 0.25,
+    "opacity": 0.3,
+    "colour": [
+      0.96,
+      0.97,
+      1.0
+    ]
+  },
+  "fog_volume": {
+    "radius_m": 0.28,
+    "height_m": 0.6,
+    "lift_m": 0.28,
+    "density_per_intensity": 0.3,
+    "edge_fade": 0.35,
+    "albedo": [
+      0.95,
+      0.96,
+      1.0
+    ]
+  },
+  "room_haze": {
+    "start_permille": 250,
+    "density_per_humidity": 0.01
+  },
+  "water": {
+    "density_g_cm3": 1.0,
+    "roughness": 0.03,
+    "colour": [
+      0.1,
+      0.16,
+      0.2,
+      0.85
+    ]
+  },
+  "bubbles": {
+    "particles_max": 70,
+    "size_m": 0.007,
+    "lifetime_s": 0.5,
+    "rise_m_s": 0.05,
+    "opacity": 0.7
+  },
+  "fallback": {
+    "particles_max": 320,
+    "size_scale": 1.4,
+    "opacity_scale": 1.5,
+    "haze_density_per_humidity": 0.03
+  },
+  "vessel_look": {
+    "wall_m": 0.006,
+    "floor_m": 0.0025,
+    "lip_over_m": 0.0015,
+    "lip_height_m": 0.003,
+    "handle_length_m": 0.17,
+    "handle_width_m": 0.024,
+    "handle_height_m": 0.012,
+    "metal_colour": [
+      0.78,
+      0.79,
+      0.82
+    ],
+    "metallic": 0.9,
+    "metal_roughness": 0.3,
+    "handle_colour": [
+      0.05,
+      0.05,
+      0.055
+    ]
+  },
+  "hob_look": {
+    "ring_inner_m": 0.115,
+    "ring_outer_m": 0.135,
+    "glow_colour": [
+      1.0,
+      0.32,
+      0.08
+    ],
+    "off_colour": [
+      0.06,
+      0.06,
+      0.07
+    ],
+    "glow_energy": 4.0,
+    "glow_steps": 40,
+    "light_energy": 0.6,
+    "light_range_m": 0.5
+  }
+}

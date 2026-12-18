@@ -104,7 +104,7 @@ An unknown key or a value outside its range is refused with an error naming the 
 
 ## container
 
-A prop that holds liquid water: a glass, a jug, a kettle. Water in this world is always held by something, never a room-wide pool, so that breaking the glass or tipping the jug can spill it. This block only describes the vessel. No system reads it yet; it is validated and hashed so the moisture system can use it later without a format change.
+A prop that holds liquid water: a glass, a jug, a kettle. Water in this world is always held by something, never a room-wide pool, so that breaking the glass or tipping the jug can spill it. The moisture system reads it: the water starts in the vessel, the opening is where vapour and spill leave, and a vessel on a hot surface warms its water and boils it at 100 C.
 
 ```json
 {
@@ -120,8 +120,11 @@ A prop that holds liquid water: a glass, a jug, a kettle. Water in this world is
 |---|---|---|---|
 | `capacity_g` | grams of liquid water the vessel holds when full | above 0 to 1000000 | yes |
 | `contents_g` | grams of liquid water in it when the world is created | 0 to 1000000, and no more than `capacity_g` (a larger value is refused) | yes |
+| `evaporation_mg_per_step` | mg, most the water loses to the room air per step below boiling | 0 to 1000000 | no, default 0 |
 | `opening.at` | m, in the prop's own frame (origin at the centre of the collision box, axes as the box) | each component within the box's half extent on that axis | yes |
 | `opening.direction` | the way water leaves, in the prop's own frame; normalised when read | three numbers from -1000 to 1000, not all zero | yes |
+
+A scene may start one placement with its own amount: `{ "prop": "pan", "at": [...], "contents_g": 250.0 }`. The number replaces the prop's `contents_g` for that placement only, must be 0 to 1000000 and no more than `capacity_g`, and is refused on a prop with no `container`. It is hashed. The room places its pan with 250 g.
 
 The opening moves and turns with the prop. Water that leaves through it goes along `direction`.
 

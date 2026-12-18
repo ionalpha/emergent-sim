@@ -680,3 +680,17 @@ TEST_CASE("experiment: scene digest mismatch is invalid")
                                       R"("steps": 120, "scene_digest": "0000000000000000",)"));
     CHECK(o.verdict == Verdict::Invalid);
 }
+
+TEST_CASE("experiment: a hob event needs a 1 or 0, a body and a world with a hob")
+{
+    const std::string withEvent = replaceOnce(kGoodExperiment, R"({ "tick": 50, "seat": "world", "type": "shake", "strength": 4 })",
+                                              R"({ "tick": 1, "seat": "p1", "type": "hob", "on": 1 })");
+    // The default room has no hob, so the library has nothing to switch: the run is an error, not a pass.
+    const Outcome noHob = run(withEvent);
+    INFO(json::write(noHob.report));
+    CHECK(noHob.verdict == Verdict::Error);
+    // A level other than 0 or 1, and a hob on the world seat, are refused before anything runs.
+    CHECK(run(replaceOnce(withEvent, R"("on": 1)", R"("on": 2)")).verdict == Verdict::Invalid);
+    CHECK(run(replaceOnce(withEvent, R"("seat": "p1", "type": "hob")", R"("seat": "world", "type": "hob")")).verdict == Verdict::Invalid);
+    CHECK(run(replaceOnce(withEvent, R"("on": 1 })", R"("on": 1, "yaw": 0.0 })")).verdict == Verdict::Invalid);
+}

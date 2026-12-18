@@ -17,7 +17,10 @@ Scene::Scene()
       exchangeDivisor(SIM_DEFAULT_EXCHANGE_DIVISOR),
       airCapacity(SIM_DEFAULT_AIR_J_M3_K),
       saturationAt20(SIM_DEFAULT_SATURATION_MG_M3_AT_20C),
-      reachMm(SIM_DEFAULT_WIPE_REACH_MM)
+      reachMm(SIM_DEFAULT_WIPE_REACH_MM),
+      boilC(SIM_DEFAULT_BOIL_C),
+      waterHeat(SIM_DEFAULT_WATER_HEAT_J_KG_K),
+      wallCoupling(SIM_DEFAULT_VESSEL_WALL_W_M2_K)
 {
     desc.gravity[1] = -9.81f; // m/s^2, Y up; a bundle has no gravity field
 }
@@ -468,7 +471,7 @@ bool kindFromName(const std::string& s, SimObjectKind& out)
 bool readMaterial(const Json& j, const std::string& path, MaterialDesc& m, const Fail& fail)
 {
     if (!onlyKeys(j, path, {"id", "density_kg_m3", "specific_heat_j_kg_k", "capacity_mg", "rate_mg_per_step", "film",
-                            "wipes", "surface_c"}, fail))
+                            "wipes", "surface_c", "air_coupling_w_m2_k"}, fail))
         return false;
     if (!readString(j, "id", path, m.id, true, fail))
         return false;
@@ -479,6 +482,7 @@ bool readMaterial(const Json& j, const std::string& path, MaterialDesc& m, const
         !readInt32(j, "specific_heat_j_kg_k", path, 1, 10000, m.specificHeatJKgK, fail) ||
         !readInt(j, "capacity_mg", path, 0, kMaxCapacityMg, cap, fail) ||
         !readInt32(j, "rate_mg_per_step", path, 0, 10000000, m.rateMgPerStep, fail) ||
+        !readInt32(j, "air_coupling_w_m2_k", path, 0, 1000, m.airCouplingWM2K, fail) ||
         !readBool(j, "film", path, m.film, fail) || !readBool(j, "wipes", path, m.wipes, fail))
         return false;
     m.capacityMg = cap;
@@ -560,6 +564,9 @@ std::uint64_t sceneDigest(const Scene& s)
     h.value(s.airCapacity);
     h.value(s.saturationAt20);
     h.value(s.reachMm);
+    h.value(s.boilC);
+    h.value(s.waterHeat);
+    h.value(s.wallCoupling);
     h.value(static_cast<std::uint64_t>(s.materials.size()));
     for (const MaterialDesc& m : s.materials)
     {
@@ -572,6 +579,7 @@ std::uint64_t sceneDigest(const Scene& s)
         h.value(m.wipes);
         h.value(m.hasSurfaceC);
         h.value(m.surfaceC);
+        h.value(m.airCouplingWM2K);
     }
     h.value(static_cast<std::uint64_t>(s.props.size()));
     for (const PropDesc& p : s.props)
@@ -587,6 +595,8 @@ std::uint64_t sceneDigest(const Scene& s)
         h.value(p.angle);
         h.value(p.waterMg);
         h.value(p.initialC);
+        h.value(p.vesselCapacityMg);
+        h.value(p.vesselEvaporationMgPerStep);
     }
     return h.result();
 }
@@ -762,7 +772,13 @@ bool parseScene(const char* bytes, std::size_t size, Scene& out, std::string& er
                                     "exchange_divisor",
                                     "air_j_m3_k",
                                     "saturation_mg_m3_at_20c",
-                                    "wipe_reach_mm"}, fail) ||
+                                    "wipe_reach_mm",
+                                    "boil_c",
+                                    "water_heat_j_kg_k",
+                                    "vessel_wall_w_m2_k"}, fail) ||
+            !readInt32(*air, "vessel_wall_w_m2_k", "air", 1, 100000, s.wallCoupling, fail) ||
+            !readInt32(*air, "boil_c", "air", 1, 100, s.boilC, fail) ||
+            !readInt32(*air, "water_heat_j_kg_k", "air", 1000, 10000, s.waterHeat, fail) ||
             !readInt32(*air, "latent_mj_per_mg", "air", 1, 5000, s.latent, fail) ||
             !readInt32(*air, "absorb_permille", "air", 0, 1000, s.absorbPermille, fail) ||
             !readInt32(*air, "exchange_divisor", "air", 2, 1000, s.exchangeDivisor, fail) ||
@@ -829,6 +845,8 @@ Scene sceneFromContent(const SimWorldDesc& desc, const scene::Scene* content)
             // A material that gives no specific heat keeps the MaterialDesc default.
             if (m.specificHeat)
                 d.specificHeatJKgK = static_cast<std::int32_t>(std::lround(*m.specificHeat));
+            if (m.airCoupling)
+                d.airCouplingWM2K = static_cast<std::int32_t>(std::lround(*m.airCoupling));
             s.materials.push_back(std::move(d));
         }
         // Several placements of one prop need distinct ids; the first keeps the prop's own id.
@@ -847,6 +865,13 @@ Scene sceneFromContent(const SimWorldDesc& desc, const scene::Scene* content)
             p.isStatic = prop.isStatic;
             p.axis = placement.axis;
             p.angle = placement.radians;
+            if (prop.container)
+            {
+                const float grams = placement.contentsG ? *placement.contentsG : prop.container->contentsG;
+                p.waterMg = std::llround(static_cast<double>(grams) * 1000.0);
+                p.vesselCapacityMg = std::llround(static_cast<double>(prop.container->capacityG) * 1000.0);
+                p.vesselEvaporationMgPerStep = prop.container->evaporationMgPerStep;
+            }
             s.props.push_back(std::move(p));
         }
     }

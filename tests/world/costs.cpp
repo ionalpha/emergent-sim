@@ -235,10 +235,10 @@ struct Budget
 
 // The hashes pin the outputs: an optimisation that changes one has changed behaviour.
 const Budget kBudgets[] = {
-    {0, 0, "9446103dcb8dfcd8"},
-    {0, 0, "40613a4767ba7b90"},
-    {4, 0, "d004b9e576c7ca38"},
-    {4, 0, "0b719cacc93db89b"},
+    {0, 0, "9cd6623dd2fae0dd"},
+    {0, 0, "03a70e7d53693bd6"},
+    {4, 0, "296babe6d3d744c8"},
+    {4, 0, "6faa61fbfbf425ff"},
 };
 
 static_assert(sizeof kBudgets / sizeof kBudgets[0] == kSpecCount, "every workload needs a budget row");

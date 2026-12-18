@@ -98,4 +98,23 @@ inline SimWorldDesc roomDesc()
 {
     return sim_scene_world_desc(shippedRoom());
 }
+
+// The shipped room with the pan's water taken out, for tests of the hob that measure the metal
+// alone. Lives for the whole run, like roomDesc().
+inline SimWorldDesc dryRoomDesc()
+{
+    static Bundle bundle = [] {
+        Bundle b = shippedContent();
+        const std::string key = "\"contents_g\": 250.0";
+        for (std::size_t i = 0; i < b.texts.size(); ++i)
+        {
+            const auto at = b.texts[i].find(key);
+            if (b.kinds[i] == SIM_CONTENT_SCENE && at != std::string::npos)
+                b.texts[i].replace(at, key.size(), "\"contents_g\": 0.0");
+        }
+        return b;
+    }();
+    static Scene room(bundle, "room");
+    return sim_scene_world_desc(room.ptr);
+}
 } // namespace simtest

@@ -10,6 +10,7 @@
 #pragma once
 
 #include "json.hpp"
+#include "sim/scene.h"
 #include "sim/sim.h"
 
 #include <cstdint>
@@ -22,6 +23,18 @@
 
 namespace headless
 {
+// A content scene (content/scenes/<id>/scene.json and the props and materials it names): the
+// route a game host takes, as opposed to a single bundle file. `files` point into `texts`.
+struct ContentScene
+{
+    std::vector<std::string> texts;
+    std::vector<SimContentFile> files;
+    std::string id;
+};
+// From now on a session asked to use a scene builds its world from this content scene and ignores
+// the scene bytes it is given. Pass null to go back to bundle files.
+void useContentScene(std::shared_ptr<const ContentScene> scene);
+
 constexpr uint32_t kCheckpointVersion = 1;
 // Names the replay semantics (canonical order, limits, which calls an event makes). Bump it when
 // any of them change, so old checkpoints are refused rather than replayed differently.
@@ -32,6 +45,7 @@ constexpr size_t kMaxEvents = 65'536;         // per session
 constexpr uint32_t kMaxMovesPerTick = 4;      // per seat; only the highest seq counts
 constexpr uint32_t kMaxShakesPerTick = 2;     // per seat; they add
 constexpr uint32_t kMaxWipesPerTick = 1;      // per seat
+constexpr uint32_t kMaxHobsPerTick = 1;       // per seat; the last queued counts, so one is enough
 constexpr uint64_t kMaxTick = 1'000'000;      // furthest tick an event may name
 constexpr uint32_t kKnownMoveFlags = 3u;      // SIM_MOVE_JUMP | SIM_MOVE_SPRINT
 
@@ -40,7 +54,8 @@ enum class EventKind : uint8_t
     Spawn = 0, // v = feet x, y, z. Binds the seat to a new character.
     Move = 1,  // v[0], v[1] = wish x, z; yaw; flags
     Shake = 2, // v[0] = strength
-    Wipe = 3   // the seat's character wipes; the library decides what that touches
+    Wipe = 3,  // the seat's character wipes; the library decides what that touches
+    Hob = 4    // v[0] = 1 or 0: the seat's character switches the room's hob on or off
 };
 
 struct Event
