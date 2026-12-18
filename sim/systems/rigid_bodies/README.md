@@ -68,7 +68,13 @@ Solid objects that fall, stack, slide and get knocked about, stepped by Jolt Phy
   by (fraction, object id) instead of collection order. The state hash is Jolt's `SaveState`,
   which includes velocities and the contact cache.
 - **Only system that links Jolt.** Nothing else includes a Jolt header.
-- **Multiplayer:** a `Shake` names its actor: a seat may send one for the character it controls,
+- **Carrying:** `sim_world_input_grip` starts with a 2.5 m ray from the character's eyes.
+  A static surface, another character, a cable plug or an already held body blocks pickup.
+  The first eligible prop follows the aim at 0.78 m by changing velocity before Jolt steps.
+  Contacts still apply. Stop sending commands to drop. Throw speed increases from 4 to 12 m/s
+  over 60 charge steps. The snapshot and hash include actor, prop and charge.
+- **Multiplayer:** each seat sends grip commands only for its character. The first valid
+  pickup in input order wins. A `Shake` names its actor: a seat may send one for the character it controls,
   and one with `SIM_NO_OBJECT` (a world event) comes from the host only. A `DriveSwitch` from a
   character is accepted only for a motor with `switch.reach_m` and only while that character's
   centre is within reach of the driven body; one with `SIM_NO_OBJECT` comes from the host only and

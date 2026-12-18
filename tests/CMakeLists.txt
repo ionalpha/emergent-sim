@@ -83,6 +83,13 @@ if(SIM_BUILD_GODOT)
                          -s res://tests/reflections.gd)
         set_tests_properties(godot.reflections PROPERTIES TIMEOUT 60 LABELS gpu FIXTURES_REQUIRED godot_project)
 
+        add_test(NAME godot.grab
+                 COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                         --fixed-fps 60 --quit-after 600 -s res://tests/grab.gd)
+        set_tests_properties(godot.grab PROPERTIES TIMEOUT 60 FIXTURES_REQUIRED godot_project
+            PASS_REGULAR_EXPRESSION "grab controls passed"
+            FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:")
+
         add_test(NAME godot.air
                  COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
                          --fixed-fps 60 --quit-after 1000 -s res://tests/air.gd)

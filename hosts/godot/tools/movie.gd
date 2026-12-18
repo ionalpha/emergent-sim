@@ -153,6 +153,12 @@ func _deliver(input: Dictionary) -> void:
         Input.parse_input_event(motion)
         return
     var name := String(input.get("press", input.get("release", "")))
+    if name == "LMB" or name == "RMB":
+        var button := InputEventMouseButton.new()
+        button.button_index = MOUSE_BUTTON_LEFT if name == "LMB" else MOUSE_BUTTON_RIGHT
+        button.pressed = input.has("press")
+        Input.parse_input_event(button)
+        return
     var code := OS.find_keycode_from_string(name)
     if code == KEY_NONE:
         push_error("movie: unknown key '%s' at step %d" % [name, int(input["step"])])

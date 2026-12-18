@@ -97,6 +97,60 @@ TEST_CASE("a ray down from the ceiling hits the floor")
     CHECK(sim_world_raycast(w.ptr, origin, down, hit.object, &hit) == 0);
 }
 
+TEST_CASE("grip rejects invalid commands and restores a charged throw with pending input")
+{
+    World w(simtest::roomDesc());
+    REQUIRE(w.ptr != nullptr);
+    const float feet[] = {3.15f, 0.05f, 1.6f};
+    const SimObjectId actor = sim_world_add_character(w.ptr, feet);
+    REQUIRE(actor != SIM_NO_OBJECT);
+    for (int i = 0; i < 30; ++i)
+        sim_world_step(w.ptr);
+    const float down[] = {0, -0.48f, -0.8772685f};
+    const float forward[] = {0, 0, -1};
+    const float bad[] = {0, std::numeric_limits<float>::quiet_NaN(), 0};
+    const float zero[] = {0, 0, 0};
+    const auto before = sim_world_state_hash(w.ptr);
+    CHECK(sim_world_input_grip(w.ptr, actor, nullptr, SIM_GRIP_BEGIN) == 0);
+    CHECK(sim_world_input_grip(w.ptr, actor, bad, SIM_GRIP_BEGIN) == 0);
+    CHECK(sim_world_input_grip(w.ptr, actor, zero, SIM_GRIP_BEGIN) == 0);
+    CHECK(sim_world_input_grip(w.ptr, SIM_NO_OBJECT, down, SIM_GRIP_BEGIN) == 0);
+    CHECK(sim_world_input_grip(w.ptr, actor, down, -1) == 0);
+    CHECK(sim_world_state_hash(w.ptr) == before);
+    REQUIRE(sim_world_input_grip(w.ptr, actor, down, SIM_GRIP_BEGIN) == 1);
+    const auto queued = sim_world_state_hash(w.ptr);
+    CHECK(queued != before);
+    CHECK(sim_world_input_grip(w.ptr, actor, down, SIM_GRIP_BEGIN) == 0);
+    CHECK(sim_world_state_hash(w.ptr) == queued);
+    sim_world_step(w.ptr);
+    for (int i = 0; i < 30; ++i)
+    {
+        REQUIRE(sim_world_input_grip(w.ptr, actor, forward, SIM_GRIP_CHARGE) == 1);
+        sim_world_step(w.ptr);
+    }
+    int pan = -1;
+    for (int i = 0; i < sim_world_object_count(w.ptr); ++i)
+        if (std::string(sim_world_object_prop(w.ptr, i)) == "pan")
+            pan = i;
+    REQUIRE(pan >= 0);
+    float p[3]{}, q[4]{};
+    REQUIRE(sim_world_object_pose(w.ptr, pan, p, q) == 1);
+    REQUIRE(p[1] > 1.3f);
+    const float start = p[2];
+    REQUIRE(sim_world_input_grip(w.ptr, actor, forward, SIM_GRIP_THROW) == 1);
+    std::unique_ptr<SimWorld, decltype(&sim_world_destroy)> copy(sim_world_clone(w.ptr), sim_world_destroy);
+    REQUIRE(copy != nullptr);
+    for (int i = 0; i < 3; ++i)
+    {
+        sim_world_step(w.ptr);
+        sim_world_step(copy.get());
+        CHECK(sim_world_state_hash(w.ptr) == sim_world_state_hash(copy.get()));
+    }
+    REQUIRE(sim_world_object_pose(w.ptr, pan, p, q) == 1);
+    CHECK(start - p[2] > 0.35f);
+    CHECK(start - p[2] < 0.45f);
+}
+
 TEST_CASE("shake inputs are validated")
 {
     World w(simtest::roomDesc());

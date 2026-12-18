@@ -9,6 +9,14 @@
 extern "C" {
 #endif
 
+/* Send one grip command per character per step. Begin casts from eye height along aim
+ * (a unit vector in world space). A miss holds nothing. Omit a command to drop.
+ * Charge for up to 60 steps, then throw along the current aim. Throw without charging
+ * for a light toss. Returns 1 when queued, 0 for a missing or faulted world, invalid
+ * character, command or aim, or a second command for this character this step. */
+enum { SIM_GRIP_BEGIN, SIM_GRIP_HOLD, SIM_GRIP_CHARGE, SIM_GRIP_THROW };
+int32_t sim_world_input_grip(SimWorld* world, SimObjectId actor, const float aim[3], int32_t command);
+
 #define SIM_SHAKE_MAX_STRENGTH 20.0f
 
 /* Queues an upward impulse with a fixed spread on every dynamic body, applied by the next step.

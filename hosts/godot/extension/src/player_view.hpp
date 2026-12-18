@@ -56,6 +56,7 @@ protected:
     static void _bind_methods();
 
 private:
+    void _notification(int what);
     void setMode(Mode mode);
     void sendInput();
     void flyGhost(double delta);
@@ -79,6 +80,14 @@ private:
     double m_yaw = 0.0;                  // radians about +Y; 0 looks toward -Z
     double m_pitch = 0.0;
     godot::Vector3 m_ghostPosition;
+    struct GripButtons
+    {
+        bool left = false;
+        bool begin = false;
+        bool charging = false;
+        bool releaseThrow = false;
+    };
+    GripButtons m_grip;
     bool m_jumpQueued = false;
     bool m_shakeQueued = false;
     bool m_wipeQueued = false;
