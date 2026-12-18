@@ -396,10 +396,8 @@ struct RigidBodiesSystem::Impl
         }
     }
 
-    // Collision groups for placements joined by scene joints: every set of bodies joined to each
-    // other, directly or through other joints, gets one group id and its own filter in which none of
-    // them collide, so a hinge's two bodies never fight their own constraint. Placements in no joint
-    // keep the empty group. Also marks the bodies a motor turns as never sleeping.
+    // One collision group per set of joined placements, with no collisions inside it, so a hinge's
+    // bodies never fight their own constraint. Also marks the bodies a motor turns: they must not sleep.
     void jointGroups(const scene::Scene& scene, std::vector<JPH::CollisionGroup>& groups, std::vector<bool>& driven) const
     {
         const std::size_t n = scene.placements.size();
@@ -453,8 +451,6 @@ struct RigidBodiesSystem::Impl
         }
     }
 
-    // The scene's joints, after every body: a hinge per joint, and a row in world->drives for each
-    // one with a motor.
     void buildJoints(const scene::Scene& scene)
     {
         for (const scene::Joint& j : scene.joints)
@@ -516,8 +512,7 @@ struct RigidBodiesSystem::Impl
         return {};
     }
 
-    // Switch inputs, in the order queued, so the last one for a motor counts. A world event
-    // (SIM_NO_OBJECT) may switch any motor; a character only one with a switch, from within its reach.
+    // The last switch queued for a motor wins. A character may only use a motor's switch, within reach.
     void applyDriveSwitches(const InputQueue& inputs)
     {
         for (const Input& in : inputs.pending())
@@ -541,7 +536,7 @@ struct RigidBodiesSystem::Impl
             if (drive.on == in.flags)
                 continue;
             drive.on = static_cast<std::uint8_t>(in.flags);
-            // A motor switched on must wake what it turns, or a resting body would never feel it.
+            // A sleeping body ignores its motor.
             JPH::BodyInterface& bi = system.GetBodyInterface();
             bi.ActivateBody(hinge.constraint->GetBody2()->GetID());
             if (!hinge.constraint->GetBody1()->IsStatic())
@@ -549,9 +544,6 @@ struct RigidBodiesSystem::Impl
         }
     }
 
-    // Sets every motor for the coming physics step from its row. A speed motor runs or is free to
-    // coast. A sweep moves its target by its rate (scaled by the geared motor's share of its own
-    // target speed) and turns back at each end of its range; switched off, it holds where it is.
     void driveMotors()
     {
         for (std::size_t row = 0; row < world->drives.rows.size(); ++row)
@@ -590,8 +582,7 @@ struct RigidBodiesSystem::Impl
         }
     }
 
-    // After the physics step: each motor's angle and its body's speed about the hinge axis, both
-    // relative to the joint's other body.
+    // Body b's angle and speed about the hinge axis, relative to body a.
     void measureDrives()
     {
         for (std::size_t row = 0; row < world->drives.rows.size(); ++row)

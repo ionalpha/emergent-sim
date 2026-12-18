@@ -1,9 +1,7 @@
 extends RefCounted
 
-# Dresses the three simulated bodies of the desk fan (fan_base, fan_head, fan_rotor) with
-# procedural meshes. Each part is a child of its body's node, so it moves exactly as the physics
-# moves that body: the stand when knocked, the head as its motor sweeps it, the blades as the rotor
-# spins up, coasts or jams. Nothing here animates; the frames are the bodies' own (forward is -X).
+# Hangs procedural meshes on the fan's three simulated bodies. Nothing here animates: each part
+# moves with its body. Forward is the bodies' -X.
 
 var _head: Node3D
 var _rotor: Node3D

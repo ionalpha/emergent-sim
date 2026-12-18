@@ -68,8 +68,7 @@ public:
     };
     std::vector<Mount> mounts;
 
-    // Everything the jets and wakes come from (poses and the motors' measured speeds) is world
-    // state another system hashes, and the scene is hashed with the world.
+    // Jets and wakes come from poses and drive rows, which rigid_bodies hashes.
     void hashState(Hasher&) const override {}
     bool restoreFrom(const System&) override { return true; }
 
@@ -83,7 +82,6 @@ public:
         {
             const Object& o = world.objects[index];
             const float rotor = world.drives.rows[drive].speed;
-            // Air speed from a fan grows in step with its rotor speed, whichever way it turns.
             const float speed = fan.speed * std::fabs(rotor) / fan.rated;
             const Vec3 axis = rotated(o.rotation, fan.outlet);
             air.jets.push_back({o.position, axis * (1.0f / length(axis)), speed, rotor});
@@ -126,8 +124,7 @@ std::unique_ptr<System> createSystem_air(SystemContext& context)
             const int drive = context.world.drives.find(context.world.objects[index].id);
             if (drive < 0)
             {
-                // Without a motor nothing turns the rotor, and a fan that cannot turn is a mistake
-                // in the scene, not still air.
+                // A rotor nothing turns is a scene mistake, not still air.
                 context.world.fault = "air: the fan '" + prop.id + "' at placement " + std::to_string(placement) +
                                       " is not turned by any joint's motor";
                 return nullptr;

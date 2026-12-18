@@ -8,14 +8,8 @@
 
 namespace sim
 {
-// One motor on a hinge: what it is told to do and what the body it turns is doing. One row per
-// scene joint that has a motor, in scene order.
-//
-// The rigid body system owns the table: it creates the rows with the world, applies switch inputs,
-// moves a sweep's target, and writes the measured angle and speed after every physics step. Other
-// systems read it: the air system sizes a fan's jet from its rotor's speed. A system that wants to
-// limit a motor (a power network short of supply) will write its own column here, never call into
-// rigid bodies.
+// One row per motorised scene joint, in scene order. rigid_bodies writes it; other systems read it
+// instead of calling into rigid_bodies.
 struct Drive
 {
     SimObjectId body = SIM_NO_OBJECT; // the body the motor turns (the joint's b)

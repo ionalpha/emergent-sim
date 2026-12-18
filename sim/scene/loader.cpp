@@ -1030,7 +1030,7 @@ std::uint64_t Scene::hash() const
         h.value(b.swingLimit);
         h.value(b.damping);
     }
-    // As chains: only a scene with joints hashes them.
+    // A scene without joints keeps the hash it had before joints existed.
     if (!joints.empty())
     {
         h.value(std::uint8_t{0xC1});

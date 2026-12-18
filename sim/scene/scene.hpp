@@ -111,8 +111,7 @@ struct Placement
     // Grams of liquid water the prop starts with, in place of its own contents_g. Only for a prop
     // with a container, and not more than its capacity_g.
     std::optional<float> contentsG;
-    // What a joint calls this placement. Empty when the scene gives none. Only the loader reads it;
-    // joints hold placement indices, so it is not hashed.
+    // Only the loader reads it (joints store indices), so it is not hashed.
     std::string name;
 };
 
@@ -138,10 +137,7 @@ struct Motor
     float switchReach = 0.0f;
 };
 
-// A hinge between two placements, or a placement and the world (a "joints" entry of a scene).
-// Bodies b turns relative to body a about `axis` through `at`, both in world space as placed.
-// Joints are created after the blinds, in scene order. All bodies joined to each other, directly or
-// through other joints, share a collision group in which they do not collide.
+// A "joints" entry: body b turns relative to body a about `axis` through `at`, in world space as placed.
 struct Joint
 {
     static constexpr std::uint32_t kWorld = 0xFFFFFFFFu;
