@@ -122,7 +122,7 @@ void replace(Bundle& b, const std::string& from, const std::string& to)
 // The shipped room with its scene text edited; the world lives as long as this does.
 struct Variant
 {
-    Bundle bundle = simtest::shippedContent();
+    Bundle bundle = simtest::roomFixture();
     std::unique_ptr<simtest::Scene> scene;
     std::unique_ptr<World> world;
 
@@ -443,7 +443,7 @@ TEST_CASE("every cable field reaches the scene hash, so peers with different cor
     for (const auto& change : changes)
     {
         INFO("changing ", change[0]);
-        Bundle bundle = simtest::shippedContent();
+        Bundle bundle = simtest::roomFixture();
         bool found = false;
         for (auto& text : bundle.texts)
         {

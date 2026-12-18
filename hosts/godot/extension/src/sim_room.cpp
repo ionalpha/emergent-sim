@@ -206,6 +206,8 @@ Node3D* makeObjectNode(const SimObjectInfo& info, const String& propId, const Ve
     }
     auto* root = memnew(Node3D);
     root->set_name(String("Object") + String::num_uint64(info.id));
+    if (info.kind == SIM_OBJECT_CURTAIN)
+        return root;
     if (!info.is_static)
     {
         const float halfHeight = info.extents[1] + (info.shape == SIM_SHAPE_CAPSULE ? info.extents[0] : 0.0f);
@@ -286,6 +288,19 @@ SimRoom::~SimRoom()
     shutdown();
 }
 
+PackedVector3Array SimRoom::curtain_points(int index, bool skip_sleeping) const
+{
+    PackedVector3Array points;
+    SimCurtain net;
+    if (!sim_world_curtain(m_world, index, &net) || (skip_sleeping && !net.awake))
+        return points;
+    points.resize(SIM_NET_ROWS * SIM_NET_COLS);
+    Vector3* dst = points.ptrw();
+    for (const auto& p : net.points)
+        *dst++ = Vector3(p[0], p[1], p[2]);
+    return points;
+}
+
 PackedFloat32Array SimRoom::dust_instances(int budget) const
 {
     PackedFloat32Array data;
@@ -313,6 +328,7 @@ bool SimRoom::toggle_tank(int actor)
 void SimRoom::_bind_methods()
 {
     ClassDB::bind_method(D_METHOD("toggle_tank", "actor"), &SimRoom::toggle_tank);
+    ClassDB::bind_method(D_METHOD("curtain_points", "index", "skip_sleeping"), &SimRoom::curtain_points);
     ClassDB::bind_method(D_METHOD("dust_instances", "budget"), &SimRoom::dust_instances);
     ClassDB::bind_method(D_METHOD("set_status_label", "path"), &SimRoom::set_status_label);
     ClassDB::bind_method(D_METHOD("get_status_label"), &SimRoom::get_status_label);

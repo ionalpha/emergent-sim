@@ -39,6 +39,7 @@ public:
     float switchReach(int row) const;
 
     // The scene's power cords, for the C API in sim/rigid_bodies.h.
+    bool curtain(int32_t index, SimCurtain& out) const;
     int32_t cableCount() const;
     bool cable(int32_t index, SimCable& out) const;
     bool isPlug(SimObjectId plug) const;

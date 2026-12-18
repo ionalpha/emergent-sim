@@ -51,6 +51,8 @@ The room is the scene `room` (`content/scenes/room/scene.json`). To start any ot
 .deps/godot-4.8-stable/Godot_v4.8-stable_win64.exe --path hosts/godot -- --play --scene <id>
 ```
 
+Try `--play --scene net` after the separator to see a short ivory curtain between the glass and the five wooden slats. Stand near the window and aim through a gap at the embroidered hem. Hold left mouse and move your hand to pull one spot, then release to let it settle. The original `room` scene keeps just the blinds.
+
 The same choice is the `scene_id` property of the `SimRoom` node (default `room`); `-- --scene` overrides it. The headless host takes the same id: `sim_headless --steps 600 --scene <id>`, with `--content DIR` to read another content folder.
 
 Click to capture the mouse and press Esc to release it. Use WASD to move, the mouse to look, Space to jump and Shift to sprint. Press V to switch between first and third person, G to leave your body and return, or F to shake the room. H shows or hides the heat overlay (hidden at start), and F2 hides the HUD for a clean picture.

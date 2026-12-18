@@ -17,6 +17,17 @@ extern "C" {
 enum { SIM_GRIP_BEGIN, SIM_GRIP_HOLD, SIM_GRIP_CHARGE, SIM_GRIP_THROW };
 int32_t sim_world_input_grip(SimWorld* world, SimObjectId actor, const float aim[3], int32_t command);
 
+enum { SIM_NET_COLS = 17, SIM_NET_ROWS = 6 };
+typedef struct SimCurtain
+{
+    SimObjectId object;
+    int32_t awake;
+    float points[SIM_NET_ROWS * SIM_NET_COLS][3]; /* world metres, top row first, increasing Z */
+} SimCurtain;
+
+/* Zero-based scene order. Returns 0 for a missing curtain, world or output, 1 on success. */
+int32_t sim_world_curtain(const SimWorld* world, int32_t index, SimCurtain* out);
+
 #define SIM_SHAKE_MAX_STRENGTH 20.0f
 
 /* Queues an upward impulse with a fixed spread on every dynamic body, applied by the next step.

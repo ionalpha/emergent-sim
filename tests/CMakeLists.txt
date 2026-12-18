@@ -95,6 +95,12 @@ if(SIM_BUILD_GODOT)
             PASS_REGULAR_EXPRESSION "grab controls passed"
             FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:")
 
+        add_test(NAME godot.curtain
+                 COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
+                         --fixed-fps 60 --quit-after 60 -s res://tests/curtain.gd)
+        set_tests_properties(godot.curtain PROPERTIES TIMEOUT 60 FIXTURES_REQUIRED godot_project
+            PASS_REGULAR_EXPRESSION "curtain mesh passed" FAIL_REGULAR_EXPRESSION "SCRIPT ERROR|ERROR:")
+
         add_test(NAME godot.air
                  COMMAND "${SIM_GODOT_EXE}" --headless --path "${PROJECT_SOURCE_DIR}/hosts/godot"
                          --fixed-fps 60 --quit-after 1000 -s res://tests/air.gd)
