@@ -23,6 +23,10 @@ func _check() -> void:
     var swept := false
     var recovered := false
     var smoke_moved := false
+    var particles := air.get_node_or_null("FlameParticles") as MultiMeshInstance3D
+    var carried := false
+    var settled := false
+    var tilted := false
     var spun := false
     while room.step_count() < 480:
         await physics_frame
@@ -60,13 +64,38 @@ func _check() -> void:
             swept = true
         elif swept and lean.is_zero_approx():
             recovered = true
+        if particles:
+            var batch := particles.multimesh
+            assert(batch.instance_count > 0 and batch.instance_count <= 64)
+            var center := Vector3.ZERO
+            for i in batch.instance_count:
+                # The headless rendering server discards instance buffers.
+                var offset: Vector3 = air._offsets[i]
+                if DisplayServer.get_name() != "headless":
+                    offset = batch.get_instance_transform(i).origin - air._wick
+                assert(offset.is_finite() and offset.length() < 0.16)
+                center += offset
+            center /= batch.instance_count
+            if lean.x < -0.025 and center.x < -0.012:
+                carried = true
+            if carried and lean.is_zero_approx() and absf(center.x) < 0.005:
+                settled = true
         if step > 90:
             for puff in air._puffs:
                 if puff.position.x < -0.095:
                     smoke_moved = true
+                if air._forward:
+                    var fog := puff.get_child(0) as FogVolume
+                    if fog.material.density > 0.01 and fog.basis.y.normalized().x < -0.25:
+                        tilted = true
         assert(air._light.light_energy > 0)
         assert(room.state_hash() == original)
     assert(saw_wake and spun and swept and recovered and smoke_moved)
+    if not (carried and settled and (tilted or not air._forward)):
+        push_error("Expected flame transport, recovery and Forward+ plume tilt. Got %s" %
+            [[carried, settled, tilted, air._forward]])
+        quit(1)
+        return
 
     # R at the counter pulls the plug: the rotor coasts down. R again carries the plug back in.
     assert(room.plug_state() == 1)

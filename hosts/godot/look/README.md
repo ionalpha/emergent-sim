@@ -60,7 +60,12 @@ simulated bodies (fan_base, fan_head, fan_rotor) joined by motorised hinges in
 the room's scene.json; look/fan.gd hides their boxes and hangs the stand, motor
 housing, guard and blades on them, so every turn of the head and the blades is
 the simulated pose. sim_air_fan gives the jet and the measured rotor speed. Flame lean, light offset
-and smoke drift use sim_air_sample at the wick and at each puff. In Forward+
+and 24 additive flame particles follow the air sampled at the wick. The particles
+share one MultiMesh. Each of the 28 smoke puffs samples the air at its own
+position and eases toward that velocity over smoke_response_seconds (seconds).
+The trail curls as the local wind changes. In Forward+ the fog stretches along
+the puff velocity and thins in proportion to the stretch. The soft particle core
+also works without volumetric fog. In Forward+
 the sim_air_wake list also leaves fading fog volumes. The candle has no fuel
 or extinction model. Steam still follows simulated evaporation. The fan and
 candle are original procedural meshes under the repository licence.
@@ -70,7 +75,8 @@ Record the fan spinning up and sweeping with the fan.json shot in look/shots usi
 Air's exported defaults live in air.gd. counter_offset is a local displacement in metres.
 smoke_seconds and wake_seconds are positive lifetimes in seconds. rise_speed is positive in m/s
 and reach is a positive distance in metres beyond a body. flame_energy and smoke_density
-set light energy and smoke density. wake_strength is the fraction of the initial room fog
+set light energy and smoke density. flame_seconds controls particle lifetime in
+seconds and flame_particle_gain scales particle opacity from zero to one. wake_strength is the fraction of the initial room fog
 density that all overlapping wakes together can add. It defaults to 0.5. This keeps a walk
 through direct sunlight from producing a white cloud in front of the player.
 The window's blinds are simulation bodies (`blinds` in the room's scene.json), drawn like any
