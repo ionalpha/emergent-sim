@@ -79,7 +79,7 @@ int sim_world_ok(const SimWorld* world);
 const char* sim_world_fault(const SimWorld* world);
 
 /* Queues an attempted wipe by `actor` (a character), applied by the next step. The attempt takes
- * water off wet panes within SIM_WIPE_REACH metres only if a towel is also in reach; the world cannot
+ * water off wet panes within the configured wipe reach only if a towel is also in reach; the world cannot
  * know that when the call is made, so a return of 1 means the attempt was queued, not that water moved.
  * The last valid actor wins this step. Returns 0 for a null or faulted world, an unknown id, or an
  * object that is not a character. */

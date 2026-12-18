@@ -9,6 +9,16 @@
 
 namespace sim
 {
+Scene::Scene()
+    : latent(SIM_DEFAULT_LATENT_MJ_PER_MG),
+      absorbPermille(SIM_DEFAULT_ABSORB_PERMILLE),
+      exchangeDivisor(SIM_DEFAULT_EXCHANGE_DIVISOR),
+      airCapacity(SIM_DEFAULT_AIR_J_M3_K),
+      saturationAt20(SIM_DEFAULT_SATURATION_MG_M3_AT_20C),
+      reachMm(SIM_DEFAULT_WIPE_REACH_MM)
+{
+}
+
 namespace
 {
 constexpr int kMaxDepth = 8;
@@ -539,6 +549,12 @@ std::uint64_t sceneDigest(const Scene& s)
     h.value(s.humidityPermille);
     h.value(s.open);
     h.value(s.exportPermille);
+    h.value(s.latent);
+    h.value(s.absorbPermille);
+    h.value(s.exchangeDivisor);
+    h.value(s.airCapacity);
+    h.value(s.saturationAt20);
+    h.value(s.reachMm);
     h.value(static_cast<std::uint64_t>(s.materials.size()));
     for (const MaterialDesc& m : s.materials)
     {
@@ -729,7 +745,19 @@ bool parseScene(const char* bytes, std::size_t size, Scene& out, std::string& er
 
     if (const Json* air = root.find("air"))
     {
-        if (!onlyKeys(*air, "air", {"humidity_permille", "open", "export_permille"}, fail) ||
+        if (!onlyKeys(*air, "air", {"humidity_permille", "open", "export_permille",
+                                    "latent_mj_per_mg",
+                                    "absorb_permille",
+                                    "exchange_divisor",
+                                    "air_j_m3_k",
+                                    "saturation_mg_m3_at_20c",
+                                    "wipe_reach_mm"}, fail) ||
+            !readInt32(*air, "latent_mj_per_mg", "air", 1, 5000, s.latent, fail) ||
+            !readInt32(*air, "absorb_permille", "air", 0, 1000, s.absorbPermille, fail) ||
+            !readInt32(*air, "exchange_divisor", "air", 2, 1000, s.exchangeDivisor, fail) ||
+            !readInt32(*air, "air_j_m3_k", "air", 100, 5000, s.airCapacity, fail) ||
+            !readInt32(*air, "saturation_mg_m3_at_20c", "air", 1, 100000, s.saturationAt20, fail) ||
+            !readInt32(*air, "wipe_reach_mm", "air", 1, 10000, s.reachMm, fail) ||
             !readInt32(*air, "humidity_permille", "air", 0, 1000, s.humidityPermille, fail) ||
             !readBool(*air, "open", "air", s.open, fail) ||
             !readInt32(*air, "export_permille", "air", 0, 1000, s.exportPermille, fail))

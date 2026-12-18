@@ -1,0 +1,9 @@
+{
+  "id": "moisture_defaults",
+  "latent_mj_per_mg": 2400,
+  "absorb_permille": 800,
+  "exchange_divisor": 8,
+  "air_j_m3_k": 1200,
+  "saturation_mg_m3_at_20c": 10000,
+  "wipe_reach_mm": 2000
+}

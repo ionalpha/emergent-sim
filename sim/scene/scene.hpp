@@ -57,6 +57,13 @@ struct PropDesc
 // The in-memory form of a scene file: everything a world is created from.
 struct Scene
 {
+    Scene();
+    std::int32_t latent;
+    std::int32_t absorbPermille;
+    std::int32_t exchangeDivisor;
+    std::int32_t airCapacity;
+    std::int32_t saturationAt20;
+    std::int32_t reachMm;
     SimWorldDesc desc{};
     std::int32_t maxBodies = 1024; // rigid body capacity, mirrors of characters included
     std::int32_t humidityPermille = 0; // starting air vapour as a share of saturation

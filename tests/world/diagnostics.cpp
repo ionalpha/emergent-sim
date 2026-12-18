@@ -41,6 +41,16 @@ TEST_CASE("native snapshot resumes contact and queued inputs for 600 steps")
     CHECK(sim_world_step_count(copy.get()) == 690);
 }
 
+TEST_CASE("scene validation accepts a documented latent heat override")
+{
+    constexpr char scene[] = R"({"id":"air","grid":{"cells":[4,4,4],"cell_size_m":0.25},)"
+                             R"("air":{"latent_mj_per_mg":2000},"materials":[],"props":[]})";
+    char error[128]{};
+    const int valid = sim_scene_validate(scene, sizeof(scene) - 1, error, sizeof(error));
+    INFO(error);
+    CHECK(valid == 1);
+}
+
 TEST_CASE("scene validation rejects a grid the heat system would refuse")
 {
     constexpr char scene[] = R"({"id":"large","grid":{"cells":[1,1,1],"cell_size_m":10},"materials":[],"props":[]})";

@@ -8,7 +8,6 @@ namespace sim
 namespace
 {
 using Amount = std::int64_t;
-constexpr Amount kLatent = 2400; // mJ per mg of vapour
 
 struct Holder
 {
@@ -37,7 +36,7 @@ public:
         const auto& d = scene.desc;
         const double edge = d.cell_size;
         const double volume = edge * edge * edge * d.cells_x * d.cells_y * d.cells_z;
-        m_airCapacity = static_cast<Amount>(std::clamp(volume * 1200000.0, 1.0, 1.0e10));
+        m_airCapacity = static_cast<Amount>(std::clamp(volume * scene.airCapacity * 1000.0, 1.0, 1.0e10));
         m_grid = d.ambient_heat;
         m_airEnergy = m_airCapacity * m_grid / SIM_FIXED_ONE;
         m_air = saturation(m_airEnergy * 1000 / m_airCapacity) * scene.humidityPermille / 1000;
@@ -103,7 +102,7 @@ public:
             if (mat.hasSurfaceC)
                 continue;
             const Amount difference = b.temperature() - m_airEnergy * 1000 / m_airCapacity;
-            const Amount flow = difference * std::min(m_airCapacity, b.capacity) / 8000;
+            const Amount flow = difference * std::min(m_airCapacity, b.capacity) / (1000 * m_scene->exchangeDivisor);
             b.energy -= flow;
             m_airEnergy += flow;
         }
@@ -116,17 +115,17 @@ public:
             const Amount rate = mat.rateMgPerStep;
             const Amount limit = saturation(b.temperature());
             b.request = 0;
-            if (m_air > limit || (!mat.film && !mat.wipes && m_air > limit * 4 / 5))
+            if (m_air > limit || (!mat.film && !mat.wipes && m_air > limit * m_scene->absorbPermille / 1000))
             {
-                const Amount threshold = mat.film || mat.wipes ? limit : limit * 4 / 5;
+                const Amount threshold = mat.film || mat.wipes ? limit : limit * m_scene->absorbPermille / 1000;
                 const Amount thermalRoom = mat.hasSurfaceC ? rate :
-                    std::max<Amount>(0, (1000 * b.capacity - b.energy) / kLatent);
+                    std::max<Amount>(0, (1000 * b.capacity - b.energy) / m_scene->latent);
                 b.request = std::min({rate, mat.capacityMg - b.water, m_air - threshold, thermalRoom});
                 demand += b.request;
             }
             else if (m_air < limit && b.water > 0)
             {
-                const Amount available = std::max<Amount>(0, (b.energy + 100 * b.capacity) / kLatent);
+                const Amount available = std::max<Amount>(0, (b.energy + 100 * b.capacity) / m_scene->latent);
                 b.request = -std::min({rate, b.water, limit - m_air, available});
                 release -= b.request;
             }
@@ -145,9 +144,9 @@ public:
             b.water += delta;
             m_air -= delta;
             if (mat.hasSurfaceC)
-                m_boundary -= delta * kLatent;
+                m_boundary -= delta * m_scene->latent;
             else
-                b.energy += delta * kLatent;
+                b.energy += delta * m_scene->latent;
             if (delta < 0)
                 m_trace.evaporated -= delta;
             else if (mat.film)
@@ -174,10 +173,10 @@ public:
         if (k == "wiped_mg") return m_trace.wiped;
         if (k == "air_mg") return m_air;
         if (k == "exported_mg") return m_exported;
-        if (k == "exported_mj") return m_exported * kLatent;
+        if (k == "exported_mj") return m_exported * m_scene->latent;
         if (k == "boundary_mj") return m_boundary;
         if (k == "air_mc") return m_airEnergy * 1000 / m_airCapacity;
-        Amount total = m_air, cloth = 0, glass = 0, energy = m_airEnergy + m_air * kLatent;
+        Amount total = m_air, cloth = 0, glass = 0, energy = m_airEnergy + m_air * m_scene->latent;
         for (const auto& b : m_holders)
         {
             const auto& id = m_scene->props[b.index].id;
@@ -203,8 +202,11 @@ private:
 
     Amount saturation(Amount mc) const
     {
-        // Linear gameplay curve, 10 g per cubic metre at 20 C.
-        return m_airCapacity * std::clamp<Amount>(mc, 0, 100000) / 2400000;
+        // Split the product to retain integer precision without overflowing on large scenes.
+        const Amount divisor = 20000000LL * m_scene->airCapacity;
+        const Amount scaled = m_airCapacity * std::clamp<Amount>(mc, 0, 100000);
+        return (scaled / divisor) * m_scene->saturationAt20 +
+               (scaled % divisor) * m_scene->saturationAt20 / divisor;
     }
 
     static Amount share(Amount request, Amount& demand, Amount& remaining)
@@ -223,15 +225,16 @@ private:
         auto distance = [&](const Holder& b) {
             return length(world.objects[world.propIndices[b.index]].position - actor->position);
         };
+        const float reach = static_cast<float>(m_scene->reachMm) / 1000.0f;
         Holder* towel = nullptr;
         for (auto& b : m_holders)
-            if (material(b).wipes && distance(b) <= SIM_WIPE_REACH && (!towel || distance(b) < distance(*towel)))
+            if (material(b).wipes && distance(b) <= reach && (!towel || distance(b) < distance(*towel)))
                 towel = &b;
         if (!towel)
             return;
         for (auto& b : m_holders)
         {
-            if (&b == towel || !material(b).film || distance(b) > SIM_WIPE_REACH)
+            if (&b == towel || !material(b).film || distance(b) > reach)
                 continue;
             const Amount moved = std::min(b.water - std::max<Amount>(0, b.request),
                                           material(*towel).capacityMg - towel->water);

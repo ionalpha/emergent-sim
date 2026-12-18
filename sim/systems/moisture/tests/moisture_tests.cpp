@@ -95,6 +95,22 @@ TEST_CASE("competing films split ten milligrams regardless of registration order
     }
 }
 
+TEST_CASE("air model settings change the digest and reject invalid values")
+{
+    auto regular = room(kMaterials, kCloth);
+    auto tuned = room(kMaterials, kCloth, R"({"latent_mj_per_mg":2000})");
+    REQUIRE(regular);
+    REQUIRE(tuned);
+    CHECK(sim_world_state_hash(regular.get()) != sim_world_state_hash(tuned.get()));
+    sim_world_step(regular.get());
+    sim_world_step(tuned.get());
+    CHECK(sim_world_measure(tuned.get(), "temperature_mc:cloth1") >
+          sim_world_measure(regular.get(), "temperature_mc:cloth1"));
+    CHECK_FALSE(room(kMaterials, kCloth, R"({"latent_mj_per_mg":0})"));
+    CHECK_FALSE(room(kMaterials, kCloth, R"({"absorb_permille":1001})"));
+    CHECK_FALSE(room(kMaterials, kCloth, R"({"unrecognised":1})"));
+}
+
 TEST_CASE("open air tracks exported water and energy")
 {
     auto w = room(kMaterials, kCloth, R"({"humidity_permille":500,"open":true,"export_permille":100})");
