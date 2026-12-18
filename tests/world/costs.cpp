@@ -470,6 +470,49 @@ double median(std::vector<double> v)
     return v[v.size() / 2];
 }
 
+// Count C++ allocations only around the step. Sample the sheet after the timer stops.
+int curtainReport(const char* path, int count)
+{
+    simtest::Scene scene(simtest::readDirectory(path), "net");
+    if (!scene.ptr)
+    {
+        std::fprintf(stderr, "%s\n", scene.error.c_str());
+        return 1;
+    }
+    simtest::World w(sim_scene_world_desc(scene.ptr));
+    if (!w.ptr)
+        return 1;
+    SimCurtain net{};
+    if (sim_world_curtain(w.ptr, count, &net) || (count && !sim_world_curtain(w.ptr, count - 1, &net)))
+        return 1;
+    constexpr int samples = 600;
+    for (int i = 0; i < 300; ++i)
+        sim_world_step(w.ptr);
+    double times[samples];
+    int sleeping = 0;
+    g_allocs = 0;
+    for (double& duration : times)
+    {
+        g_counting = true;
+        const auto t = Clock::now();
+        sim_world_step(w.ptr);
+        duration = secondsSince(t) * 1e6;
+        g_counting = false;
+        if (!sim_world_ok(w.ptr))
+            return 1;
+        for (int i = 0; i < count; ++i)
+        {
+            if (!sim_world_curtain(w.ptr, i, &net))
+                return 1;
+            sleeping += !net.awake;
+        }
+    }
+    std::sort(times, times + samples);
+    std::printf("step_us p50=%.2f p95=%.2f new=%" PRIu64 " asleep=%d/%d\n",
+                times[samples / 2], times[samples * 95 / 100], g_allocs.load(), sleeping, samples * count);
+    return 0;
+}
+
 int runReport(int repeats)
 {
     for (const Spec& spec : kSpecs)
@@ -510,6 +553,13 @@ int runReport(int repeats)
 int main(int argc, char** argv)
 {
     const std::string mode = argc > 1 ? argv[1] : "report";
+    if (mode == "curtains" && argc == 4)
+    {
+        for (int n : {0, 1, 10})
+            if (std::to_string(n) == argv[3])
+                return curtainReport(argv[2], n);
+        return 2;
+    }
     if (mode == "work")
         return runWork();
     if (mode == "ratio")
@@ -519,6 +569,6 @@ int main(int argc, char** argv)
         const int repeats = argc > 2 ? std::atoi(argv[2]) : 7;
         return repeats >= 1 && repeats <= 1000 ? runReport(repeats) : 2;
     }
-    std::fprintf(stderr, "usage: sim_costs work | ratio | report [repeats]\n");
+    std::fprintf(stderr, "usage: sim_costs work | ratio | report [repeats] | curtains CONTENT 0|1|10\n");
     return 2;
 }
