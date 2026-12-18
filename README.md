@@ -64,7 +64,7 @@ cmake/, tools/        build helpers, pinned versions, toolchain download, guards
 
 Systems never include each other. They share through `world/`: rigid_bodies writes crate poses into the object table and answers raycasts; characters asks those raycasts where the walls are and never touches the physics library. Adding a system is adding a directory with a `system.cmake`; nothing else lists them.
 
-Engines are hosts. A host turns input devices into simulation inputs, draws the objects the simulation reports, and can lend it a GPU through the small interface in `sim/compute.h`. Godot is the first; another engine would add a directory under `hosts/` and leave `sim/` untouched. The headless host proves this on every CI run, and CI checks that Windows and Linux end on the same state hash.
+Engines are hosts. A host turns input devices into simulation inputs, draws the objects the simulation reports, and can lend it a GPU through the small interface in `sim/compute.h`. Godot is the first; another engine would add a directory under `hosts/` and leave `sim/` untouched. The headless host proves this in every full CI build, which also checks that Windows and Linux end on the same state hash.
 
 A camera is not part of the simulation. First person, third person and ghost are views in the host, and a ghost sends no inputs, so watching can never change what happens.
 

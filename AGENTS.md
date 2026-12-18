@@ -14,7 +14,7 @@ python tools/guards/check.py            # the same guards without CMake
 build/windows/hosts/headless/Release/sim_headless --steps 600   # the simulation with no engine
 ```
 
-Run the full `ctest` before you open a pull request. CI runs it on Windows and Linux, except the GPU tests, which need a graphics device.
+Run the full `ctest` before you open a pull request. CI runs the guards on every pull request. The Windows and Linux builds (all tests except the GPU ones, which need a graphics device, and the cross-platform hash check) run when started by hand from the Actions tab, so your local `ctest` is the build check for most pull requests.
 
 ## Layout
 

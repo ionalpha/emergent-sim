@@ -30,4 +30,4 @@ Use `linux` in place of `windows` on Linux. Bootstrap downloads the pinned Godot
 
 ## Pull requests
 
-Fill in the template. CI runs the guards, then builds and tests on Windows and Linux, then checks both platforms end on the same state hash. A reviewer reads every change before it merges.
+Fill in the template. CI runs the guards on every pull request. A maintainer can also start the full build, which tests on Windows and Linux and checks both platforms end on the same state hash. A reviewer reads every change before it merges.

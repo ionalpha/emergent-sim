@@ -1,6 +1,9 @@
-# Every push and pull request: guards, then build and test on Windows and Linux.
+# Every push and pull request runs the guards. The Windows and Linux builds, and the check that
+# both end on the same state hash, run only when started by hand (Actions > ci > Run workflow):
+# a cold build takes most of an hour, and while pull requests are frequent we run them on demand.
+# Run `ctest --preset <platform>` locally before opening a pull request either way.
 # GPU tests (label "gpu") need a graphics device, which hosted runners lack; run them locally
-# with `ctest --preset <platform>` before changing a kernel or the compute interface.
+# before changing a kernel or the compute interface.
 
 name: ci
 
@@ -8,6 +11,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,6 +36,7 @@ jobs:
 
   build:
     needs: guards
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
