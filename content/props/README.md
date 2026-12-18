@@ -24,7 +24,7 @@ Group props into subfolders however browsing is easiest (`doors/`, `furniture/`)
 
 A prop is an id, a material and a set of **aspects**: named blocks, each describing one thing the object can do. What a prop does comes only from its aspects and its material, never from its name.
 
-- **Simulated aspects** (`body`, `heater`, `container`): read by the system that owns them and part of the world's state hash. Collision is simple shapes, never the render mesh, so `sim/` never parses a mesh format. Mass is not a field: it is the box volume times the material's density.
+- **Simulated aspects** (`body`, `heater`, `container`, `behavior`): read by the system that owns them and part of the world's state hash. Collision is simple shapes, never the render mesh, so `sim/` never parses a mesh format. Mass is not a field: it is the box volume times the material's density.
 - **Host aspects** (`light`) and `visual`: checked when the scene loads, then read only by the host. They never change how the world steps or hashes. Paths in `visual` are relative to this folder.
 
 ## Aspects
@@ -32,6 +32,7 @@ A prop is an id, a material and a set of **aspects**: named blocks, each describ
 | Aspect | Owner | What it gives the prop | Required |
 |---|---|---|---|
 | [`body`](#body) | `rigid_bodies` | a solid box that collides, falls and can be pushed, or stays put | yes |
+| [`behavior`](#behavior) | `air` | oscillating fan on a fixed mount | no |
 | [`heater`](#heater) | `heater` | heat at a fixed power, into the air or into what rests on it, optionally switched | no |
 | [`container`](#container) | `moisture` | liquid water held inside, with an opening it leaves by | no |
 | [`light`](#light) | host | a light the host draws at the prop | no |
@@ -79,6 +80,14 @@ Owned by `rigid_bodies`. The prop's solid shape and how it moves. A scene hangs 
 | `collision` | | exactly one entry `{ "box": { "half": [x, y, z] } }` for now | yes |
 | `collision[0].box.half` | m, half extents on each axis | above 0 to 100 | yes |
 | `convex_radius` | m, rounding of the box edges | 0 to 100, and no more than the smallest half extent | yes |
+
+## behavior
+
+See the counter for an oscillating_fan. All fields are required. The local hub_m
+vector is in metres within ±4 on each axis. speed_m_s ranges from 0 to 12.
+sweep_slope ranges from 0 to 3 and sets the tangent of the half angle around
+local negative X. period_steps (60 to 36000) and rotor_steps (6 to 3600)
+are whole steps per sweep cycle and revolution. The mount must be static.
 
 ## heater
 

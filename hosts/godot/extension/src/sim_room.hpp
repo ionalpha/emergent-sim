@@ -123,6 +123,9 @@ public:
     bool get_heat_overlay() const;
 
     godot::String state_hash() const;
+    godot::Vector3 air_velocity(godot::Vector3 point) const;
+    godot::Dictionary fan_pose(int index) const;
+    godot::Dictionary air_wake(int index) const;
     int64_t step_count() const;
 
 protected:
