@@ -1,5 +1,6 @@
 #include "sim_room.hpp"
 #include "sim/air.h"
+#include "sim/particles.h"
 #include "sim/rigid_bodies.h"
 
 #include "room_look.hpp"
@@ -284,8 +285,28 @@ SimRoom::~SimRoom()
     shutdown();
 }
 
+PackedFloat32Array SimRoom::dust_instances(int budget) const
+{
+    PackedFloat32Array data;
+    const int n = std::clamp(budget, 0, sim_particles_read(m_world, nullptr, 0));
+    if (n == 0 || data.resize(n * 12) != OK)
+        return data;
+    // Expand backwards in the same allocation to MultiMesh's three rows per transform.
+    float* out = data.ptrw();
+    sim_particles_read(m_world, out, n);
+    for (int i = n - 1; i >= 0; --i)
+    {
+        const auto* p = out + i * 4;
+        const float rows[]{1, 0, 0, p[0], 0, p[3] ? 0.0f : 1.0f, p[3], p[1] + 0.001f,
+                           0, -p[3], p[3] ? 0.0f : 1.0f, p[2]};
+        std::copy_n(rows, 12, out + i * 12);
+    }
+    return data;
+}
+
 void SimRoom::_bind_methods()
 {
+    ClassDB::bind_method(D_METHOD("dust_instances", "budget"), &SimRoom::dust_instances);
     ClassDB::bind_method(D_METHOD("set_status_label", "path"), &SimRoom::set_status_label);
     ClassDB::bind_method(D_METHOD("get_status_label"), &SimRoom::get_status_label);
     ClassDB::bind_method(D_METHOD("set_scene_id", "id"), &SimRoom::set_scene_id);
